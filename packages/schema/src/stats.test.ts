@@ -306,13 +306,15 @@ describe('StatsRankings', () => {
       t18Hits: [],
       t5Hits: [],
       t1Hits: [],
+      bullHits: [],
+      outerBullHits: [],
       doublesPercent: [],
       longestLeg: [],
     };
     expect(StatsRankings.parse(rankings)).toEqual(rankings);
   });
 
-  it.each(['winRate', 't20Hits', 't19Hits', 't18Hits', 't5Hits', 't1Hits', 'doublesPercent', 'longestLeg'])(
+  it.each(['winRate', 't20Hits', 't19Hits', 't18Hits', 't5Hits', 't1Hits', 'bullHits', 'outerBullHits', 'doublesPercent', 'longestLeg'])(
     'requires the %s list',
     (key) => {
       const rankings = {
@@ -331,6 +333,8 @@ describe('StatsRankings', () => {
         t18Hits: [],
         t5Hits: [],
         t1Hits: [],
+        bullHits: [],
+        outerBullHits: [],
         doublesPercent: [],
         longestLeg: [],
       };
@@ -536,6 +540,8 @@ describe('StatsPeriod', () => {
         t18Hits: [],
         t5Hits: [],
         t1Hits: [],
+        bullHits: [],
+        outerBullHits: [],
         doublesPercent: [],
         longestLeg: [],
       },

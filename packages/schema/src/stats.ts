@@ -188,6 +188,8 @@ export const StatsRankings = z.object({
   t18Hits: z.array(RankingEntry),
   t5Hits: z.array(RankingEntry),
   t1Hits: z.array(RankingEntry),
+  bullHits: z.array(RankingEntry), // Bull za 50, bez graczy z 0 trafień
+  outerBullHits: z.array(RankingEntry), // Outer Bull za 25, bez graczy z 0 trafień
   doublesPercent: z.array(RankingEntry), // procent 0-100, gracze z co najmniej MIN_DOUBLE_ATTEMPTS_FOR_RANKING próbami
   longestLeg: z.array(RankingEntry), // najwięcej rzutek w wygranym legu, te same legi co shortestLeg
 });

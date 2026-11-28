@@ -17,6 +17,8 @@ export interface PlayerTotals {
   readonly t18Hits: number;
   readonly t5Hits: number;
   readonly t1Hits: number;
+  readonly bullHits: number; // Bull za 50
+  readonly outerBullHits: number; // Outer Bull za 25
   readonly highestCheckout: number | null;
   readonly highestTurn: number | null;
   readonly doubleAttempts: number;
@@ -48,6 +50,8 @@ export const EMPTY_TOTALS: PlayerTotals = {
   t18Hits: 0,
   t5Hits: 0,
   t1Hits: 0,
+  bullHits: 0,
+  outerBullHits: 0,
   highestCheckout: null,
   highestTurn: null,
   doubleAttempts: 0,
@@ -118,6 +122,8 @@ export function mergeTotals(a: PlayerTotals, b: Partial<PlayerTotals>): PlayerTo
     t18Hits: add('t18Hits'),
     t5Hits: add('t5Hits'),
     t1Hits: add('t1Hits'),
+    bullHits: add('bullHits'),
+    outerBullHits: add('outerBullHits'),
     highestCheckout: maxOrNull(a.highestCheckout, b.highestCheckout ?? null),
     highestTurn: maxOrNull(a.highestTurn, b.highestTurn ?? null),
     doubleAttempts: add('doubleAttempts'),
@@ -181,7 +187,9 @@ export function tallyGame(type: MatchType, playerIds: readonly string[], events:
     const turn = turnsInLeg.get(key) ?? 0;
     turnsInLeg.set(key, turn + 1);
     const first9 = turn < FIRST_9_TURNS ? { first9Points: points, first9Darts: darts.length } : {};
-    const trebles = (segment: number) => darts.filter((dart) => dart.segment === segment && dart.multiplier === 3).length;
+    const hits = (segment: number, multiplier: number) =>
+      darts.filter((dart) => dart.segment === segment && dart.multiplier === multiplier).length;
+    const trebles = (segment: number) => hits(segment, 3);
     add(playerId, {
       points,
       darts: darts.length,
@@ -191,6 +199,8 @@ export function tallyGame(type: MatchType, playerIds: readonly string[], events:
       t18Hits: trebles(18),
       t5Hits: trebles(5),
       t1Hits: trebles(1),
+      bullHits: hits(25, 2),
+      outerBullHits: hits(25, 1),
       ...first9,
     });
     const leg = legPoints.get(key) ?? { points: 0, darts: 0 };

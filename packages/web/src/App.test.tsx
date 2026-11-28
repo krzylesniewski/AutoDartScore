@@ -54,6 +54,8 @@ beforeEach(() => {
             t18Hits: [],
             t5Hits: [],
             t1Hits: [],
+            bullHits: [],
+            outerBullHits: [],
             doublesPercent: [],
             longestLeg: [],
           }),

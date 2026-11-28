@@ -67,6 +67,8 @@ describe('buildRankings', () => {
       t18Hits: [],
       t5Hits: [],
       t1Hits: [],
+      bullHits: [],
+      outerBullHits: [],
       doublesPercent: [],
       longestLeg: [],
     });
@@ -298,19 +300,22 @@ describe('buildRankings', () => {
     ]);
   });
 
-  it.each(['t19Hits', 't18Hits', 't5Hits', 't1Hits'] as const)('lists %s descending and leaves out players with 0', (key) => {
-    const rankings = buildRankings({
-      players: [anna, bartek, celina],
-      games: [
-        game([], { anna: { [key]: 4 }, bartek: { [key]: 0, t20Hits: 9 }, celina: { [key]: 2 } }),
-        game([], { celina: { [key]: 5 } }, 'practice'),
-      ],
-    });
-    expect(rankings[key].map((entry) => [entry.name, entry.position, entry.value])).toEqual([
-      ['Celina', 1, 7],
-      ['Anna', 2, 4],
-    ]);
-  });
+  it.each(['t19Hits', 't18Hits', 't5Hits', 't1Hits', 'bullHits', 'outerBullHits'] as const)(
+    'lists %s descending and leaves out players with 0',
+    (key) => {
+      const rankings = buildRankings({
+        players: [anna, bartek, celina],
+        games: [
+          game([], { anna: { [key]: 4 }, bartek: { [key]: 0, t20Hits: 9 }, celina: { [key]: 2 } }),
+          game([], { celina: { [key]: 5 } }, 'practice'),
+        ],
+      });
+      expect(rankings[key].map((entry) => [entry.name, entry.position, entry.value])).toEqual([
+        ['Celina', 1, 7],
+        ['Anna', 2, 4],
+      ]);
+    },
+  );
 
   it('ranks the doubles percent from summed attempts and needs 10 attempts', () => {
     const rankings = buildRankings({
