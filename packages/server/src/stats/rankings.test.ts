@@ -67,6 +67,8 @@ describe('buildRankings', () => {
       t18Hits: [],
       t5Hits: [],
       t1Hits: [],
+      bullHits: [],
+      outerBullHits: [],
       doublesPercent: [],
       longestLeg: [],
     });
@@ -298,7 +300,7 @@ describe('buildRankings', () => {
     ]);
   });
 
-  it.each(['t19Hits', 't18Hits', 't5Hits', 't1Hits'] as const)('lists %s descending and leaves out players with 0', (key) => {
+  it.each(['t19Hits', 't18Hits', 't5Hits', 't1Hits', 'bullHits', 'outerBullHits'] as const)('lists %s descending and leaves out players with 0', (key) => {
     const rankings = buildRankings({
       players: [anna, bartek, celina],
       games: [

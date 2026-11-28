@@ -91,6 +91,8 @@ const rankingsFixture: StatsRankings = {
   t18Hits: [],
   t5Hits: [entry('p2', 'Bartek', 1, 30), entry('p1', 'Anna', 2, 12)],
   t1Hits: [entry('p2', 'Bartek', 1, 25)],
+  bullHits: [entry('p1', 'Anna', 1, 6), entry('p2', 'Bartek', 2, 4)],
+  outerBullHits: [entry('p2', 'Bartek', 1, 11)],
   doublesPercent: [entry('p1', 'Anna', 1, 41.7), entry('p2', 'Bartek', 2, 20)],
   longestLeg: [entry('p2', 'Bartek', 1, 57), entry('p1', 'Anna', 2, 33)],
 };
@@ -257,6 +259,8 @@ describe('StatsScreen: ranking', () => {
       'Trafienia T18',
       'Trafienia T5',
       'Trafienia T1',
+      'Trafienia Bull',
+      'Trafienia Outer Bull',
     ];
     const records = screen.getByRole('region', { name: 'Rekordy' });
     expect(
@@ -299,6 +303,15 @@ describe('StatsScreen: ranking', () => {
     expect(rows(tile('Trafienia T5'))).toEqual(['1.🎯Bartek30', '2.AAnna12']);
     expect(within(tile('Trafienia T1')).getByText('rzutki za 3')).toBeTruthy();
     expect(rows(tile('Trafienia T1'))).toEqual(['1.🎯Bartek25']);
+  });
+
+  it('shows the Bull and Outer Bull tiles with plain counts', async () => {
+    render(<StatsScreen playerId={null} />);
+    await screen.findByText('Ranking graczy z całej historii · 23 gry, 61 legów');
+    expect(within(tile('Trafienia Bull')).getByText('rzutki za 50')).toBeTruthy();
+    expect(rows(tile('Trafienia Bull'))).toEqual(['1.AAnna6', '2.🎯Bartek4']);
+    expect(within(tile('Trafienia Outer Bull')).getByText('rzutki za 25')).toBeTruthy();
+    expect(rows(tile('Trafienia Outer Bull'))).toEqual(['1.🎯Bartek11']);
   });
 
   it('shows the doubles tile in percent with the minimum number of attempts', async () => {
@@ -371,6 +384,8 @@ describe('StatsScreen: ranking', () => {
       t18Hits: [],
       t5Hits: [],
       t1Hits: [],
+      bullHits: [],
+      outerBullHits: [],
       doublesPercent: [],
       longestLeg: [],
     };
@@ -971,6 +986,8 @@ describe('StatsScreen: period', () => {
       t18Hits: [],
       t5Hits: [],
       t1Hits: [],
+      bullHits: [],
+      outerBullHits: [],
       doublesPercent: [],
       longestLeg: [],
     };

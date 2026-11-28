@@ -50,6 +50,8 @@ function tiles(rankings: StatsRankings): readonly Tile[] {
     { title: pl.tileT18Hits, unit: pl.tileT18HitsUnit, entries: rankings.t18Hits, format: String },
     { title: pl.tileT5Hits, unit: pl.tileT5HitsUnit, entries: rankings.t5Hits, format: String },
     { title: pl.tileT1Hits, unit: pl.tileT1HitsUnit, entries: rankings.t1Hits, format: String },
+    { title: pl.tileBullHits, unit: pl.tileBullHitsUnit, entries: rankings.bullHits, format: String },
+    { title: pl.tileOuterBullHits, unit: pl.tileOuterBullHitsUnit, entries: rankings.outerBullHits, format: String },
   ];
 }
 

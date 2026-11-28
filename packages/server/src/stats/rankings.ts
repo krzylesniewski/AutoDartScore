@@ -127,7 +127,7 @@ export function buildRankings({ players, games }: RankingsInput): Omit<StatsRank
     });
 
   // Gracz bez trafień nie wchodzi na listę.
-  const hits = (key: 't20Hits' | 't19Hits' | 't18Hits' | 't5Hits' | 't1Hits'): RankingEntry[] =>
+  const hits = (key: 't20Hits' | 't19Hits' | 't18Hits' | 't5Hits' | 't1Hits' | 'bullHits' | 'outerBullHits'): RankingEntry[] =>
     top(
       fromTotals((own) => (own[key] > 0 ? own[key] : null)),
       'desc',
@@ -169,6 +169,8 @@ export function buildRankings({ players, games }: RankingsInput): Omit<StatsRank
     t18Hits: hits('t18Hits'),
     t5Hits: hits('t5Hits'),
     t1Hits: hits('t1Hits'),
+    bullHits: hits('bullHits'),
+    outerBullHits: hits('outerBullHits'),
     doublesPercent: top(
       fromTotals((own) =>
         own.doubleAttempts >= MIN_DOUBLE_ATTEMPTS_FOR_RANKING ? doublesPercent(own.doublesHit, own.doubleAttempts) : null,

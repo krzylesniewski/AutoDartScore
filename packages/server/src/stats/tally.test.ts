@@ -204,6 +204,19 @@ describe('tallyGame', () => {
     });
   });
 
+  it('counts Bull and Outer Bull apart, also in a bust turn', () => {
+    const events: DomainEvent[] = [
+      turn('anna', 0, [{ segment: 25, multiplier: 2 }, S(25), S(25)], 100, 401),
+      turn('anna', 0, [{ segment: 25, multiplier: 2 }, T(20), S(5)], 115, 286),
+      bust('anna', 0, [S(25), { segment: 25, multiplier: 2 }, T(20)], 6),
+    ];
+    expect(tallyGame('practice', ['anna'], events).players.get('anna')).toMatchObject({
+      bullHits: 3,
+      outerBullHits: 3,
+      t5Hits: 0,
+    });
+  });
+
   it('keeps the shortest and the longest won leg', () => {
     const events: DomainEvent[] = [
       legWon('anna', 0, 40, 21),
@@ -274,6 +287,11 @@ describe('mergeTotals', () => {
     const b = { ...EMPTY_TOTALS, t19Hits: 10, t18Hits: 20, t5Hits: 30, t1Hits: 40, longestLegDarts: 24 };
     expect(mergeTotals(a, b)).toMatchObject({ t19Hits: 11, t18Hits: 22, t5Hits: 33, t1Hits: 44, longestLegDarts: 30 });
     expect(mergeTotals(EMPTY_TOTALS, b).longestLegDarts).toBe(24);
+  });
+
+  it('adds Bull and Outer Bull hits', () => {
+    const a = { ...EMPTY_TOTALS, bullHits: 2, outerBullHits: 5 };
+    expect(mergeTotals(a, { bullHits: 3, outerBullHits: 1 })).toMatchObject({ bullHits: 5, outerBullHits: 6 });
   });
 
   it('adds T20 hits', () => {
