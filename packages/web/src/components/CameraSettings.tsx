@@ -15,7 +15,6 @@ export interface CameraSettingsProps {
 
 type ListState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; cameras: Camera[] };
 
-// Telefony sparowane jako kamery. Bez stanu kalibracji, bo serwer go jeszcze nie przechowuje.
 export function CameraSettings({ page }: CameraSettingsProps) {
   const [list, setList] = useState<ListState>({ status: 'loading' });
   const [reload, setReload] = useState(0);
