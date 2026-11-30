@@ -24,7 +24,7 @@ Działa dziś:
 
 Jeszcze nie ma:
 
-- Kamery i pakietu `vision`.
+- Samej kamery. Nic jeszcze nie pobiera obrazu z kamery, a pakiet `vision` ma na razie geometrię tarczy, interfejs detektora i ewaluację.
 - Statusu `pending` i weryfikacji rzutek. Serwer zapisuje `confidence`, ale go nie używa.
 - Przycisków „Nowa runda” i „Do weryfikacji”. Nie ma ich na ekranie gry, dopóki nie dostaną działania.
 - Widoku TV ani nakładki dla zwykłej gry. Widok TV ma tylko turniej.
@@ -279,6 +279,7 @@ packages/
   server/   API REST i WebSocket, log zdarzeń w SQLite
   web/      front React (ekran startowy, ekran gry z klawiaturą, statystyki, historia, ustawienia, turnieje z widokiem TV i publicznym linkiem)
   audio/    głos i efekty dźwiękowe z wiadomości na żywo
+  vision/   detekcja: geometria tarczy, homografia, kalibracja, interfejs detektora i ewaluacja
 e2e/        testy end-to-end (Playwright) na konfiguracji produkcyjnej
 deploy/     skrypty wdrożenia i kopie zapasowe (opis w deploy/README.md)
 design/     tokeny motywu i makiety
@@ -286,9 +287,9 @@ spikes/     eksperymenty z kamerą, poza buildem i lintem
 rollout/    manifest planu PR-ów
 ```
 
-Pakiet `vision` i katalog `fixtures` dojdą w etapie 2 (kamera).
+Pakiet `vision` ma czysty kod do przeglądarki (model tarczy w mm, homografię, kalibrację, format klatki, interfejs `Detector` i baseline) oraz narzędzia Node do ewaluacji. Źródła klatek i katalog `fixtures` jeszcze nie istnieją.
 
-README pakietów: [engine](packages/engine/README.md), [schema](packages/schema/README.md), [server](packages/server/README.md), [web](packages/web/README.md), [audio](packages/audio/README.md).
+README pakietów: [engine](packages/engine/README.md), [schema](packages/schema/README.md), [server](packages/server/README.md), [web](packages/web/README.md), [audio](packages/audio/README.md), [vision](packages/vision/README.md).
 
 ## Komendy
 
