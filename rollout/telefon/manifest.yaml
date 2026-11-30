@@ -1,0 +1,218 @@
+# AutoScore Dart: telefon jako kamera przy tarczy (etap 2, wariant telefon) jako seria PR-ów F1-F13.
+# Źródło: CLAUDE.md, design/plan-telefon.md (decyzje autora 2026-11-30), design/plan-etap2.md (C4-C6 do przeniesienia).
+# Opis pól: ~/.claude/skills/rollout/docs/manifest.html
+# Ten plik jest w repo; ~/.rollouts/autoscore-telefon/manifest.yaml to dowiązanie do niego.
+# Stan rolloutu (ledger, logi, inbox, briefy) zostaje w ~/.rollouts/autoscore-telefon/.
+#
+# Wstrzymane na starcie (hold):
+# - F7 i F11 czekają na dane od autora (zdjęcia do kalibracji, zestaw lotek), patrz „Dane” w planie.
+# - F8-F13 (K2) czekają, aż K1 wejdzie na main PR-em autora.
+rollout: autoscore-telefon
+model: opus
+claudeBin: ~/.nvm/versions/node/v24.22.2/bin/claude
+
+repo:
+  path: ~/Documents/00_Nauka/AutoScoreDart
+  github: krzylesniewski/AutoDartScore
+  # Gałąź integracyjna telefonu: do main wchodzi PR-em autora po każdym kamieniu milowym.
+  base: feat/phone-camera
+  public: true
+  pathPrepend: [~/.nvm/versions/node/v24.22.2/bin]
+  install: pnpm install --frozen-lockfile
+  requiredChecks: ['test', 'typecheck', 'lint', 'build', 'smoke', 'e2e'] # joby z .github/workflows/ci.yml
+  maintainers: [KrzysztofLesniewski]
+  merge: { method: squash, admin: false }
+  # Plan, decyzje, zestaw testowy i źródła wyglądu trzyma człowiek; agenci ich nie zmieniają.
+  forbid:
+    - auto-score-dart-pomysly.md
+    - CLAUDE.md
+    - 'rollout/**'
+    - 'fixtures/**'
+    - design/plan-telefon.md
+    - design/plan-etap2.md
+    - 'design/scena/**'
+    - 'design/mockups/**'
+  alwaysInScope:
+    - pnpm-lock.yaml
+  denylist: [/Users/]
+  verify:
+    common:
+      - pnpm install --frozen-lockfile
+      - pnpm test
+      - pnpm typecheck
+      - pnpm lint
+
+briefing:
+  sources:
+    - title: CLAUDE.md (zasady, stack, reguły X01, front, konwencje, detekcja; wiążące)
+      path: ~/Documents/00_Nauka/AutoScoreDart-telefon/CLAUDE.md
+      kind: markdown
+    - title: Telefon jako kamera, decyzje i plan PR-ów F1-F13 (wiążący)
+      path: ~/Documents/00_Nauka/AutoScoreDart-telefon/design/plan-telefon.md
+      kind: markdown
+    - title: Etap 2 z kamerą USB, wymiary tarczy, punkty kalibracji i opis C4-C6 do przeniesienia z feat/camera
+      path: ~/Documents/00_Nauka/AutoScoreDart-telefon/design/plan-etap2.md
+      kind: markdown
+    # Tylko dla PR-ów z briefTags: [web].
+    - title: RWD ekranów, wspólne zasady układu (wiążące dla zmian we froncie)
+      path: ~/Documents/00_Nauka/AutoScoreDart-telefon/design/rwd.md
+      kind: markdown
+      tag: web
+    - title: Design system „Scena”, zasady użycia tokenów i komponentów (wiążące dla wyglądu)
+      path: ~/Documents/00_Nauka/AutoScoreDart-telefon/design/scena/README.md
+      kind: markdown
+      tag: web
+
+policy:
+  concurrency: 4
+  # Jak w etapach 3-5: auto do gałęzi integracyjnej, do main tylko PR-em autora.
+  merge: auto
+  # Agent odpowiada na pytania z briefu tylko tym, co rozstrzyga plan; reszta trafia do autora.
+  delegate: {}
+
+# Małe kroki: plik spoza zakresu PR-a wraca do implementera przed weryfikacją.
+gates:
+  preVerify:
+    scope: true
+
+# K1 (F1-F7): telefon przy tarczy i zdjęcia. K2 (F8-F13): rozpoznawanie.
+prs:
+  # K1: telefon przy tarczy i zdjęcia
+  - id: F1
+    branch: feat/vision-browser-geometry
+    title: 'feat(vision): board geometry, homography and detector interface usable in the browser'
+    brief: briefs/F1.md
+    priority: 90
+    effort: { brief: high, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/vision/**', 'packages/schema/**', 'package.json', 'tsconfig*.json', 'vitest*.ts', 'eslint.config.*', 'pnpm-workspace.yaml', 'README.md', 'packages/*/README.md']
+
+  - id: F2
+    branch: feat/server-camera-pairing
+    title: 'feat(server): phone pairing with a one-time code and a camera-only device token'
+    brief: briefs/F2.md
+    priority: 90
+    effort: { brief: high, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/server/**', 'packages/schema/**', 'packages/web/src/test/**', 'packages/web/src/**/*.test.tsx', 'README.md', 'packages/*/README.md']
+
+  - id: F3
+    branch: feat/server-camera-calibration
+    title: 'feat(server): camera calibration storage for paired phones'
+    brief: briefs/F3.md
+    deps: [F1, F2]
+    priority: 85
+    effort: { brief: high, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/server/**', 'packages/schema/**', 'README.md', 'packages/*/README.md']
+
+  - id: F4
+    branch: feat/web-phone-camera
+    title: 'feat(web): pair a phone by QR and the phone camera view with framing and zoom'
+    brief: briefs/F4.md
+    deps: [F2]
+    priority: 85
+    effort: { brief: high, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/web/**', 'e2e/**']
+    briefTags: [web]
+
+  - id: F5
+    branch: feat/web-phone-calibration-manual
+    title: 'feat(web): manual four-point calibration in the phone setup wizard'
+    brief: briefs/F5.md
+    deps: [F1, F3, F4]
+    priority: 80
+    effort: { brief: high, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/web/**', 'packages/vision/**', 'e2e/**']
+    briefTags: [web]
+
+  - id: F6
+    branch: feat/phone-dart-photos
+    title: 'feat: phone takes a photo of each stuck dart and pairs it with the entered throw'
+    brief: briefs/F6.md
+    deps: [F5]
+    priority: 75
+    effort: { brief: high, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/vision/**', 'packages/web/**', 'packages/server/**', 'packages/schema/**', 'e2e/**', 'README.md', 'packages/*/README.md']
+    briefTags: [web]
+
+  # Wstrzymany do zdjęć tarczy z iPhone'a w fixtures/phone-calibration/ (patrz „Dane” w planie).
+  - id: F7
+    branch: feat/phone-calibration-auto
+    title: 'feat: automatic board detection and calibration in the phone setup wizard'
+    brief: briefs/F7.md
+    deps: [F5]
+    priority: 60
+    effort: { brief: high, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/web/**', 'packages/vision/**', 'e2e/**']
+    briefTags: [web]
+
+  # K2: rozpoznawanie (wstrzymane, dopóki K1 nie wejdzie na main)
+  - id: F8
+    branch: feat/throw-review
+    title: 'feat: pending throws with flag and verify, replayed by the engine'
+    brief: briefs/F8.md
+    deps: [F6]
+    priority: 50
+    effort: { brief: high, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/engine/**', 'packages/schema/**', 'packages/server/**', 'packages/web/src/test/**', 'packages/web/src/**/*.test.tsx', 'README.md', 'packages/*/README.md']
+
+  - id: F9
+    branch: feat/web-review-laptop
+    title: 'feat(web): uncertain dart window on the game screen'
+    brief: briefs/F9.md
+    deps: [F8]
+    priority: 45
+    effort: { brief: high, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/web/**', 'e2e/**']
+    briefTags: [web]
+
+  - id: F10
+    branch: feat/web-review-phone
+    title: 'feat(web): uncertain dart window on the phone, first choice wins'
+    brief: briefs/F10.md
+    deps: [F9]
+    priority: 40
+    effort: { brief: high, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/web/**', 'packages/server/**', 'packages/schema/**', 'e2e/**']
+    briefTags: [web]
+
+  # Wstrzymany także do zestawu co najmniej 50 oznaczonych lotek z F6 w fixtures/.
+  - id: F11
+    branch: feat/vision-phone-detector
+    title: 'feat(vision): dart tip detector in the browser with candidates and confidence'
+    brief: briefs/F11.md
+    deps: [F8]
+    priority: 40
+    effort: { brief: high, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/vision/**', 'packages/web/**']
+
+  - id: F12
+    branch: feat/phone-live-hits
+    title: 'feat: hits from the phone go live into the active match'
+    brief: briefs/F12.md
+    deps: [F10, F11]
+    priority: 35
+    effort: { brief: high, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/web/**', 'packages/vision/**', 'packages/server/**', 'packages/schema/**', 'e2e/**']
+    briefTags: [web]
+
+  - id: F13
+    branch: test/e2e-phone-camera
+    title: 'test: end-to-end phone camera runs and docs'
+    brief: briefs/F13.md
+    deps: [F7, F12]
+    priority: 30
+    effort: { brief: medium, implement: high, verify: high }
+    changeset: none
+    scope: ['e2e/**', 'packages/web/**', 'README.md', 'packages/*/README.md']
+    briefTags: [web]

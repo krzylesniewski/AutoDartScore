@@ -1,17 +1,17 @@
-# Etap 2 w wariancie „telefon jako kamera” (F1-F12)
+# Etap 2 w wariancie „telefon jako kamera” (F1-F13)
 
 Źródło: rozmowa z autorem z 2026-11-30 i dwie inspiracje od autora (kreator „Ustaw telefon” z boku tarczy pod kątem 45° oraz okno „Lotka 2” z kadrem i trzema najbardziej prawdopodobnymi polami). Inspiracje nie są w repo; ich treść opisują sekcje „Ekrany” i decyzje poniżej. Wiążą `CLAUDE.md` (zasady nadrzędne, „Kontrakt zdarzenia trafienia”, „Weryfikacja rzutki”, „Detekcja: zasady pracy”), `design/scena/README.md` i `design/rwd.md`. Dane techniczne tarczy i część decyzji roboczych przejmujemy z `design/plan-etap2.md` (wymiary tarczy, punkty kalibracji, próg `pending`, `near_wire`).
 
-Rollout `autoscore-telefon` na gałęzi integracyjnej `feat/phone-camera` (z `main`). Do `main` gałąź wchodzi PR-em autora po każdym kamieniu milowym.
+Rollout `autoscore-telefon` na gałęzi integracyjnej `feat/phone-camera` (z `main`). Do `main` gałąź wchodzi PR-em autora po każdym kamieniu milowym. K1 może trafić na `main` i na produkcję bez detektora, jako samo zbieranie zdjęć (decyzja autora 2026-11-30).
 
 ## Miejsce w etapach
 
-Telefon tymczasowo zastępuje kamerę USB z etapu 2 (decyzja autora 2026-11-30): jeśli telefon nie zda egzaminu, wracamy do kamery USB. Gałąź `feat/camera` (PR #76) zostaje nietknięta do czasu, aż przeniesiemy z niej to, co pasuje (F1, F3, F7, F8); potem PR #76 zamyka autor. Kod ffmpeg i AVFoundation (`CameraSource`) nie przechodzi do tego planu, ale zostaje w historii gałęzi na wypadek powrotu do USB. Etap 6 („dwie kamery”) dopiero po tym etapie; czy będą to dwa telefony, rozstrzygnie wynik tego etapu.
+Telefon tymczasowo zastępuje kamerę USB z etapu 2 (decyzja autora 2026-11-30): jeśli telefon nie zda egzaminu, wracamy do kamery USB. Gałąź `feat/camera` (PR #76) zostaje nietknięta do czasu, aż przeniesiemy z niej to, co pasuje (F1, F3, F8, F9); potem PR #76 zamyka autor. Kod ffmpeg i AVFoundation (`CameraSource`) nie przechodzi do tego planu, ale zostaje w historii gałęzi na wypadek powrotu do USB. Etap 6 („dwie kamery”) dopiero po tym etapie; czy będą to dwa telefony, rozstrzygnie wynik tego etapu.
 
 ## Kamienie milowe
 
-- **K1 telefon przy tarczy i zdjęcia (F1-F6):** telefon paruje się z aplikacją przez QR, kreator ustawia go z boku tarczy i kalibruje automatycznie (z ręczną kalibracją palcem jako zapasem), telefon zauważa wbitą lotkę i robi zdjęcie, które łączy się z rzutką wpisaną ręcznie na laptopie. Mecz liczy się jak dziś, z ręcznego wpisu. Efekt: działający telefon przy tarczy i rosnący, oznaczony zestaw zdjęć do budowy detektora.
-- **K2 rozpoznawanie (F7-F12):** rzutki `pending` z weryfikacją, okno niepewnej lotki na laptopie i telefonie, detektor w przeglądarce telefonu oceniany na zdjęciach z K1, trafienia z telefonu na żywo w meczu.
+- **K1 telefon przy tarczy i zdjęcia (F1-F7):** telefon paruje się z aplikacją przez QR, kreator ustawia go z boku tarczy i kalibruje (najpierw palcem, potem automatycznie z palcem jako zapasem), telefon zauważa wbitą lotkę i robi zdjęcie, które łączy się z rzutką wpisaną ręcznie na laptopie. Mecz liczy się jak dziś, z ręcznego wpisu. Efekt: działający telefon przy tarczy i rosnący, oznaczony zestaw zdjęć do budowy detektora. Kalibracja ręczna (F5) idzie przed automatyczną (F7), żeby zbieranie zdjęć nie czekało na zdjęcia do automatu.
+- **K2 rozpoznawanie (F8-F13):** rzutki `pending` z weryfikacją, okno niepewnej lotki na laptopie i telefonie, detektor w przeglądarce telefonu oceniany na zdjęciach z K1, trafienia z telefonu na żywo w meczu.
 
 ## Decyzje (wiążące)
 
@@ -28,12 +28,14 @@ Ustalone z autorem 2026-11-30:
 9. **Zdjęcia, nie nagrania:** telefon robi zdjęcie, gdy zauważy wbitą lotkę, bez nagrywania wideo.
 10. **Wygląd:** układ, treści i przepływ z inspiracji, kolory i komponenty z design systemu Scena (czerwień tarczy jako jedyny akcent; stan „gotowe” z ikoną i tekstem, bez zielonego tokenu).
 
-Propozycje planu (do potwierdzenia przez autora przed startem rolloutu, patrz „Otwarte pytania”):
+Przyjęte przez autora 2026-11-30 (propozycje planu i odpowiedzi na otwarte pytania):
 
 11. **Uprawnienia telefonu:** QR zawiera jednorazowy kod parowania (ważny 5 minut). Telefon wymienia go na token urządzenia z rolą `camera`, który pozwala tylko na endpointy kamery (kalibracja, zdjęcia, wysyłka trafień, podgląd aktywnego meczu). Hasła aplikacji telefon nie zna. Token jest unieważniany przy odłączeniu telefonu.
 12. **Zdjęcia na serwerze, przycięte do tarczy:** telefon po kalibracji wysyła tylko wycinek z tarczą (z małym marginesem), więc pokój nie trafia na serwer. JPEG ok. 1024 px, osobny katalog na serwerze (`AUTOSCORE_PHOTOS_DIR`), limit miejsca (`AUTOSCORE_PHOTOS_MAX_MB`, domyślnie 500) i automatyczne usuwanie najstarszych po przekroczeniu. Autor pobiera sesję jako ZIP w formacie `/fixtures` i sam decyduje, co trafia do repo.
 13. **Jedno zdjęcie na lotkę:** zdjęcie po wbiciu lotki; zdjęcie poprzedniej lotki z tej samej tury służy jako „przed” dla następnej, a na początku tury telefon robi zdjęcie pustej tarczy. Daje to pary przed/po bez wideo.
 14. **Jedna tarcza, jeden telefon** w tym etapie; model danych zna `cameraId`, żeby drugi telefon nie wymagał migracji.
+15. **Telefon to iPhone z Safari.** Wymagania i zapasy: kamera tylko przez HTTPS i po geście użytkownika (przycisk „Włącz kamerę”), `playsinline` na podglądzie; przybliżenie przez `zoom` z `MediaTrackCapabilities`, gdy Safari go poda, inaczej przycinanie obrazu w aplikacji; Screen Wake Lock, a gdy nie działa, komunikat „Wyłącz automatyczną blokadę ekranu”; tylna kamera główna (nie ultraszeroka), wybrana po `facingMode: environment` i etykiecie urządzenia; liczenie obrazu w Web Workerze z `OffscreenCanvas`. Android z Chrome nie jest testowany w tym etapie.
+16. **Zbieranie zdjęć automatycznie:** sparowany i skalibrowany telefon robi zdjęcia w każdym meczu w trakcie, bez przełącznika na laptopie.
 
 ## Ekrany
 
@@ -49,7 +51,7 @@ Propozycje planu (do potwierdzenia przez autora przed startem rolloutu, patrz �
 
 **Okno niepewnej lotki (K2, oba urządzenia):** „Lotka N”, zdanie „Kamera widzi 5, ale nie jest pewna. Wybierz właściwe pole.”, kadr z kamery z zaznaczonym grotem, „Najbardziej prawdopodobne”: do trzech kandydatów z paskiem prawdopodobieństwa, procentem i punktami, przyciski „Pudło lub odbita” i „Inne pole” (klawiatura ręcznego wpisu), stopka „Wybór od razu przelicza turę. Zatwierdzasz ją na ekranie gry.”
 
-## Zasady wspólne dla F1-F12
+## Zasady wspólne dla F1-F13
 
 - Kolory tylko z `design/theme.css`, komponenty Sceny, teksty po polsku w `i18n/pl.ts`, typy i DTO tylko z `packages/schema`, kolor nigdy sam nie niesie znaczenia.
 - Agenci nie mają telefonu ani tarczy: front telefonu testują na atrapie `getUserMedia` (obrazy z `/fixtures` jako klatki), detekcję i kalibrację na zdjęciach. Żywy telefon sprawdza autor po scaleniu kamienia.
@@ -77,39 +79,43 @@ Przeniesienie zapisu kalibracji z C6 (`GET`/`PUT /cameras/:cameraId/calibration`
 
 Sekcja „Kamera” w „Ustawieniach” z QR i listą telefonów. Trasa `#/camera` na telefonie: przyjęcie kodu z QR, zapis tokenu urządzenia, kroki 1 i 2 kreatora (rysunek ustawienia, podgląd tylnej kamery, przybliżenie, Wake Lock), komunikaty dla braku zgody na kamerę, braku HTTPS i nieobsługiwanej przeglądarki. Testy na atrapie `getUserMedia`; zrzuty telefonu 390×844 i laptopa 1440×900 w opisie PR-a.
 
-### F5: kalibracja w kreatorze (web, vision)
+### F5: kalibracja palcem w kreatorze (web, vision)
 
-Krok 3 kreatora: automatyczne wykrycie tarczy w kadrze (obrys pierścienia double jako elipsa, środek, położenie 20 z „20 nie tutaj” do obrotu), wyliczenie 4 punktów kalibracji i homografii, ocena kąta patrzenia, procentu kadru i światła (prześwietlenie, zbyt ciemno), lista kontrolna, podgląd nałożonej siatki, „Zapisz ustawienie”. „Wskażę palcem” jako zapas: 4 punkty dotykiem z powiększeniem (jak C6). **Warunek startu:** w `/fixtures` jest zestaw zdjęć tarczy z telefonu (patrz „Dane”). Ewaluacja: na ilu zdjęciach automat znalazł tarczę i o ile milimetrów różni się od kalibracji ręcznej.
+Krok 3 kreatora w wersji ręcznej: „Wskażę palcem”, 4 punkty dotykiem z powiększeniem (punkty z `design/plan-etap2.md`, jak C6), „20 nie tutaj” (obrót o segment), podgląd nałożonej siatki tarczy, lista kontrolna z tym, co da się policzyć z 4 punktów (kąt patrzenia z kształtu elipsy, procent kadru), „Zapisz ustawienie” przez F3. Tryb pliku: kalibracja zdjęcia wczytanego z dysku i pobranie `calibration.json` w formacie `/fixtures` (autor kalibruje nim zdjęcia do F7). Testy: kolejność i poprawka punktów, obrót 20, wyliczenie kąta i procentu kadru, zapis, tryb pliku; zrzuty 390×844.
 
 ### F6: zdjęcie wbitej lotki i oznaczony zestaw (vision, web, server, schema)
 
-Telefon porównuje kolejne klatki w obszarze tarczy z kalibracji, czeka na uspokojenie obrazu po zmianie (lotka wbita, nie ręka w kadrze), robi zdjęcie (wycinek z tarczą) i wysyła je z numerem lotki w turze (`POST /cameras/:cameraId/photos`). Wyjmowanie lotek (ręka w kadrze dłużej niż ok. 1,5 s, potem pusta tarcza) daje zdjęcie pustej tarczy na nową turę. Serwer łączy zdjęcie z rzutką wpisaną ręcznie na laptopie (ten sam mecz, ta sama tura i lotka), trzyma zdjęcia z limitem z decyzji 12 i daje eksport ZIP sesji w formacie `/fixtures` (`GET /cameras/:cameraId/photos/export`). Ekran „Kamera” na laptopie: licznik zebranych zdjęć i przycisk eksportu. Migracja `0011_camera_photos`. Testy: wykrywanie zmiany na sekwencjach z `/fixtures`, łączenie z rzutką (też gdy zdjęcie albo rzutka przyjdzie później, undo, brak meczu), limit i usuwanie najstarszych, format ZIP.
+Telefon (sparowany i skalibrowany, w każdym meczu w trakcie) porównuje kolejne klatki w obszarze tarczy z kalibracji, czeka na uspokojenie obrazu po zmianie (lotka wbita, nie ręka w kadrze), robi zdjęcie (wycinek z tarczą) i wysyła je z numerem lotki w turze (`POST /cameras/:cameraId/photos`). Wyjmowanie lotek (ręka w kadrze dłużej niż ok. 1,5 s, potem pusta tarcza) daje zdjęcie pustej tarczy na nową turę. Serwer łączy zdjęcie z rzutką wpisaną ręcznie na laptopie (ten sam mecz, ta sama tura i lotka), trzyma zdjęcia z limitem z decyzji 12 i daje eksport ZIP sesji w formacie `/fixtures` (`GET /cameras/:cameraId/photos/export`). Ekran „Kamera” na laptopie: licznik zebranych zdjęć i przycisk eksportu. Migracja `0011_camera_photos`. Testy: wykrywanie zmiany na sekwencjach z `/fixtures`, łączenie z rzutką (też gdy zdjęcie albo rzutka przyjdzie później, undo, brak meczu), limit i usuwanie najstarszych, format ZIP.
+
+### F7: automatyczna kalibracja (web, vision)
+
+**Warunek startu:** w `/fixtures` jest zestaw zdjęć tarczy z iPhone'a (patrz „Dane”). Automatyczne wykrycie tarczy w kadrze (obrys pierścienia double jako elipsa, środek, położenie 20), wyliczenie 4 punktów i homografii, ocena światła (prześwietlenie, zbyt ciemno), pełna lista kontrolna z inspiracji, wskaźnik „Kąt patrzenia na tarczę” na żywo. Automat jest pierwszy, „Wskażę palcem” z F5 zostaje jako zapas. Liczenie w Web Workerze. Ewaluacja w opisie PR-a: na ilu zdjęciach automat znalazł tarczę i o ile milimetrów (na płaskiej tarczy) różni się od kalibracji ręcznej.
 
 ---
 
 ## K2: rozpoznawanie
 
-### F7: rzutka `pending` i weryfikacja (schema, engine, server)
+### F8: rzutka `pending` i weryfikacja (schema, engine, server)
 
 Przeniesienie C4 z `feat/camera` (status `pending`, pole `review`, `flag`, `verify`, `review-queue`, wiadomości WebSocket, odtwarzanie w silniku), dopasowane do turniejów i obecnego `main` (blokada Cofnij w turnieju, statystyki). Migracja `0012_throw_review`. Zakres testów jak w C4 (`design/plan-etap2.md`), plus mecz turniejowy z rzutką `pending`.
 
-### F8: okno niepewnej lotki na laptopie (web)
+### F9: okno niepewnej lotki na laptopie (web)
 
 Przeniesienie C5 (slot `pending`, potwierdzenie, poprawka, „Do weryfikacji”) i okno z sekcji „Ekrany” na ekranie gry: kadr ze zdjęcia z F6 z zaznaczonym grotem, kandydaci, „Pudło lub odbita”, „Inne pole”. Zrzuty w trzech rozmiarach.
 
-### F9: okno niepewnej lotki na telefonie (web, server)
+### F10: okno niepewnej lotki na telefonie (web, server)
 
 To samo okno w trybie pracy telefonu; telefon dostaje `throw_flagged` i `throw_verified` przez WebSocket z tokenem `camera`. Kto pierwszy wybierze, ten rozstrzyga; drugie urządzenie zamyka okno i pokazuje, co wybrano. Testy wyścigu (dwa `verify` naraz: drugi dostaje 409 i odświeża stan).
 
-### F10: detektor w przeglądarce (vision)
+### F11: detektor w przeglądarce (vision)
 
 **Warunek startu:** zestaw z F6 ma co najmniej 50 oznaczonych lotek, także double, triple, Outer Bull, Bull i lotki przy drucie. Lokalizacja grotu (nie środka lotki) na różnicy zdjęć przed/po, przejście przez homografię, trafienie, `confidence`, do trzech kandydatów i `review.reason` (`near_wire`, `low_confidence`, `occlusion`). Implementacja interfejsu `Detector` z F1, uruchamiana w Web Workerze. Wynik ewaluacji na całym zestawie w opisie PR-a: poprawne / do potwierdzenia / błędne. Kryterium: zero błędnych z wysoką `confidence` ważniejsze niż mało „do potwierdzenia”.
 
-### F11: trafienia z telefonu na żywo (web, vision)
+### F12: trafienia z telefonu na żywo (web, vision)
 
 Telefon w trybie pracy uruchamia detektor na każdym zdjęciu z F6 i wysyła `HitEvent` do aktywnego meczu (`source: phone-<cameraId>`, `eventId` UUID, ponowienie bez dublowania). Ręczna korekta na laptopie wygrywa (zasada 5). „Sprawdź lotkę” w kreatorze: wbij lotkę, telefon pokazuje, co odczytał. Przełącznik na laptopie „Rzuty z kamery” (włączony, gdy telefon jest sparowany i skalibrowany) pozwala wrócić do samego ręcznego wpisu.
 
-### F12: testy e2e i dokumentacja (e2e, docs)
+### F13: testy e2e i dokumentacja (e2e, docs)
 
 Przebieg e2e z atrapą kamery: parowanie, kalibracja z pliku, mecz z trafieniami z telefonu, rzutka `pending` rozstrzygnięta na laptopie i na telefonie. README: jak ustawić telefon, wymagania przeglądarki, prywatność zdjęć, eksport zestawu.
 
@@ -117,17 +123,14 @@ Przebieg e2e z atrapą kamery: parowanie, kalibracja z pliku, mecz z trafieniami
 
 ## Dane
 
-- **Przed F5:** autor robi telefonem 20-30 zdjęć tarczy z miejsca z decyzji 1 (różne światło, z lotkami i bez, kilka kątów 35-55°) i kalibruje je ręcznie narzędziem z F5 w trybie pliku albo z C6. Trafiają do `fixtures/phone-calibration/`.
-- **Przed F10:** zestaw z F6 (eksport ZIP) z co najmniej 50 lotkami; autor przegląda zdjęcia i dodaje sesje do `fixtures/`.
-- Dotychczasowe sesje z kamery USB (`fixtures/session-01` na `feat/camera`) zostają, ale detektor z F10 oceniamy osobno na zdjęciach z telefonu.
+- **Przed F7:** autor robi iPhone'em 20-30 zdjęć tarczy z miejsca z decyzji 1 (różne światło, z lotkami i bez, kilka kątów 35-55°) i kalibruje je ręcznie trybem pliku z F5. Trafiają do `fixtures/phone-calibration/`.
+- **Przed F11:** zestaw z F6 (eksport ZIP) z co najmniej 50 lotkami; autor przegląda zdjęcia i dodaje sesje do `fixtures/`.
+- Dotychczasowe sesje z kamery USB (`fixtures/session-01` na `feat/camera`) zostają, ale detektor z F11 oceniamy osobno na zdjęciach z telefonu.
 
 ## Poza zakresem
 
 - Praca lokalna bez internetu (HTTPS w sieci domowej), dwa telefony, nagrywanie wideo, ekran kolejki weryfikacji z historią, automatyczny koniec tury po wyjęciu lotek (zdjęcie pustej tarczy z F6 tylko zaczyna nową serię zdjęć), kamera USB.
 
-## Otwarte pytania do autora (przed startem rolloutu)
+## Otwarte pytania
 
-1. Jaki telefon będzie kamerą (iPhone z Safari czy Android z Chrome)? Od tego zależy przybliżenie w przeglądarce (nie każda obsługuje `zoom` w kamerze; zapasowo przycinamy obraz) i blokada wygaszania ekranu.
-2. Decyzje 11-14: token urządzenia zamiast hasła, zdjęcia na serwerze przycięte do tarczy z limitem 500 MB, jedno zdjęcie na lotkę, jedna tarcza.
-3. Czy zbieranie zdjęć w K1 ma działać w każdym meczu automatycznie, gdy telefon jest sparowany, czy tylko po włączeniu „Zbieraj zdjęcia” na laptopie?
-4. Czy K1 może wejść na `main` (i produkcję) bez detektora, tylko jako zbieranie zdjęć?
+Brak. Odpowiedzi autora z 2026-11-30 są w decyzjach 11-16 i w opisie kamieni.
