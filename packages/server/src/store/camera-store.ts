@@ -32,7 +32,13 @@ export function createCameraStore(db: Kysely<Database>): CameraStore {
     },
 
     async list() {
-      const rows = await db.selectFrom('cameras').selectAll().where('disconnected_at', 'is', null).orderBy('paired_at').orderBy('id').execute();
+      const rows = await db
+        .selectFrom('cameras')
+        .selectAll()
+        .where('disconnected_at', 'is', null)
+        .orderBy('paired_at')
+        .orderBy('id')
+        .execute();
       return rows.map(toCamera);
     },
 

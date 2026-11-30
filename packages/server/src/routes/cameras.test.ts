@@ -97,7 +97,12 @@ describe('pairing code', () => {
     expect(first.statusCode).toBe(201);
     const { token, camera } = PairCameraResponse.parse(first.json());
     expect(token.startsWith('cam.')).toBe(true);
-    expect(camera).toEqual({ id: camera.id, name: 'iPhone', pairedAt: new Date(startMs).toISOString(), lastSeenAt: new Date(startMs).toISOString() });
+    expect(camera).toEqual({
+      id: camera.id,
+      name: 'iPhone',
+      pairedAt: new Date(startMs).toISOString(),
+      lastSeenAt: new Date(startMs).toISOString(),
+    });
 
     const second = await pair(app, { code });
     expect(second.statusCode).toBe(401);
