@@ -1,5 +1,6 @@
 import { lazy, useEffect, useState } from 'react';
 import { onUnauthorized } from './api/session';
+import { readPairingCode } from './camera/camera-link';
 import { LazyScreen } from './components/LazyScreen';
 import { Stage } from './components/Stage';
 import { GameScreen } from './screens/GameScreen';
@@ -20,6 +21,7 @@ const PublicTournamentScreen = lazy(() =>
   import('./screens/PublicTournamentScreen').then((module) => ({ default: module.PublicTournamentScreen })),
 );
 const PublicMatchScreen = lazy(() => import('./screens/PublicMatchScreen').then((module) => ({ default: module.PublicMatchScreen })));
+const CameraScreen = lazy(() => import('./screens/CameraScreen').then((module) => ({ default: module.CameraScreen })));
 
 const HOME = '#/';
 
@@ -36,6 +38,7 @@ type Route =
   | { screen: 'tournament-tv'; tournamentId: string }
   | { screen: 'public-tournament'; tournamentId: string }
   | { screen: 'public-match'; tournamentId: string; matchId: string }
+  | { screen: 'camera'; code: string | null }
   | null;
 
 function parseRoute(hash: string): Route {
@@ -94,6 +97,9 @@ function parseRoute(hash: string): Route {
       matchId: decodeURIComponent(publicMatch[2]),
     };
   }
+  if (hash === '#/camera' || hash.startsWith('#/camera?')) {
+    return { screen: 'camera', code: readPairingCode(hash) };
+  }
   return null;
 }
 
@@ -132,6 +138,17 @@ export function App() {
       <Stage light="list">
         <LazyScreen key={route.screen}>
           <PublicMatchScreen key={`${route.tournamentId}/${route.matchId}`} tournamentId={route.tournamentId} matchId={route.matchId} />
+        </LazyScreen>
+      </Stage>
+    );
+  }
+
+  // Telefon-kamera nie zna hasła aplikacji. Stały klucz, żeby usunięcie kodu z adresu nie montowało ekranu od nowa.
+  if (route?.screen === 'camera') {
+    return (
+      <Stage light="center">
+        <LazyScreen key={route.screen}>
+          <CameraScreen key="camera" code={route.code} />
         </LazyScreen>
       </Stage>
     );
