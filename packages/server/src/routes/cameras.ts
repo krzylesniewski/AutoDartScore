@@ -1,4 +1,4 @@
-import { PairCameraRequest, type Camera, type CameraPairingCode, type PairCameraResponse } from '@autoscore/schema';
+import { CameraCalibration, PairCameraRequest, type Camera, type CameraPairingCode, type PairCameraResponse } from '@autoscore/schema';
 import type { FastifyInstance } from 'fastify';
 import { createCameraId, createCameraToken, hashCameraToken } from '../auth/camera-token.js';
 import type { LoginLimiter } from '../auth/login-limiter.js';
@@ -14,7 +14,11 @@ export interface CameraRouteOptions {
 }
 
 // Trasy, na których działa token kamery, jako "<METODA> <trasa>". Każda inna trasa daje mu 403 camera_forbidden.
-export const CAMERA_ROUTES: ReadonlySet<string> = new Set(['GET /cameras/me']);
+export const CAMERA_ROUTES: ReadonlySet<string> = new Set([
+  'GET /cameras/me',
+  'GET /cameras/:cameraId/calibration',
+  'PUT /cameras/:cameraId/calibration',
+]);
 
 interface CameraIdParams {
   Params: { cameraId: string };
@@ -70,5 +74,28 @@ export function cameraRoutes(app: FastifyInstance, { store, codes, limiter, now 
       throw notFound(`Camera ${cameraId}`);
     }
     return reply.code(204).send();
+  });
+
+  app.get<CameraIdParams>('/cameras/:cameraId/calibration', async (request): Promise<CameraCalibration> => {
+    const { cameraId } = request.params;
+    const calibration = await store.findCalibration(cameraId);
+    if (calibration === null) {
+      throw notFound(`Calibration of camera ${cameraId}`);
+    }
+    return calibration;
+  });
+
+  // Serwer sprawdza tylko schemat. Odrzucenie zdegenerowanych punktów (np. współliniowych) to zadanie frontu.
+  app.put<CameraIdParams>('/cameras/:cameraId/calibration', async (request): Promise<CameraCalibration> => {
+    const { cameraId } = request.params;
+    const parsed = CameraCalibration.safeParse(request.body);
+    if (!parsed.success) {
+      throw invalidRequest(parsed.error.issues);
+    }
+    const saved = await store.saveCalibration(cameraId, parsed.data, new Date(now()).toISOString());
+    if (saved === null) {
+      throw notFound(`Camera ${cameraId}`);
+    }
+    return saved;
   });
 }

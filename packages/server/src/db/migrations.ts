@@ -86,6 +86,8 @@ async function createTournaments(db: Kysely<unknown>): Promise<void> {
   await db.schema.alterTable('matches').addColumn('fixture_id', 'text').execute();
 }
 
+const CALIBRATION_POINT_COLUMNS = ['p1_x', 'p1_y', 'p2_x', 'p2_y', 'p3_x', 'p3_y', 'p4_x', 'p4_y'] as const;
+
 // Tylko typy text, integer i real oraz brak funkcji JSON, żeby migracje działały też na PostgreSQL.
 const migrations: Record<string, Migration> = {
   '0001_initial': {
@@ -227,6 +229,23 @@ const migrations: Record<string, Migration> = {
         .addColumn('paired_at', 'text', (col) => col.notNull())
         .addColumn('last_seen_at', 'text', (col) => col.notNull())
         .addColumn('disconnected_at', 'text')
+        .execute();
+    },
+  },
+  '0010_camera_calibrations': {
+    async up(db: Kysely<unknown>) {
+      let table = db.schema
+        .createTable('camera_calibrations')
+        .addColumn('camera_id', 'text', (col) => col.notNull().references('cameras.id'))
+        .addColumn('seq', 'integer', (col) => col.notNull())
+        .addColumn('image_width', 'integer', (col) => col.notNull())
+        .addColumn('image_height', 'integer', (col) => col.notNull());
+      for (const column of CALIBRATION_POINT_COLUMNS) {
+        table = table.addColumn(column, 'real', (col) => col.notNull());
+      }
+      await table
+        .addColumn('created_at', 'text', (col) => col.notNull())
+        .addPrimaryKeyConstraint('camera_calibrations_pk', ['camera_id', 'seq'])
         .execute();
     },
   },

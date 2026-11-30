@@ -14,6 +14,7 @@ describe('migrateToLatest', () => {
     await migrateToLatest(db);
     const tables = await db.introspection.getTables();
     expect(tables.map((table) => table.name).sort()).toEqual([
+      'camera_calibrations',
       'cameras',
       'match_events',
       'match_players',
@@ -560,6 +561,52 @@ describe('migrateToLatest', () => {
       const cameras = await app.inject({ method: 'GET', url: '/cameras' });
       expect(cameras.statusCode).toBe(200);
       expect(cameras.json()).toEqual([]);
+    } finally {
+      await app.close();
+      await db.destroy();
+    }
+  });
+
+  it('adds the camera_calibrations table under 0010_camera_calibrations and keeps a camera paired under 0009_cameras', async () => {
+    const db = openDatabase(':memory:');
+    await migrateTo(db, '0009_cameras');
+    const pairedAt = '2026-11-30T18:00:00.000Z';
+    await db
+      .insertInto('cameras')
+      .values({
+        id: '0123456789abcdef',
+        name: 'iPhone',
+        token_hash: 'h'.repeat(64),
+        paired_at: pairedAt,
+        last_seen_at: pairedAt,
+        disconnected_at: null,
+      })
+      .execute();
+
+    await migrateToLatest(db);
+    const table = (await db.introspection.getTables()).find((candidate) => candidate.name === 'camera_calibrations');
+    expect(table?.columns.map((column) => [column.name, column.dataType.toLowerCase()])).toEqual([
+      ['camera_id', 'text'],
+      ['seq', 'integer'],
+      ['image_width', 'integer'],
+      ['image_height', 'integer'],
+      ['p1_x', 'real'],
+      ['p1_y', 'real'],
+      ['p2_x', 'real'],
+      ['p2_y', 'real'],
+      ['p3_x', 'real'],
+      ['p3_y', 'real'],
+      ['p4_x', 'real'],
+      ['p4_y', 'real'],
+      ['created_at', 'text'],
+    ]);
+    expect(await db.selectFrom('camera_calibrations').selectAll().execute()).toEqual([]);
+
+    const app = await buildApp({ db, auth: null, random: () => 0 });
+    try {
+      const cameras = await app.inject({ method: 'GET', url: '/cameras' });
+      expect(cameras.statusCode).toBe(200);
+      expect(cameras.json()).toEqual([{ id: '0123456789abcdef', name: 'iPhone', pairedAt, lastSeenAt: pairedAt }]);
     } finally {
       await app.close();
       await db.destroy();

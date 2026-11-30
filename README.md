@@ -147,6 +147,8 @@ Typy żądań, odpowiedzi i wiadomości są zdefiniowane tylko w [packages/schem
 | `GET` | `/cameras` | Lista sparowanych, nieodłączonych telefonów (`Camera`) z czasem parowania i ostatniego kontaktu, od najstarszego. |
 | `GET` | `/cameras/me` | Kamera, do której należy token urządzenia (`Camera`). Bez tokenu kamery albo z tokenem aplikacji daje 401 `unauthorized`. |
 | `DELETE` | `/cameras/:cameraId` | Odłączenie telefonu. Odpowiedź 204 bez body. Token tej kamery od razu przestaje działać. Nieznane albo już odłączone id daje 404 `not_found`. |
+| `GET` | `/cameras/:cameraId/calibration` | Aktualna kalibracja tarczy kamery (`CameraCalibration`), czyli ostatnio zapisana. Token kamery działa tylko na własnym id, na innym daje 403 `camera_forbidden`. Nieznana albo odłączona kamera i kamera bez kalibracji dają 404 `not_found`. |
+| `PUT` | `/cameras/:cameraId/calibration` | Zapis kalibracji tarczy (`CameraCalibration`: `imageWidth`, `imageHeight` i 4 punkty w obrazie). Odpowiedź 200 z zapisaną kalibracją. Każdy zapis dopisuje nowy wiersz, poprzednie zostają. Body niezgodne ze schematem daje 400 `invalid_request`, nieznana albo odłączona kamera 404 `not_found`, a token innej kamery 403 `camera_forbidden`. |
 | WebSocket | `/matches/:id/live` | Strumień stanu i zdarzeń jednej gry. |
 | WebSocket | `/tournaments/:id/live` | Widok jednego turnieju (`tournament_updated`). |
 
@@ -200,8 +202,8 @@ Każdy błąd ma postać `{ "error": "<kod>", "message": "<opis>" }` (`ApiError`
 | `archived_player` | 400 | `playerIds` nowego turnieju zawiera zarchiwizowanego gracza. |
 | `match_mismatch` | 400 | `matchId` w body różni się od `:id` w adresie. |
 | `invalid_pairing_code` | 401 | Kod parowania kamery jest nieznany, przeterminowany albo już użyty. |
-| `camera_forbidden` | 403 | Token kamery na trasie, która nie jest trasą kamery (na razie działa tylko na `GET /cameras/me` i trasach publicznych). |
-| `not_found` | 404 | Nieznana gra (GET, rzutka, cofnięcie), nieznany turniej albo mecz turnieju, nieznana kamera do odłączenia, albo nieznana ścieżka. |
+| `camera_forbidden` | 403 | Token kamery na trasie, która nie jest trasą kamery, albo na trasie innej kamery. Działa tylko na `GET /cameras/me`, `GET` i `PUT /cameras/:cameraId/calibration` własnej kamery i trasach publicznych. |
+| `not_found` | 404 | Nieznana gra (GET, rzutka, cofnięcie), nieznany turniej albo mecz turnieju, nieznana kamera do odłączenia albo kalibracji, kamera bez kalibracji, albo nieznana ścieżka. |
 | `tournament_active` | 409 | Nowy turniej, gdy inny trwa i nie jest zarchiwizowany. |
 | `tournament_started` | 409 | Ponowne losowanie po starcie pierwszego meczu turnieju. |
 | `fixture_not_ready` | 409 | Start meczu turnieju, który czeka na wyniki innych meczów, jest wolnym losem albo już ma wynik. |
