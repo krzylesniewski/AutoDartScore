@@ -142,6 +142,11 @@ Typy żądań, odpowiedzi i wiadomości są zdefiniowane tylko w [packages/schem
 | `GET` | `/public/tournaments/:id` | Publiczny widok turnieju (`PublicTournamentView`), bez tokenu. Gracze mają tylko imię, avatar emoji i kolor. Nieznane id, wyłączone udostępnianie i zarchiwizowany turniej dają tę samą odpowiedź 404 `not_found`. |
 | `GET` | `/public/tournaments/:id/stats` | Publiczne statystyki turnieju (`PublicTournamentStats`), bez tokenu. Ta sama odpowiedź 404 co wyżej. |
 | `GET` | `/public/tournaments/:id/matches/:matchId` | Publiczny mecz turnieju (`PublicTournamentMatch`: stan meczu, `MatchSummary` i `MatchLegs`), bez tokenu. Mecz spoza turnieju i nieznany mecz też dają tę samą odpowiedź 404. Trzy publiczne trasy mają limit 300 żądań na minutę z jednego adresu klienta, licząc też odpowiedzi 404. Ponad limit odpowiedź to 429 `too_many_requests` z `Retry-After`. Udane odpowiedzi są pamiętane do 5 s, a każda zmiana turnieju rozsyłana przez serwer od razu je czyści. |
+| `POST` | `/cameras/pairing` | Jednorazowy kod parowania telefonu jako kamery. Odpowiedź 201 z `CameraPairingCode` (`code`, `expiresAt`). Kod jest ważny 5 minut. Nowy kod unieważnia poprzedni, niewykorzystany. |
+| `POST` | `/cameras/pair` | Telefon wymienia kod na token urządzenia (`PairCameraRequest`: `code`, opcjonalne `name` 1-40 znaków). Nie wymaga tokenu. Odpowiedź 201 z `PairCameraResponse` (`token`, `camera`). Nieznany, przeterminowany albo zużyty kod daje 401 `invalid_pairing_code`. Po 10 nieudanych próbach w ciągu minuty z jednego adresu 429 `too_many_attempts` z `Retry-After`. |
+| `GET` | `/cameras` | Lista sparowanych, nieodłączonych telefonów (`Camera`) z czasem parowania i ostatniego kontaktu, od najstarszego. |
+| `GET` | `/cameras/me` | Kamera, do której należy token urządzenia (`Camera`). Bez tokenu kamery albo z tokenem aplikacji daje 401 `unauthorized`. |
+| `DELETE` | `/cameras/:cameraId` | Odłączenie telefonu. Odpowiedź 204 bez body. Token tej kamery od razu przestaje działać. Nieznane albo już odłączone id daje 404 `not_found`. |
 | WebSocket | `/matches/:id/live` | Strumień stanu i zdarzeń jednej gry. |
 | WebSocket | `/tournaments/:id/live` | Widok jednego turnieju (`tournament_updated`). |
 
@@ -194,7 +199,9 @@ Każdy błąd ma postać `{ "error": "<kod>", "message": "<opis>" }` (`ApiError`
 | `unknown_player` | 400 | `playerIds` zawiera nieznanego gracza. |
 | `archived_player` | 400 | `playerIds` nowego turnieju zawiera zarchiwizowanego gracza. |
 | `match_mismatch` | 400 | `matchId` w body różni się od `:id` w adresie. |
-| `not_found` | 404 | Nieznana gra (GET, rzutka, cofnięcie), nieznany turniej albo mecz turnieju, albo nieznana ścieżka. |
+| `invalid_pairing_code` | 401 | Kod parowania kamery jest nieznany, przeterminowany albo już użyty. |
+| `camera_forbidden` | 403 | Token kamery na trasie, która nie jest trasą kamery (na razie działa tylko na `GET /cameras/me` i trasach publicznych). |
+| `not_found` | 404 | Nieznana gra (GET, rzutka, cofnięcie), nieznany turniej albo mecz turnieju, nieznana kamera do odłączenia, albo nieznana ścieżka. |
 | `tournament_active` | 409 | Nowy turniej, gdy inny trwa i nie jest zarchiwizowany. |
 | `tournament_started` | 409 | Ponowne losowanie po starcie pierwszego meczu turnieju. |
 | `fixture_not_ready` | 409 | Start meczu turnieju, który czeka na wyniki innych meczów, jest wolnym losem albo już ma wynik. |

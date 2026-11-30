@@ -46,6 +46,8 @@ Zapytania statystyk (`PlayerStatsQuery`, `RankingsQuery`, `PlayerFormQuery`, `Ov
 
 `auth.ts`: `LoginRequest` (hasło bez przycinania spacji), `LoginResponse` (`token`, `expiresAt`), `LiveAuthMessage` (pierwsza wiadomość klienta na WebSocket, `{ type: 'auth', token }`).
 
+`camera-pairing.ts`: `Camera` (`id` z 16 małych znaków szesnastkowych, `name` albo `null`, gdy telefon nie podał nazwy, `pairedAt`, `lastSeenAt`), `CameraPairingCode` (`code`, `expiresAt`, odpowiedź `POST /cameras/pairing`), `PairCameraRequest` (`code` do 200 znaków, opcjonalne `name` 1-40 znaków po przycięciu spacji), `PairCameraResponse` (`token` urządzenia i `camera`).
+
 `live.ts`: `LiveMessage`, unia wiadomości WebSocket. Obejmuje `StateUpdated`, `ThrowRegistered`, `ThrowUndone`, `Achievement` (rodzaj z `AchievementKind`, `value` i `previous`, które jest `null` tylko dla `first_*`) i zdarzenia domenowe, każde z polami `matchId` i `eventSeq`.
 
 `camera.ts`:

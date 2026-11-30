@@ -27,7 +27,8 @@ import { playerNameTaken } from '../errors.js';
 import { defaultPlayerColor } from './player-color.js';
 import { normalizePlayerName } from './player-name.js';
 
-// Jedyny moduł, który dotyka Kysely. Tylko wstawia i czyta: nic nie jest nadpisywane ani usuwane.
+// Kysely dotyka tylko ten moduł i camera-store.ts. Ten tylko wstawia i czyta: nic nie jest nadpisywane ani usuwane.
+// Wiersze aktualizuje jedynie camera-store.ts, bo to ewidencja telefonów, a nie log gry.
 // Gracz to wiersz players z nałożoną ostatnią zmianą z player_changes, więc każdy odczyt widzi aktualny profil.
 
 export interface StoredMatch {

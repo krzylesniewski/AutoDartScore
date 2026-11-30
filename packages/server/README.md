@@ -52,7 +52,7 @@ Serwer może działać w internecie za jednym wspólnym hasłem. Hasło jest dom
 | `AUTOSCORE_CORS_ORIGIN` | brak (wyłączone) | Lista originów frontu po przecinku, np. `https://front.example,http://localhost:5173`. Spacje i puste wpisy są pomijane. |
 | `AUTOSCORE_TRUST_PROXY` | `off` | `on` bierze adres klienta z nagłówka `X-Forwarded-For`. Ustaw `on` tylko za reverse proxy, inaczej zostaw `off`. Pusta wartość znaczy `off`, a każda inna niż `on` i `off` zatrzymuje start błędem `Invalid AUTOSCORE_TRUST_PROXY`. |
 
-Sekret wygenerujesz przez `openssl rand -hex 32`. Token jest podpisany HMAC-SHA256 i ważny 30 dni. Klucz podpisu powstaje z sekretu i hasła. Serwer nie przechowuje tokenów, więc nowe hasło albo nowy sekret wylogowuje wszystkie urządzenia. Tokeny wydane przed tą wersją serwer odrzuca, więc każde urządzenie loguje się raz od nowa.
+Sekret wygenerujesz przez `openssl rand -hex 32`. Token jest podpisany HMAC-SHA256 i ważny 30 dni. Klucz podpisu powstaje z sekretu i hasła. Serwer nie przechowuje tych tokenów, więc nowe hasło albo nowy sekret wylogowuje wszystkie urządzenia zalogowane hasłem. Tokenów kamer to nie dotyczy (niżej, „Tokeny kamer”). Tokeny wydane przed tą wersją serwer odrzuca, więc każde urządzenie loguje się raz od nowa.
 
 Każdy wpis w `AUTOSCORE_CORS_ORIGIN` musi być samym originem: schemat, host i opcjonalny port, bez ścieżki i bez końcowego ukośnika. `https://front.example/`, `https://front.example/app`, `*` albo `front.example` zatrzymują start błędem `Invalid AUTOSCORE_CORS_ORIGIN`, bo nigdy nie pasowałyby do nagłówka `Origin` z przeglądarki.
 
@@ -62,14 +62,20 @@ Każdy wpis w `AUTOSCORE_CORS_ORIGIN` musi być samym originem: schemat, host i 
 - `POST /auth/login` z `{ "password": "…" }` zwraca `{ "token": "…", "expiresAt": "…" }`. Trasa istnieje tylko z ustawionym hasłem, inaczej odpowiada 404. Złe hasło daje 401 `invalid_password`, a niepoprawne body 400.
 - Po 10 nieudanych logowaniach z jednego adresu klienta w ciągu minuty serwer odpowiada temu adresowi 429 `too_many_attempts` z nagłówkiem `Retry-After` w sekundach, nawet na poprawne hasło. Po 100 nieudanych logowaniach w ciągu minuty ze wszystkich adresów razem 429 dostaje każdy klient. Oba limity są trzymane w pamięci, restart je zeruje.
 - Z `AUTOSCORE_TRUST_PROXY=on` adres klienta pochodzi z `X-Forwarded-For`, który klient może podrobić, więc prawdziwą granicą jest limit dla wszystkich adresów.
-- Z ustawionym hasłem każde inne żądanie HTTP, także do nieznanej trasy, wymaga nagłówka `Authorization: Bearer <token>`. Bez niego albo z nieważnym tokenem odpowiedź to 401 `unauthorized`. `OPTIONS` oraz `GET` i `HEAD` do plików frontu (niżej) i do trzech publicznych tras turnieju (`/public/tournaments/:id`, `/public/tournaments/:id/stats`, `/public/tournaments/:id/matches/:matchId`, opisane w „Turnieje”) nie wymagają tokenu, a WebSocket uwierzytelnia się pierwszą wiadomością (niżej). Hak sprawdza dopasowaną trasę, nie surowy adres, więc `POST` pod `/public/...` nie trafia w żadną trasę i bez tokenu daje 401, a z tokenem 404.
+- Z ustawionym hasłem każde inne żądanie HTTP poza `POST /cameras/pair`, także do nieznanej trasy, wymaga nagłówka `Authorization: Bearer <token>` z tokenem z logowania. Bez niego albo z nieważnym tokenem odpowiedź to 401 `unauthorized`. W tym samym nagłówku telefon wysyła token kamery, który działa tylko na trasach kamery (niżej), z hasłem i bez. `OPTIONS` oraz `GET` i `HEAD` do plików frontu (niżej) i do trzech publicznych tras turnieju (`/public/tournaments/:id`, `/public/tournaments/:id/stats`, `/public/tournaments/:id/matches/:matchId`, opisane w „Turnieje”) nie wymagają tokenu, a WebSocket uwierzytelnia się pierwszą wiadomością (niżej). Hak sprawdza dopasowaną trasę, nie surowy adres, więc `POST` pod `/public/...` nie trafia w żadną trasę i bez tokenu daje 401, a z tokenem 404.
 - Publiczne trasy turnieju mają limit 300 żądań na minutę z jednego adresu klienta (`PUBLIC_REQUESTS_PER_MINUTE`), liczony w stałym oknie od pierwszego żądania. Liczy się każde żądanie, także z odpowiedzią 404, więc zgadywanie id też zwalnia. Ponad limit odpowiedź to 429 `too_many_requests` z `Retry-After` w sekundach. Limitu dla wszystkich adresów razem nie ma, żeby jeden klient nie zablokował linku innym. Stan jest w pamięci, restart go zeruje. Z `AUTOSCORE_TRUST_PROXY=on` klient może podrobić adres, więc ten limit działa tylko na adres, nie na osobę.
-- Z ustawionym `AUTOSCORE_CORS_ORIGIN` tylko wymienione originy dostają `Access-Control-Allow-Origin`, także na odpowiedzi 401. Preflight dopuszcza metody `GET`, `HEAD`, `POST` i `PATCH` oraz nagłówki `Authorization` i `Content-Type`.
+- Z ustawionym `AUTOSCORE_CORS_ORIGIN` tylko wymienione originy dostają `Access-Control-Allow-Origin`, także na odpowiedzi 401. Preflight dopuszcza metody `GET`, `HEAD`, `POST`, `PATCH` i `DELETE` oraz nagłówki `Authorization` i `Content-Type`.
 
 ```sh
 curl -s -X POST https://api.example/auth/login -H 'content-type: application/json' -d '{"password":"…"}'
 curl -s https://api.example/players -H "authorization: Bearer $TOKEN"
 ```
+
+#### Tokeny kamer
+
+Telefon przy tarczy zostaje kamerą bez znajomości hasła. Laptop prosi o jednorazowy kod (`POST /cameras/pairing`). Kod jest ważny 5 minut, a nowy kod unieważnia poprzedni, więc otwarte jest jedno parowanie naraz. Kod jest tylko w pamięci, restart serwera go kasuje. Telefon wymienia kod na token urządzenia (`POST /cameras/pair`, bez tokenu aplikacji). Kod działa raz. Nieznany, przeterminowany i zużyty kod dają ten sam błąd 401 `invalid_pairing_code`. Nieudane parowania mają takie same limity jak logowanie (10 na minutę z jednego adresu, 100 na minutę ze wszystkich), ale liczone osobno, więc nieudane logowania nie blokują parowania. Ponad limit odpowiedź to 429 `too_many_attempts` z `Retry-After`.
+
+Token kamery zaczyna się od `cam.` i jest ważny do odłączenia telefonu (`DELETE /cameras/:cameraId`). Baza trzyma tylko jego skrót SHA-256, więc token przetrwa restart, a zmiana hasła ani sekretu go nie unieważnia. Działa tylko na trasach kamery (na razie `GET /cameras/me`) i na trasach, które w ogóle nie wymagają tokenu. Na każdej innej trasie, także nieznanej, odpowiedź to 403 `camera_forbidden`. Nieznany albo odłączony token daje 401 `unauthorized` na każdej trasie, która wymaga tokenu. Oba sprawdzenia działają także z `AUTOSCORE_AUTH=off`, więc odłączony telefon dowiaduje się o tym bez hasła. Z ustawionym hasłem token kamery w wiadomości `auth` na WebSocket zamyka połączenie z kodem 4401. Ostatni kontakt telefonu (`lastSeenAt`) serwer zapisuje najwyżej raz na minutę.
 
 ### WebSocket
 
@@ -172,11 +178,12 @@ Uszkodzona gra (log, którego nie da się odtworzyć, albo brak wymaganego pola 
 - `src/app.ts`: `buildApp`, czyli aplikacja Fastify z trasami i obsługą błędów.
 - `src/config.ts`: `loadConfig`, czyli odczyt zmiennych środowiskowych.
 - `src/errors.ts`: mapowanie błędów na `ApiError` (dla `stale_state` na `StaleStateError` z bieżącym stanem albo `TournamentStaleStateError` z bieżącym widokiem turnieju) i kody HTTP.
-- `src/auth/`: `credentials.ts` (tokeny HMAC i porównanie hasła), `login-limiter.ts` (limit nieudanych logowań), `access.ts` (CORS i sprawdzanie tokenu przed trasami).
+- `src/auth/`: `credentials.ts` (tokeny HMAC i porównanie hasła), `login-limiter.ts` (limit nieudanych logowań, osobna instancja liczy nieudane parowania), `access.ts` (CORS i sprawdzanie tokenu aplikacji albo kamery przed trasami), `camera-token.ts` (id kamery, token `cam.` i jego skrót), `pairing-codes.ts` (jednorazowe kody parowania w pamięci), `camera-scope.ts` (`cameraScopeError`, czyli sprawdzenie, czy token kamery może użyć trasy).
 - `src/routes/`:
   - `health.ts`: `GET /health`.
   - `web-app.ts`: pliki frontu z `AUTOSCORE_WEB_DIR`.
   - `auth.ts`: `POST /auth/login`.
+  - `cameras.ts`: kod parowania, parowanie telefonu, lista kamer, `GET /cameras/me` i odłączenie. `CAMERA_ROUTES` to lista tras dla tokenu kamery, z niej korzysta `access.ts`.
   - `players.ts`: utworzenie, lista z `?archived=include` i `PATCH /players/:id` do zmiany profilu.
   - `matches.ts`: gry, lista gier z filtrami `status`, `playerId`, `type` i `tournamentId`, rzutki, reszta tury jako Miss (`rest-miss`), próby i pominięcia checkoutu, cofnięcie, porzucenie, wznowienie i zakończenie treningu. Cofnięcie, wznowienie, zakończenie i pominięcie checkoutu czytają z body tylko `expectedSeq`, a pusty albo niepoprawny JSON i wartość, która nie jest obiektem, traktują jak brak body.
   - `tournaments.ts`: `POST /tournaments`, lista z filtrami `status` i `archived=include`, `GET /tournaments/:id`, `GET /tournaments/:id/stats`, ponowne losowanie, start meczu turnieju, archiwizacja, wycofanie gracza, korekta wyniku i przełączenie udostępniania. Losowanie, start i archiwizacja czytają z body tylko `expectedSeq`, jak cofnięcie. Wycofanie, korekta i udostępnianie mają ścisłe body JSON, jak utworzenie turnieju.
@@ -210,6 +217,7 @@ Uszkodzona gra (log, którego nie da się odtworzyć, albo brak wymaganego pola 
 - `src/live-hub.ts`: rozsyłanie wiadomości do subskrybentów jednej gry albo, w drugim hubie, jednego turnieju.
 - `src/serial-queue.ts`: kolejka komend z kluczem gry albo turnieju, jedna wspólna dla obu serwisów (kolejność kluczy opisana w „Turnieje”).
 - `src/store/store.ts`: warstwa dostępu do danych.
+- `src/store/camera-store.ts`: sparowane telefony (`cameras`). Jedyne miejsce, które aktualizuje wiersze: ostatni kontakt i czas odłączenia.
 - `src/db/`: połączenie z bazą, adapter `node:sqlite`, migracje.
 
 ## Testy

@@ -4,6 +4,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { Kysely } from 'kysely';
 import { registerAccessControl } from './auth/access.js';
 import { createLoginLimiter } from './auth/login-limiter.js';
+import { createPairingCodes } from './auth/pairing-codes.js';
 import type { AuthConfig } from './config.js';
 import type { Database } from './db/database.js';
 import { toApiError } from './errors.js';
@@ -14,6 +15,7 @@ import { createPublicResponseCache } from './public/response-cache.js';
 import { createPublicTournamentService } from './public-tournament-service.js';
 import { createReplayCache, REPLAY_CACHE_MAX_MATCHES } from './replay-cache.js';
 import { authRoutes } from './routes/auth.js';
+import { cameraRoutes } from './routes/cameras.js';
 import { healthRoutes } from './routes/health.js';
 import { LIVE_MAX_PAYLOAD_BYTES, LIVE_MAX_PENDING_CONNECTIONS, liveRoutes } from './routes/live.js';
 import { matchRoutes } from './routes/matches.js';
@@ -24,6 +26,7 @@ import { tournamentRoutes } from './routes/tournaments.js';
 import { firstSegment, webAppRoutes } from './routes/web-app.js';
 import { createSerialQueue } from './serial-queue.js';
 import { createStatsService } from './stats-service.js';
+import { createCameraStore } from './store/camera-store.js';
 import { createStore } from './store/store.js';
 import { createTournamentService } from './tournament-service.js';
 
@@ -57,7 +60,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   await app.register(websocket, { options: { maxPayload: LIVE_MAX_PAYLOAD_BYTES } });
   const auth = options.auth;
   const now = options.now ?? Date.now;
-  await registerAccessControl(app, { auth, corsOrigins: options.corsOrigins ?? null, now, webRoutes });
+  const cameras = createCameraStore(options.db);
+  await registerAccessControl(app, { auth, cameras, corsOrigins: options.corsOrigins ?? null, now, webRoutes });
 
   app.setErrorHandler((error, request, reply) => {
     const { statusCode, body } = toApiError(error);
@@ -104,6 +108,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     authRoutes(app, { auth, limiter: createLoginLimiter(now), now });
   }
   playerRoutes(app, store);
+  // Osobny limiter, żeby nieudane logowania nie blokowały parowania i odwrotnie.
+  cameraRoutes(app, { store: cameras, codes: createPairingCodes(now), limiter: createLoginLimiter(now), now });
   await matchRoutes(app, service);
   await tournamentRoutes(app, tournaments);
   liveRoutes(

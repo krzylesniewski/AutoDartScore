@@ -117,6 +117,16 @@ export interface TournamentEventsTable {
   created_at: string;
 }
 
+// disconnected_at zapisujemy raz i nigdy nie czyścimy. last_seen_at to ewidencja urządzenia, nie log gry, więc jest nadpisywane.
+export interface CamerasTable {
+  id: string;
+  name: string | null;
+  token_hash: string;
+  paired_at: string;
+  last_seen_at: string;
+  disconnected_at: string | null;
+}
+
 export interface Database {
   players: PlayersTable;
   player_changes: PlayerChangesTable;
@@ -127,6 +137,7 @@ export interface Database {
   tournaments: TournamentsTable;
   tournament_players: TournamentPlayersTable;
   tournament_events: TournamentEventsTable;
+  cameras: CamerasTable;
 }
 
 export function openDatabase(path: string): Kysely<Database> {

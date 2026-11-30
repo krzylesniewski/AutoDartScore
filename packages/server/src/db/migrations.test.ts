@@ -14,6 +14,7 @@ describe('migrateToLatest', () => {
     await migrateToLatest(db);
     const tables = await db.introspection.getTables();
     expect(tables.map((table) => table.name).sort()).toEqual([
+      'cameras',
       'match_events',
       'match_players',
       'matches',
@@ -534,6 +535,31 @@ describe('migrateToLatest', () => {
       const tournaments = await app.inject({ method: 'GET', url: '/tournaments' });
       expect(tournaments.statusCode).toBe(200);
       expect(tournaments.json()).toEqual([]);
+    } finally {
+      await app.close();
+      await db.destroy();
+    }
+  });
+
+  it('adds the cameras table under 0009_cameras and reads a player written under 0008_tournaments', async () => {
+    const db = openDatabase(':memory:');
+    await migrateTo(db, '0008_tournaments');
+    const createdAt = '2026-11-30T18:00:00.000Z';
+    await db.insertInto('players').values({ id: 'p1', name: 'Anna', avatar: null, color: 3, guest: 0, created_at: createdAt }).execute();
+
+    await migrateToLatest(db);
+    const tables = (await db.introspection.getTables()).map((table) => table.name);
+    expect(tables).toContain('cameras');
+    expect(await db.selectFrom('cameras').selectAll().execute()).toEqual([]);
+
+    const app = await buildApp({ db, auth: null, random: () => 0 });
+    try {
+      const players = await app.inject({ method: 'GET', url: '/players' });
+      expect(players.statusCode).toBe(200);
+      expect(players.json()).toMatchObject([{ id: 'p1', name: 'Anna', color: 3 }]);
+      const cameras = await app.inject({ method: 'GET', url: '/cameras' });
+      expect(cameras.statusCode).toBe(200);
+      expect(cameras.json()).toEqual([]);
     } finally {
       await app.close();
       await db.destroy();
