@@ -217,6 +217,19 @@ const migrations: Record<string, Migration> = {
       await db.transaction().execute(createTournaments);
     },
   },
+  '0009_cameras': {
+    async up(db: Kysely<unknown>) {
+      await db.schema
+        .createTable('cameras')
+        .addColumn('id', 'text', (col) => col.primaryKey())
+        .addColumn('name', 'text')
+        .addColumn('token_hash', 'text', (col) => col.notNull().unique())
+        .addColumn('paired_at', 'text', (col) => col.notNull())
+        .addColumn('last_seen_at', 'text', (col) => col.notNull())
+        .addColumn('disconnected_at', 'text')
+        .execute();
+    },
+  },
 };
 
 const provider: MigrationProvider = {
