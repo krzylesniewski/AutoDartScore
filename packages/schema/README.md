@@ -48,6 +48,11 @@ Zapytania statystyk (`PlayerStatsQuery`, `RankingsQuery`, `PlayerFormQuery`, `Ov
 
 `live.ts`: `LiveMessage`, unia wiadomości WebSocket. Obejmuje `StateUpdated`, `ThrowRegistered`, `ThrowUndone`, `Achievement` (rodzaj z `AchievementKind`, `value` i `previous`, które jest `null` tylko dla `first_*`) i zdarzenia domenowe, każde z polami `matchId` i `eventSeq`.
 
+`camera.ts`:
+
+- `ImagePoint`: `{ x, y }` w pikselach obrazu, początek w lewym górnym rogu, y w dół, wartości ułamkowe dozwolone,
+- `CameraCalibration`: `imageWidth`, `imageHeight` (dodatnie liczby całkowite) i `points`, dokładnie cztery punkty wewnątrz obrazu. Punkty leżą na zewnętrznej krawędzi pierścienia double, na granicach 5|20, 13|6, 17|3 i 8|11, w tej kolejności.
+
 `tournament.ts`: `TournamentId`, `FixtureId`, `TournamentFormat` (`league`, `cup`, `group_playoff`), `TournamentAdvance` (2, 4, 8), `TOURNAMENT_PLAYER_LIMITS`, `DEFAULT_TOURNAMENT_STARTING_SCORE` (501), `POINTS_PER_WIN` (2), `BracketRound` (`r16`, `qf`, `sf`, `final`), `TournamentLegsToWin`, `TournamentName`, `TournamentConfig`, `CreateTournamentRequest`, `FixtureLegs`, `TournamentEvent` (`TournamentDraw`, `FixtureStarted`, `PlayerWithdrawn`, `ResultCorrected`, `SharingChanged`, `TournamentArchived`), `MatchTournament`.
 
 - `TournamentConfig` (i `CreateTournamentRequest`, ten sam schemat) to konfiguracja turnieju. `name` jest wymagane (1-60 znaków po przycięciu spacji). Domyślną nazwę z datą buduje klient. Domyślnie `startingScore` to 501, `thirdPlaceMatch` i `consolation` to `false`, a `sharing` to `true`.
