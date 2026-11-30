@@ -14,6 +14,7 @@ function stageLight(): string | null | undefined {
 }
 
 const createdAt = '2026-10-15T18:30:00.000Z';
+const phoneCamera = { id: '0123456789abcdef', name: null, pairedAt: createdAt, lastSeenAt: createdAt };
 let urls: string[];
 
 beforeEach(() => {
@@ -35,6 +36,15 @@ beforeEach(() => {
       }
       if (url === '/api/tournaments/t%201') {
         return Promise.resolve(json(200, tournamentView({ id: 't 1', name: 'Liga klubowa' })));
+      }
+      if (url === '/api/cameras') {
+        return Promise.resolve(json(200, []));
+      }
+      if (url === '/api/cameras/pair') {
+        return Promise.resolve(json(201, { token: 'cam-1', camera: phoneCamera }));
+      }
+      if (url === '/api/cameras/me') {
+        return Promise.resolve(json(200, phoneCamera));
       }
       if (url.startsWith('/api/stats/rankings')) {
         return Promise.resolve(
@@ -444,5 +454,38 @@ describe('public routes', () => {
     window.location.hash = '#/t/t1/stats';
     render(<App />);
     await vi.waitFor(() => expect(window.location.hash).toBe('#/'));
+  });
+});
+
+describe('camera route', () => {
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  it('renders the phone screen on #/camera without an app token, login or the app navigation', async () => {
+    window.location.hash = '#/camera';
+    render(<App />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Telefon nie jest sparowany' })).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'Główna nawigacja' })).toBeNull();
+    expect(screen.queryByLabelText('Hasło')).toBeNull();
+    expect(stageLight()).toBe('center');
+    expect(urls).toEqual([]);
+
+    act(() => {
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    });
+    expect(screen.queryByLabelText('Hasło')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'Telefon nie jest sparowany' })).toBeTruthy();
+  });
+
+  it('pairs from #/camera?code=… and keeps the same screen after the code leaves the address', async () => {
+    window.location.hash = '#/camera?code=abc';
+    render(<App />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Ustaw telefon' })).toBeTruthy();
+    expect(window.location.hash).toBe('#/camera');
+    expect(urls.filter((url) => url === '/api/cameras/pair')).toHaveLength(1);
+    expect(localStorage.getItem('autoscore.cameraToken')).toBe('cam-1');
+    expect(localStorage.getItem('autoscore.token')).toBeNull();
+    expect(screen.queryByLabelText('Hasło')).toBeNull();
   });
 });

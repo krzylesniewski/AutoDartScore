@@ -5,6 +5,7 @@ import { pl } from '../i18n/pl';
 export interface QrCodeProps {
   value: string;
   size?: 'dialog' | 'tv';
+  label?: string;
 }
 
 const FRAMES = {
@@ -13,10 +14,10 @@ const FRAMES = {
 } as const;
 
 // Jasne tło i ciemne moduły z tokenów motywu: czytniki potrzebują ciemnego kodu na jasnym polu, także w ciemnym motywie.
-export function QrCode({ value, size: frame = 'dialog' }: QrCodeProps) {
+export function QrCode({ value, size: frame = 'dialog', label = pl.qrCode }: QrCodeProps) {
   const { size, path } = useMemo(() => qrPath(value), [value]);
   return (
-    <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label={pl.qrCode} shapeRendering="crispEdges" className={FRAMES[frame]}>
+    <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label={label} shapeRendering="crispEdges" className={FRAMES[frame]}>
       <rect width={size} height={size} className="fill-(--color-text)" />
       <path d={path} className="fill-(--color-bg)" />
     </svg>

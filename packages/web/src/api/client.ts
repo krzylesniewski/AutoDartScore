@@ -1,5 +1,7 @@
 import {
   ApiError,
+  Camera,
+  CameraPairingCode,
   FrequentHitsResponse,
   HeadToHead,
   LoginResponse,
@@ -7,6 +9,7 @@ import {
   MatchListItem,
   MatchSnapshot,
   MatchSummary,
+  PairCameraResponse,
   Player,
   PlayerForm,
   PlayerStats,
@@ -37,6 +40,7 @@ import type {
   ListPlayersQuery,
   LoginRequest,
   MatchListQuery,
+  PairCameraRequest,
   RestMissRequest,
   SharingRequest,
   StatsFilter,
@@ -316,4 +320,29 @@ export function postCheckoutAttempt(matchId: string, success: boolean, expectedS
 
 export function postCheckoutSkip(matchId: string, expectedSeq?: number): Promise<MatchSnapshot> {
   return request(`/matches/${encodeURIComponent(matchId)}/checkout-skips`, MatchSnapshot, postCommand(expectedSeq));
+}
+
+// DELETE odpowiada 204 bez treści, a send() zamienia pustą treść na null.
+const NO_CONTENT: Parser<void> = { parse: () => undefined };
+
+export function requestPairingCode(): Promise<CameraPairingCode> {
+  return request('/cameras/pairing', CameraPairingCode, { method: 'POST' });
+}
+
+export function listCameras(): Promise<Camera[]> {
+  return request('/cameras', Camera.array());
+}
+
+export function disconnectCamera(cameraId: string): Promise<void> {
+  return request(`/cameras/${encodeURIComponent(cameraId)}`, NO_CONTENT, { method: 'DELETE' });
+}
+
+// Telefon nie zna hasła aplikacji, więc parowanie idzie bez tokenu, a 401 nie otwiera ekranu logowania.
+export function pairCamera(body: PairCameraRequest): Promise<PairCameraResponse> {
+  return send('/cameras/pair', PairCameraResponse, postJson(body), () => undefined);
+}
+
+// 401 z tokenem kamery znaczy odłączony telefon. Nie może skasować tokenu aplikacji ani otworzyć ekranu logowania.
+export function getOwnCamera(token: string): Promise<Camera> {
+  return send('/cameras/me', Camera, withToken({}, token), () => undefined);
 }

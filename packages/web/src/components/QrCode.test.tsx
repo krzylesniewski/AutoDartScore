@@ -17,4 +17,10 @@ describe('QrCode', () => {
     expect(paths).toHaveLength(1);
     expect(paths[0]?.getAttribute('d')).toBe(path);
   });
+
+  it('uses a custom label as the accessible name', () => {
+    render(<QrCode value={URL} label="Kod QR do sparowania telefonu" />);
+    expect(screen.getByRole('img', { name: 'Kod QR do sparowania telefonu' }).tagName.toLowerCase()).toBe('svg');
+    expect(screen.queryByRole('img', { name: 'Kod QR publicznego linku' })).toBeNull();
+  });
 });

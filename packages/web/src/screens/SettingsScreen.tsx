@@ -8,6 +8,7 @@ import {
   writeZeroCommentsEnabled,
 } from '../audio/use-announcer';
 import { AppNav } from '../components/AppNav';
+import { CameraSettings } from '../components/CameraSettings';
 import { CheckoutHintsToggle } from '../components/CheckoutHintsToggle';
 import { EffectsToggle } from '../components/EffectsToggle';
 import { GridIcon, RingIcon } from '../components/icons';
@@ -132,6 +133,12 @@ export function SettingsScreen() {
                 {pl.settingsGame}
               </h2>
               <CheckoutHintsToggle enabled={checkoutHints} onChange={changeCheckoutHints} />
+            </section>
+            <section aria-labelledby={`${group}-camera`} className="flex min-w-0 flex-col gap-3.5">
+              <h2 id={`${group}-camera`} className={sectionTitle}>
+                {pl.settingsCamera}
+              </h2>
+              <CameraSettings />
             </section>
           </div>
         </div>

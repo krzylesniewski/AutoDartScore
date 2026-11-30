@@ -17,14 +17,14 @@ Działa dziś:
 - Statystyki: ranking graczy z kafelkami rekordów, karta gracza z profilem, wykres formy, bilans 1v1 (head-to-head) i widok „Overall” ze wszystkimi grami liczonymi do statystyk razem. Ranking i karta gracza mają filtr typu gier, a wszystkie te widoki filtr okresu.
 - Historia wszystkich gier z filtrem typu.
 - Porzucanie i wznawianie gry.
-- Ustawienia urządzenia: układ klawiatury (koło albo siatka), głos, efekty, komentarze do tury za 0 i podpowiedzi zamknięcia na ekranie gry.
+- Ustawienia urządzenia: układ klawiatury (koło albo siatka), głos, efekty, komentarze do tury za 0 i podpowiedzi zamknięcia na ekranie gry. W sekcji „Kamera” paruje się telefon kodem QR, a lista pokazuje sparowane telefony z ostatnim kontaktem i przyciskiem „Odłącz”.
 - Podsumowanie po końcu gry. Mecz 1v1 ma karty legów z czasem, wykres zejścia z wyniku w ostatnim legu oraz przyciski „Rewanż” i „Nowy mecz”. Zabawa ma tabelę miejsc i ten sam wykres.
 - Opcjonalne logowanie wspólnym hasłem, gdy serwer ma ustawione `AUTOSCORE_PASSWORD`.
 - Turnieje w trzech formatach: liga (każdy z każdym), puchar (drabinka) oraz grupa z play-off. Puchar i play-off mogą mieć mecz o 3. miejsce, a grupa z play-off także pocieszenie dla graczy spoza play-off. Turniej zakłada kreator w formularzu nowej gry. Ekran turnieju ma tabelę, drabinkę i kolejkę meczów, a mecze turnieju gra się jak zwykłe mecze 1v1. Gracza da się wycofać (jego mecze stają się walkowerami), wynik meczu poprawić, a zakończony turniej zarchiwizować. Są też statystyki turnieju, strona meczu z przebiegiem legów, publiczny link tylko do odczytu z kodem QR i widok TV.
 
 Jeszcze nie ma:
 
-- Samej kamery. Nic jeszcze nie pobiera obrazu z kamery, a pakiet `vision` ma na razie geometrię tarczy, interfejs detektora i ewaluację.
+- Rozpoznawania rzutów z kamery. Sparowany telefon (`#/camera`) pokazuje rysunek ustawienia i podgląd tylnej kamery z przybliżeniem, ale nie robi jeszcze zdjęć i nie rozpoznaje rzutów. Pakiet `vision` ma na razie geometrię tarczy, interfejs detektora i ewaluację.
 - Statusu `pending` i weryfikacji rzutek. Serwer zapisuje `confidence`, ale go nie używa.
 - Przycisków „Nowa runda” i „Do weryfikacji”. Nie ma ich na ekranie gry, dopóki nie dostaną działania.
 - Widoku TV ani nakładki dla zwykłej gry. Widok TV ma tylko turniej.

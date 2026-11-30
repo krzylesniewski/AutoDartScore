@@ -249,3 +249,22 @@ export function MoreIcon({ className }: IconProps) {
     </Svg>
   );
 }
+
+export function CameraIcon({ className }: IconProps) {
+  return (
+    <Svg className={className}>
+      <path
+        fillRule="evenodd"
+        d="M9 3.5h6L16.5 6H20a2 2 0 012 2v10a2 2 0 01-2 2H4a2 2 0 01-2-2V8a2 2 0 012-2h3.5zM12 8.5a4.5 4.5 0 100 9 4.5 4.5 0 000-9zm0 2a2.5 2.5 0 110 5 2.5 2.5 0 010-5z"
+      />
+    </Svg>
+  );
+}
+
+export function PhoneIcon({ className }: IconProps) {
+  return (
+    <Svg className={className}>
+      <path fillRule="evenodd" d="M8 1.5h8a2 2 0 012 2v17a2 2 0 01-2 2H8a2 2 0 01-2-2v-17a2 2 0 012-2zm0 3v14h8v-14zm3 15h2v1.5h-2z" />
+    </Svg>
+  );
+}
