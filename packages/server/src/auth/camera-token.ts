@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 
 const PREFIX = 'cam.';
 
-// 16 znaków szesnastkowych mieści się w CameraId, a UUID (36 znaków) już nie.
+// Id kamery trafia do adresów tras (:cameraId) i ma mieć najwyżej 32 znaki, więc UUID (36 znaków) się nie nadaje.
 export function createCameraId(): string {
   return randomBytes(8).toString('hex');
 }
