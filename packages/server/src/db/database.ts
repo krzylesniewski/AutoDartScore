@@ -127,6 +127,23 @@ export interface CamerasTable {
   disconnected_at: string | null;
 }
 
+// Wiersze tylko dopisujemy, aktualna kalibracja ma najwyższy seq. p1-p4 idą w kolejności punktów z CameraCalibration.
+export interface CameraCalibrationsTable {
+  camera_id: string;
+  seq: number;
+  image_width: number;
+  image_height: number;
+  p1_x: number;
+  p1_y: number;
+  p2_x: number;
+  p2_y: number;
+  p3_x: number;
+  p3_y: number;
+  p4_x: number;
+  p4_y: number;
+  created_at: string;
+}
+
 export interface Database {
   players: PlayersTable;
   player_changes: PlayerChangesTable;
@@ -138,6 +155,7 @@ export interface Database {
   tournament_players: TournamentPlayersTable;
   tournament_events: TournamentEventsTable;
   cameras: CamerasTable;
+  camera_calibrations: CameraCalibrationsTable;
 }
 
 export function openDatabase(path: string): Kysely<Database> {

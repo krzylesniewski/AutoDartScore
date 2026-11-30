@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cameraScopeError } from './camera-scope.js';
 
-// Lista z trasą :cameraId, bo prawdziwa lista jeszcze takiej nie ma.
 const allowed: ReadonlySet<string> = new Set(['GET /cameras/me', 'PUT /cameras/:cameraId/calibration']);
 const cameraId = '0123456789abcdef';
 

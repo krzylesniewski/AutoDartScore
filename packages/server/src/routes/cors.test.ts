@@ -48,6 +48,18 @@ describe('with AUTOSCORE_CORS_ORIGIN', () => {
     expect(String(response.headers['access-control-allow-methods'])).toContain('DELETE');
   });
 
+  it('answers a preflight for PUT', async () => {
+    t = await setup({ corsOrigins: [front] });
+    const response = await t.app.inject({
+      method: 'OPTIONS',
+      url: '/cameras/0123456789abcdef/calibration',
+      headers: { origin: front, 'access-control-request-method': 'PUT', 'access-control-request-headers': 'authorization,content-type' },
+    });
+    expect(response.statusCode).toBe(204);
+    expect(response.headers['access-control-allow-origin']).toBe(front);
+    expect(String(response.headers['access-control-allow-methods'])).toContain('PUT');
+  });
+
   it('keeps the CORS header on a 401 and answers a preflight without a token', async () => {
     t = await setup({ corsOrigins: [front], auth: { password: 'tajne', tokenSecret: 's'.repeat(32) } });
     const response = await t.app.inject({ method: 'GET', url: '/players', headers: { origin: front } });
