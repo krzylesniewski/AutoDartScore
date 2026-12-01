@@ -1,7 +1,8 @@
-import { render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import type { ReviewedThrow, ThrowReview } from '@autoscore/schema';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import type { LastTurn } from '../api/use-match';
-import { player, snapshot } from '../test/snapshots';
+import { player, reviewedThrow, snapshot } from '../test/snapshots';
 import { TurnPanel } from './TurnPanel';
 
 const twoDarts = snapshot({
@@ -87,5 +88,92 @@ describe('TurnPanel', () => {
   it('has no button', () => {
     render(<TurnPanel state={twoDarts} lastTurn={null} />);
     expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+});
+
+describe('TurnPanel with a dart waiting for review', () => {
+  const review: ThrowReview = { reason: 'near_wire', flaggedBy: 'system', candidates: [], resolved: null };
+  const counted = reviewedThrow('t1', { value: { segment: 20, multiplier: 3 } });
+  const pendingDart = reviewedThrow('t2', {
+    value: { segment: 5, multiplier: 1 },
+    status: 'pending',
+    scoring: 'waiting',
+    source: 'camera-1',
+    confidence: 0.4,
+    review,
+  });
+  const waitingDart = reviewedThrow('t3', { value: { segment: 1, multiplier: 1 }, scoring: 'waiting' });
+
+  function awaiting(lastTurnThrows: ReviewedThrow[], remaining = 441) {
+    return snapshot({
+      eventSeq: 9,
+      currentPlayerId: 'p1',
+      currentDarts: [{ segment: 20, multiplier: 3 }],
+      players: [player('p1', 'Anna', { remaining, legsWon: 0 }), player('p2', 'Bartek', { legsWon: 0 })],
+      lastTurnThrows,
+      awaitingReview: true,
+    });
+  }
+
+  it('shows the pending dart as a dashed button with an icon and do potwierdzenia', () => {
+    const onOpenPending = vi.fn();
+    render(<TurnPanel state={awaiting([counted, pendingDart])} lastTurn={null} onOpenPending={onOpenPending} />);
+    const slot = screen.getByLabelText('Rzutka 2');
+    const button = within(slot).getByRole('button', { name: /do potwierdzenia/ });
+    expect(button.className).toContain('sc-slot--pending');
+    expect(button.textContent).toBe('5do potwierdzenia');
+    expect(button.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    fireEvent.click(button);
+    expect(onOpenPending).toHaveBeenCalledWith('t2');
+  });
+
+  it('shows the counted dart with its points', () => {
+    render(<TurnPanel state={awaiting([counted, pendingDart])} lastTurn={null} />);
+    const slot = screen.getByLabelText('Rzutka 1');
+    expect(slot.className).toContain('sc-slot--filled');
+    expect(slot.textContent).toBe('T2060');
+  });
+
+  it('shows czeka instead of points for a dart behind the pending one', () => {
+    render(<TurnPanel state={awaiting([pendingDart, waitingDart])} lastTurn={null} />);
+    const slot = screen.getByLabelText('Rzutka 2');
+    expect(slot.className).toContain('sc-slot--filled');
+    expect(slot.textContent).toBe('1czeka');
+  });
+
+  it('shows Tura czeka with an icon instead of the total', () => {
+    render(<TurnPanel state={awaiting([counted, pendingDart])} lastTurn={null} />);
+    const total = screen.getByText('Tura czeka');
+    expect(total.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(screen.queryByText('60')).not.toBeNull();
+    expect(screen.queryByText('65')).toBeNull();
+  });
+
+  it('keeps the next empty slot waiting for a dart while the turn can go on', () => {
+    render(<TurnPanel state={awaiting([counted, pendingDart])} lastTurn={null} />);
+    expect(screen.getByLabelText('Rzutka 3').textContent).toBe('czeka na rzutkę');
+  });
+
+  it('shows no waiting slot when the turn as read is over', () => {
+    // 60 pozostałych po T20, więc czekające D20 zamyka leg i trzecia rzutka nie ma sensu.
+    const checkout = reviewedThrow('t2', { value: { segment: 20, multiplier: 2 }, status: 'pending', scoring: 'waiting', review });
+    render(<TurnPanel state={awaiting([counted, checkout], 40)} lastTurn={null} />);
+    expect(screen.queryByText('czeka na rzutkę')).toBeNull();
+    expect(screen.getByLabelText('Rzutka 3').textContent).toBe('Rzutka 3');
+  });
+
+  it('ignores the last closed turn', () => {
+    const lastTurn: LastTurn = { playerId: 'p2', darts: [{ segment: 19, multiplier: 3 }], total: 57, bust: false, eventSeq: 9 };
+    const state = { ...awaiting([pendingDart]), currentDarts: [] };
+    render(<TurnPanel state={state} lastTurn={lastTurn} />);
+    expect(screen.queryByText('T19')).toBeNull();
+    expect(screen.queryByText('Bartek')).toBeNull();
+    expect(screen.getByText('w tej turze')).toBeTruthy();
+  });
+
+  it('keeps the fixed panel height', () => {
+    const { container } = render(<TurnPanel state={awaiting([counted, pendingDart])} lastTurn={null} />);
+    expect(container.querySelector('section')?.className).toContain('h-[60px]');
+    expect(container.querySelector('section')?.className).toContain('lg:h-[120px]');
   });
 });

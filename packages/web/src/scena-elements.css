@@ -307,6 +307,20 @@
     background: var(--color-surface-soft);
   }
 
+  .sc-slot--pending {
+    outline: 2px dashed var(--color-text-sub);
+    outline-offset: -2px;
+  }
+
+  .sc-slot__flag {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--color-text-sub);
+    font-size: 14px;
+    font-weight: 600;
+  }
+
   .sc-tiles {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));

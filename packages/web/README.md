@@ -66,9 +66,10 @@ Ekran ma:
 - „Cofnij”,
 - „Porzuć mecz”, z potwierdzeniem, po co najmniej jednym ukończonym legu,
 - „Zakończ trening”, z potwierdzeniem, w treningu po pierwszej rzutce albo próbie,
+- „Do weryfikacji”, gdy ostatnia tura ma rzutkę, którą da się oznaczyć,
 - przełączniki głosu i efektów.
 
-„Nowa runda” i „Do weryfikacji” nie stoją na ekranie gry, dopóki nie dostaną działania.
+„Nowa runda” nie stoi na ekranie gry, dopóki nie dostanie działania.
 
 #### Nagłówek i układ
 

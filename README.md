@@ -11,7 +11,7 @@ Działa dziś:
   - Solo 501: zejście z 501 do zera na zasadach X01,
   - „Końcówki”: losowe końcówki z przedziału 2-50 albo 51-100, z podpowiedzią trasy i przyciskami „Udało się”, „Nie udało się” i „Nowa końcówka”. Po pudle końcówka zostaje do ponownej próby.
 - Formularz nowej gry na ekranie startowym: typ gry, gracze, dodawanie gracza (imię, avatar emoji, kolor, gość), punkty startowe, liczba legów, tryb treningu i przedział końcówek. Obok lista gier do dokończenia.
-- Ekran gry: pasek wyników z kolejką rzutów, trzy sloty rzutek, suma tury, karta zamknięcia, klawiatura (1-20, 25, Bull, Miss, „Reszta Miss”, S/D/T) ze skrótami klawiszowymi, „Cofnij”, panel lega z historią tur i przełączniki głosu i efektów.
+- Ekran gry: pasek wyników z kolejką rzutów, trzy sloty rzutek, suma tury, karta zamknięcia, klawiatura (1-20, 25, Bull, Miss, „Reszta Miss”, S/D/T) ze skrótami klawiszowymi, „Cofnij”, panel lega z historią tur i przełączniki głosu i efektów. Rzutka do weryfikacji ma slot „do potwierdzenia” i okno niepewnej lotki z kandydatami, „Pudło lub odbita” i „Inne pole”, a „Do weryfikacji” w menu gry oznacza rzutkę ostatniej tury.
 - Stan na żywo przez WebSocket, z ponownym połączeniem po zerwaniu.
 - Głosowy odczyt wyniku tury, komunikaty „Bust” i „Zwycięzca”, komunikaty osiągnięć i efekty dźwiękowe.
 - Statystyki: ranking graczy z kafelkami rekordów, karta gracza z profilem, wykres formy, bilans 1v1 (head-to-head) i widok „Overall” ze wszystkimi grami liczonymi do statystyk razem. Ranking i karta gracza mają filtr typu gier, a wszystkie te widoki filtr okresu.
@@ -25,8 +25,7 @@ Działa dziś:
 Jeszcze nie ma:
 
 - Rozpoznawania rzutów z kamery. Sparowany telefon (`#/camera`) pokazuje rysunek ustawienia i podgląd tylnej kamery z przybliżeniem oraz kalibruje tarczę ręcznie, czterema punktami na zdjęciu. W czasie gry robi zdjęcie każdej wbitej lotki i pustej tarczy po wyjęciu lotek, a laptop eksportuje je jako zestaw oznaczony rzutkami wpisanymi ręcznie, gdy w zakończonej grze serie zdjęć zgadzają się z turami. Rzutów telefon jeszcze nie rozpoznaje, wynik dalej liczy się tylko z ręcznego wpisu. Pakiet `vision` ma na razie geometrię tarczy, interfejs detektora, wykrywanie zmiany obrazu i ewaluację.
-- Statusu `pending` i weryfikacji rzutek. Serwer zapisuje `confidence`, ale go nie używa.
-- Przycisków „Nowa runda” i „Do weryfikacji”. Nie ma ich na ekranie gry, dopóki nie dostaną działania.
+- Przycisku „Nowa runda”. Nie ma go na ekranie gry, dopóki nie dostanie działania.
 - Widoku TV ani nakładki dla zwykłej gry. Widok TV ma tylko turniej.
 - W turniejach: kilku grup, kilku tarcz w interfejsie, drabinki podwójnej eliminacji i setów.
 
