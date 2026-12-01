@@ -94,7 +94,6 @@ async function createCameraPhotos(db: Kysely<unknown>): Promise<void> {
     .addColumn('id', 'text', (col) => col.primaryKey().notNull())
     .addColumn('camera_id', 'text', (col) => col.notNull().references('cameras.id'))
     .addColumn('match_id', 'text', (col) => col.notNull().references('matches.id'))
-    .addColumn('leg_index', 'integer', (col) => col.notNull())
     .addColumn('series', 'integer', (col) => col.notNull())
     .addColumn('dart', 'integer', (col) => col.notNull())
     .addColumn('taken_at', 'text', (col) => col.notNull())

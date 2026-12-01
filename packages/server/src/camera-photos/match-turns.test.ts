@@ -17,7 +17,7 @@ import {
   undo,
   type TestApp,
 } from '../test-helpers.js';
-import { currentLegIndex, wonLegs } from './legs.js';
+import { finishedMatchTurns } from './match-turns.js';
 
 let t: TestApp;
 beforeEach(async () => {
@@ -36,12 +36,10 @@ async function replayOf(matchId: string): Promise<ReplayedMatch> {
   return createReplayCache({ store, log: { warn: () => undefined }, maxEntries: 0 }).one(match);
 }
 
-// Legi jako [indeks, [numer tury, rzutki]].
-async function legsOf(matchId: string) {
-  return wonLegs(await replayOf(matchId)).map(({ legIndex, turns }) => [
-    legIndex,
-    turns.map(({ turn, darts }) => [turn, darts.map(({ segment, multiplier }) => [segment, multiplier])]),
-  ]);
+// Tury jako [numer, rzutki] albo null dla gry niezakończonej.
+async function turnsOf(matchId: string) {
+  const turns = finishedMatchTurns(await replayOf(matchId));
+  return turns === null ? null : turns.map(({ turn, darts }) => [turn, darts.map(({ segment, multiplier }) => [segment, multiplier])]);
 }
 
 async function game(payload: (players: string[]) => object, players = 2): Promise<{ id: string; players: string[] }> {
@@ -51,93 +49,71 @@ async function game(payload: (players: string[]) => object, players = 2): Promis
 
 const match = (bestOf: number) => (players: string[]) => ({ type: 'match', playerIds: players, startingScore: 301, bestOf });
 
-const LEG_1_TURNS = [
-  [1, [T(20), T(20), T(20)]],
-  [2, [MISS, MISS, MISS]],
-  [3, [T(20), T(17), D(5)]],
-];
-
-describe('wonLegs', () => {
-  it('returns a won leg of a 1v1 match but not the leg in progress', async () => {
+describe('finishedMatchTurns', () => {
+  it('has no turns before a 1v1 match is won, also between legs', async () => {
     const { id } = await game(match(3));
-    await throwDarts(t.app, id, [...LEG_301, T(20)]);
-    expect(await legsOf(id)).toEqual([[0, LEG_1_TURNS]]);
-    expect(currentLegIndex((await replayOf(id)).game)).toBe(1);
+    await throwDarts(t.app, id, LEG_301);
+    expect(await turnsOf(id)).toBeNull();
   });
 
-  it('numbers the turns across legs and returns every leg once the match is won', async () => {
+  it('numbers the turns of a won 1v1 match across all legs', async () => {
     const { id } = await game(match(3));
     await throwDarts(t.app, id, [...LEG_301, ...LEG_301, ...LEG_301]);
-    const legs = await legsOf(id);
-    expect(legs.map(([legIndex]) => legIndex)).toEqual([0, 1, 2]);
-    expect(legs[1]).toEqual([
-      1,
-      [
-        [4, [T(20), T(20), T(20)]],
-        [5, [MISS, MISS, MISS]],
-        [6, [T(20), T(17), D(5)]],
-      ],
+    const turns = await turnsOf(id);
+    expect(turns?.map(([turn]) => turn)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(turns?.slice(3, 6)).toEqual([
+      [4, [T(20), T(20), T(20)]],
+      [5, [MISS, MISS, MISS]],
+      [6, [T(20), T(17), D(5)]],
     ]);
-    expect(currentLegIndex((await replayOf(id)).game)).toBe(2);
   });
 
   it('keeps a bust turn with the darts thrown before the bust', async () => {
     const { id } = await game(match(1));
     await throwDarts(t.app, id, [T(20), T(20), T(20), MISS, MISS, MISS, T(20), T(20), MISS, MISS, MISS, T(20), T(17), D(5)]);
-    const legs = await legsOf(id);
-    expect(legs[0]?.[1]).toEqual([
-      [1, [T(20), T(20), T(20)]],
-      [2, [MISS, MISS, MISS]],
-      [3, [T(20), T(20)]],
-      [4, [MISS, MISS, MISS]],
-      [5, [T(20), T(17), D(5)]],
-    ]);
+    expect((await turnsOf(id))?.[2]).toEqual([3, [T(20), T(20)]]);
   });
 
-  it('wins the casual leg only when the whole game is over', async () => {
+  it('finishes a casual game only when all places are taken', async () => {
     const { id } = await game((players) => ({ type: 'casual', playerIds: players, startingScore: 301 }), 3);
     await throwDarts(t.app, id, [T(20), T(20), T(20), MISS, MISS, MISS, MISS, MISS, MISS, T(20), T(17), D(5)]);
-    expect(await legsOf(id)).toEqual([]);
+    expect(await turnsOf(id)).toBeNull();
     await throwDarts(t.app, id, [T(20), T(20), T(20), MISS, MISS, MISS, T(20), T(17), D(5)]);
-    const legs = await legsOf(id);
-    expect(legs.map(([legIndex, turns]) => [legIndex, (turns as unknown[]).length])).toEqual([[0, 7]]);
-    expect(currentLegIndex((await replayOf(id)).game)).toBe(0);
+    expect((await turnsOf(id))?.length).toBe(7);
   });
 
-  it('wins a Solo 501 leg at the checkout and not when the practice is ended earlier', async () => {
+  it('finishes Solo 501 at the checkout and not when the practice is ended earlier', async () => {
     const solo = (players: string[]) => ({ type: 'practice', practiceMode: 'solo_501', playerIds: players });
     const won = await game(solo, 1);
-    await throwDarts(t.app, won.id, [T(20), T(20), T(20), T(20), T(20), T(20)]);
-    expect(await legsOf(won.id)).toEqual([]);
-    await throwDarts(t.app, won.id, [T(20), T(19), D(12)]);
-    expect((await legsOf(won.id)).map(([legIndex, turns]) => [legIndex, (turns as unknown[]).length])).toEqual([[0, 3]]);
+    await throwDarts(t.app, won.id, [T(20), T(20), T(20), T(20), T(20), T(20), T(20), T(19), D(12)]);
+    expect((await turnsOf(won.id))?.length).toBe(3);
 
     await t.close();
     t = await setup();
     const ended = await game(solo, 1);
     await throwDarts(t.app, ended.id, [S(1), S(1), S(1)]);
     expect((await endPractice(t.app, ended.id)).statusCode).toBe(200);
-    expect(await legsOf(ended.id)).toEqual([]);
+    expect(await turnsOf(ended.id)).toBeNull();
   });
 
-  it('has no legs in free run', async () => {
+  it('has no turns in free run', async () => {
     const { id } = await game((players) => ({ type: 'practice', practiceMode: 'free_run', playerIds: players }), 1);
     await throwDarts(t.app, id, [S(1), S(2), S(3), S(4)]);
-    expect(await legsOf(id)).toEqual([]);
+    expect(await turnsOf(id)).toBeNull();
   });
 
-  it('leaves out the leg in progress of an abandoned match', async () => {
+  it('has no turns for an abandoned match', async () => {
     const { id, players } = await game(match(3));
     await throwDarts(t.app, id, [...LEG_301, T(20), T(20), T(20)]);
     expect((await abandon(t.app, id, { playerId: players[0] })).statusCode).toBe(200);
-    expect((await legsOf(id)).map(([legIndex]) => legIndex)).toEqual([0]);
+    expect(await turnsOf(id)).toBeNull();
   });
 
-  it('reopens a leg when its checkout dart is undone', async () => {
+  it('reopens the match when the winning dart is undone', async () => {
     const { id } = await game(match(1));
     await throwDarts(t.app, id, LEG_301);
-    expect((await legsOf(id)).map(([legIndex]) => legIndex)).toEqual([0]);
+    expect((await turnsOf(id))?.length).toBe(3);
     expect((await undo(t.app, id)).statusCode).toBe(200);
-    expect(await legsOf(id)).toEqual([]);
+    expect(await turnsOf(id)).toBeNull();
   });
 });

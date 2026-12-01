@@ -22,7 +22,6 @@ const calibration = {
 const valid = {
   photoId: '4b8e7a61-2c0f-4f5e-9d1a-6c3b2a1f0e9d',
   matchId: 'm1',
-  legIndex: 1,
   series: 7,
   dart: 2,
   takenAt: '2026-12-01T18:30:12.345Z',
@@ -35,17 +34,16 @@ describe('UploadCameraPhotoRequest', () => {
     expect(UploadCameraPhotoRequest.parse(valid)).toEqual(valid);
   });
 
-  it('accepts dart 0 for the empty board, dart 3, leg 0 and series 1', () => {
+  it('accepts dart 0 for the empty board, dart 3 and series 1', () => {
     expect(UploadCameraPhotoRequest.safeParse({ ...valid, dart: 0 }).success).toBe(true);
     expect(UploadCameraPhotoRequest.safeParse({ ...valid, dart: 3 }).success).toBe(true);
-    expect(UploadCameraPhotoRequest.safeParse({ ...valid, legIndex: 0, series: 1 }).success).toBe(true);
+    expect(UploadCameraPhotoRequest.safeParse({ ...valid, series: 1 }).success).toBe(true);
   });
 
   it.each([
     ['dart 4', { dart: 4 }],
     ['dart -1', { dart: -1 }],
-    ['leg -1', { legIndex: -1 }],
-    ['a fractional leg', { legIndex: 0.5 }],
+    ['a fractional series', { series: 1.5 }],
     ['series 0', { series: 0 }],
     ['a body without the series', { series: undefined }],
     ['an empty match id', { matchId: '' }],
@@ -82,7 +80,6 @@ describe('camera photo responses', () => {
       id: valid.photoId,
       cameraId: '0123456789abcdef',
       matchId: 'm1',
-      legIndex: 1,
       series: 7,
       dart: 2,
       takenAt: valid.takenAt,
@@ -93,11 +90,10 @@ describe('camera photo responses', () => {
   });
 
   it('parses an active match and no active match', () => {
-    const active = { match: { id: 'm1', legIndex: 2 } };
+    const active = { match: { id: 'm1' } };
     expect(CameraActiveMatch.parse(active)).toEqual(active);
     expect(CameraActiveMatch.parse({ match: null })).toEqual({ match: null });
-    expect(CameraActiveMatch.safeParse({ match: { id: 'm1', legIndex: -1 } }).success).toBe(false);
-    expect(CameraActiveMatch.safeParse({ match: { id: 'm1' } }).success).toBe(false);
+    expect(CameraActiveMatch.safeParse({ match: { id: '' } }).success).toBe(false);
   });
 
   it('parses a summary', () => {

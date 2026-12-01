@@ -11,7 +11,6 @@ export const WATCH_SAMPLE_MS = 250;
 
 export interface LastPhoto {
   readonly url: string;
-  readonly legIndex: number;
   readonly series: number;
   readonly dart: number;
 }
@@ -50,7 +49,7 @@ function cropOf(calibration: CameraCalibration): BoardCrop | null {
 }
 
 // Analiza 320×180 cztery razy na sekundę jest na tyle lekka, że działa w głównym wątku.
-// Zdjęcie pustej tarczy czeka do pierwszej lotki serii, bo dopiero wtedy seria dostaje leg i numer.
+// Zdjęcie pustej tarczy czeka do pierwszej lotki serii, bo dopiero wtedy seria dostaje numer.
 // Seria bez lotek nie trafia na serwer.
 export function usePhotoCollector({ video, live, cameraId, token, calibration }: PhotoCollectorOptions): PhotoCollector {
   const [match, setMatch] = useState<CameraActiveMatch['match']>(null);
@@ -142,23 +141,11 @@ export function usePhotoCollector({ video, live, cameraId, token, calibration }:
         URL.revokeObjectURL(lastUrl.current);
       }
       lastUrl.current = url;
-      setLastPhoto({ url, legIndex: target.legIndex, series: target.series, dart });
+      setLastPhoto({ url, series: target.series, dart });
     }
 
-    // Leg serii pochodzi ze świeżej odpowiedzi przy jej pierwszej lotce, a nie z odpytania co 5 s.
     async function dart(photo: Capture, number: number): Promise<void> {
-      let legIndex: number | null = null;
-      if (series.current.open === 'waiting') {
-        const fresh = await getCameraActiveMatch(cameraId, token).then(
-          ({ match: next }) => next,
-          () => undefined,
-        );
-        if (fresh !== undefined) {
-          applyMatch.current(fresh);
-          legIndex = fresh?.legIndex ?? null;
-        }
-      }
-      const { state, target } = withDart(series.current, legIndex);
+      const { state, target } = withDart(series.current);
       series.current = state;
       if (target === null) {
         return;

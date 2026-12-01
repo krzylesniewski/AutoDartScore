@@ -40,15 +40,13 @@ const calibration: CameraCalibration = {
 
 const frame = { width: 320, height: 180, data: new Uint8Array(0), timestamp: 0 };
 
-let leg: number;
 let events: WatchEvent[];
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
-  leg = 0;
   events = [];
   vi.mocked(createDartWatcher).mockReturnValue({ push: () => events.shift() ?? null, reset: () => undefined });
-  vi.mocked(getCameraActiveMatch).mockImplementation(() => Promise.resolve({ match: { id: 'm1', legIndex: leg } }));
+  vi.mocked(getCameraActiveMatch).mockImplementation(() => Promise.resolve({ match: { id: 'm1' } }));
   vi.mocked(uploadCameraPhoto).mockImplementation((cameraId, body) =>
     Promise.resolve({ ...body, id: body.photoId, cameraId, receivedAt: body.takenAt, bytes: 4 }),
   );
@@ -84,18 +82,16 @@ async function dart(n: 1 | 2 | 3): Promise<void> {
   await step(1000);
 }
 
-// Wysłane zdjęcia jako [kamera, token, gra, leg, seria, lotka].
+// Wysłane zdjęcia jako [kamera, token, gra, seria, lotka].
 function sent() {
-  return vi
-    .mocked(uploadCameraPhoto)
-    .mock.calls.map(([cameraId, body, token]) => [cameraId, token, body.matchId, body.legIndex, body.series, body.dart]);
+  return vi.mocked(uploadCameraPhoto).mock.calls.map(([cameraId, body, token]) => [cameraId, token, body.matchId, body.series, body.dart]);
 }
 
 describe('usePhotoCollector', () => {
-  it('sends each photo with its leg and series, the empty board together with the first dart', async () => {
+  it('sends each photo with its series, the empty board together with the first dart', async () => {
     const { result } = renderCollector();
     await step(0);
-    expect(result.current.match).toEqual({ id: 'm1', legIndex: 0 });
+    expect(result.current.match).toEqual({ id: 'm1' });
     await removal();
     expect(sent()).toEqual([]);
     await dart(1);
@@ -104,15 +100,15 @@ describe('usePhotoCollector', () => {
     await removal();
     await dart(1);
     expect(sent()).toEqual([
-      ['c1', 'cam', 'm1', 0, 1, 0],
-      ['c1', 'cam', 'm1', 0, 1, 1],
-      ['c1', 'cam', 'm1', 0, 1, 2],
-      ['c1', 'cam', 'm1', 0, 1, 3],
-      ['c1', 'cam', 'm1', 0, 2, 0],
-      ['c1', 'cam', 'm1', 0, 2, 1],
+      ['c1', 'cam', 'm1', 1, 0],
+      ['c1', 'cam', 'm1', 1, 1],
+      ['c1', 'cam', 'm1', 1, 2],
+      ['c1', 'cam', 'm1', 1, 3],
+      ['c1', 'cam', 'm1', 2, 0],
+      ['c1', 'cam', 'm1', 2, 1],
     ]);
     expect(result.current.sent).toBe(6);
-    expect(result.current.lastPhoto).toEqual({ url: 'blob:photo', legIndex: 0, series: 2, dart: 1 });
+    expect(result.current.lastPhoto).toEqual({ url: 'blob:photo', series: 2, dart: 1 });
   });
 
   it('does not send a series without darts', async () => {
@@ -122,26 +118,25 @@ describe('usePhotoCollector', () => {
     await removal();
     await dart(1);
     expect(sent()).toEqual([
-      ['c1', 'cam', 'm1', 0, 1, 0],
-      ['c1', 'cam', 'm1', 0, 1, 1],
+      ['c1', 'cam', 'm1', 1, 0],
+      ['c1', 'cam', 'm1', 1, 1],
     ]);
   });
 
-  it('takes the leg of a series from the server answer at its first dart', async () => {
+  it('numbers series through the whole match without asking the server at each dart', async () => {
     renderCollector();
     await step(0);
-    await removal();
-    await dart(1);
-    await removal();
-    // Wynik kończący leg 0 trafia na serwer po wyjęciu lotek, ale przed pierwszą lotką następnego lega.
-    leg = 1;
-    await dart(1);
-    expect(sent().map(([, , , legIndex, series, number]) => [legIndex, series, number])).toEqual([
-      [0, 1, 0],
-      [0, 1, 1],
-      [1, 1, 0],
-      [1, 1, 1],
-    ]);
+    for (let turn = 0; turn < 4; turn += 1) {
+      await removal();
+      await dart(1);
+    }
+    expect(
+      sent()
+        .filter(([, , , , number]) => number === 1)
+        .map(([, , , series]) => series),
+    ).toEqual([1, 2, 3, 4]);
+    // Tylko odpytanie na starcie i po 5 s, bez zapytań przy lotkach.
+    expect(vi.mocked(getCameraActiveMatch)).toHaveBeenCalledTimes(2);
   });
 
   it('drops the empty board of an open series when the match ends', async () => {

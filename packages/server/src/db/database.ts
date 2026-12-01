@@ -146,12 +146,11 @@ export interface CameraCalibrationsTable {
 
 // Wiersz dopisujemy raz. Jedyna zmiana to deleted_at, gdy limit miejsca usunie plik. file jest względny do katalogu zdjęć.
 // image_width, image_height i p1-p4 to kalibracja w pikselach wycinka, jak w camera_calibrations.
-// series to numer serii zdjęć w legu leg_index według telefonu, a nie numer tury.
+// series to numer serii zdjęć w grze według telefonu, a nie numer tury.
 export interface CameraPhotosTable {
   id: string;
   camera_id: string;
   match_id: string;
-  leg_index: number;
   series: number;
   dart: number;
   taken_at: string;

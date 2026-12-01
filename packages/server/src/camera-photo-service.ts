@@ -9,7 +9,7 @@ import {
   type CameraPhotoSummary,
 } from '@autoscore/schema';
 import { jpegSize } from '@autoscore/vision';
-import { currentLegIndex, wonLegs } from './camera-photos/legs.js';
+import { finishedMatchTurns } from './camera-photos/match-turns.js';
 import { photoFileName, photoSessions, type PhotoSession } from './camera-photos/pairing.js';
 import { zipStream, type ZipEntry } from './camera-photos/zip.js';
 import { HttpError, invalidRequest, notFound } from './errors.js';
@@ -54,8 +54,8 @@ function invalidPhoto(message: string): HttpError {
   return new HttpError(400, 'invalid_photo', message);
 }
 
-function toPhoto({ id, cameraId, matchId, legIndex, series, dart, takenAt, receivedAt, bytes }: StoredCameraPhoto): CameraPhoto {
-  return { id, cameraId, matchId, legIndex, series, dart, takenAt, receivedAt, bytes };
+function toPhoto({ id, cameraId, matchId, series, dart, takenAt, receivedAt, bytes }: StoredCameraPhoto): CameraPhoto {
+  return { id, cameraId, matchId, series, dart, takenAt, receivedAt, bytes };
 }
 
 function isMissingFile(error: unknown): boolean {
@@ -99,7 +99,7 @@ export function createCameraPhotoService({ photos, cameras, matches, store, cach
       if (match === null) {
         continue;
       }
-      sessions.push(...photoSessions(match, wonLegs(await cache.one(match)), matchPhotos));
+      sessions.push(...photoSessions(match, finishedMatchTurns(await cache.one(match)), matchPhotos));
     }
     return sessions;
   }
@@ -168,7 +168,7 @@ export function createCameraPhotoService({ photos, cameras, matches, store, cach
   }
 
   return {
-    // Trening checkoutów nie przyjmuje rzutek, a Free run nie ma legu, który można wygrać, więc ich zdjęć nie da się oznaczyć.
+    // Trening checkoutów nie przyjmuje rzutek, a Free run się nie kończy, więc ich zdjęć nie da się oznaczyć.
     async activeMatch(cameraId) {
       await activeCamera(cameraId);
       const active = (await matches.list({ status: 'unfinished' })).find(
@@ -178,7 +178,7 @@ export function createCameraPhotoService({ photos, cameras, matches, store, cach
       if (match === null) {
         return { match: null };
       }
-      return { match: { id: match.id, legIndex: currentLegIndex((await cache.one(match)).game) } };
+      return { match: { id: match.id } };
     },
 
     upload(cameraId, body) {
@@ -235,7 +235,6 @@ export function createCameraPhotoService({ photos, cameras, matches, store, cach
           id: request.photoId,
           cameraId,
           matchId: match.id,
-          legIndex: request.legIndex,
           series: request.series,
           dart: request.dart,
           takenAt: request.takenAt,

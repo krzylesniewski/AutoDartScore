@@ -78,18 +78,18 @@ describe('CameraWorkMode', () => {
     expect(screen.getByText('Jeszcze nie ma zdjęcia.')).toBeTruthy();
   });
 
-  it('shows the match leg, the counts with icons and the last dart photo with its leg, series and dart', () => {
+  it('shows the match, the counts with icons and the last dart photo with its series and dart', () => {
     collector({
-      match: { id: 'm1', legIndex: 1 },
+      match: { id: 'm1' },
       sent: 12,
       pending: 2,
       failed: 1,
-      lastPhoto: { url: 'blob:photo/1', legIndex: 1, series: 7, dart: 2 },
+      lastPhoto: { url: 'blob:photo/1', series: 7, dart: 2 },
     });
     renderWorkMode();
     const items = within(screen.getByRole('list')).getAllByRole('listitem');
     expect(items.map((item) => item.textContent)).toEqual([
-      'Mecz w trakcie · leg 2',
+      'Mecz w trakcie',
       'Wysłane zdjęcia: 12',
       'Czeka na wysłanie: 2',
       'Nie wysłano: 1',
@@ -98,7 +98,7 @@ describe('CameraWorkMode', () => {
       expect(item.querySelector('svg')).not.toBeNull();
     }
     expect(screen.getByRole('img', { name: 'Ostatnie zdjęcie' }).getAttribute('src')).toBe('blob:photo/1');
-    expect(screen.getByText('Leg 2 · seria 7 · lotka 2')).toBeTruthy();
+    expect(screen.getByText('Seria 7 · lotka 2')).toBeTruthy();
   });
 
   it('warns about a size mismatch and a screen that may dim', () => {

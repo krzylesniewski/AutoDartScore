@@ -641,7 +641,6 @@ describe('migrateToLatest', () => {
       ['id', 'text', false],
       ['camera_id', 'text', false],
       ['match_id', 'text', false],
-      ['leg_index', 'integer', false],
       ['series', 'integer', false],
       ['dart', 'integer', false],
       ['taken_at', 'text', false],

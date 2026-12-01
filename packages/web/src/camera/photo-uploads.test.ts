@@ -7,7 +7,6 @@ function photo(n: number): UploadCameraPhotoRequest {
   return {
     photoId: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
     matchId: 'm1',
-    legIndex: 0,
     series: 1,
     dart: 0,
     takenAt: '2026-12-01T18:00:00.000Z',

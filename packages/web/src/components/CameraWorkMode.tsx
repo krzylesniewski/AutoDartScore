@@ -65,7 +65,7 @@ export function CameraWorkMode({ stream, cameraId, token, calibration, screenMay
       )}
       <ul className="flex flex-col gap-2">
         {match ? (
-          <StatusLine icon={<TargetIcon className="text-(--color-accent)" />} text={pl.photoMatchActive(match.legIndex + 1)} />
+          <StatusLine icon={<TargetIcon className="text-(--color-accent)" />} text={pl.photoMatchActive} />
         ) : (
           <StatusLine icon={<ClockIcon className="text-(--color-text-muted)" />} text={pl.photoNoMatch} />
         )}
@@ -90,7 +90,7 @@ export function CameraWorkMode({ stream, cameraId, token, calibration, screenMay
             />
             <figcaption className="flex items-center gap-2 font-display text-xl">
               <CameraIcon className="shrink-0 text-(--color-text-sub)" />
-              {pl.photoCaption(lastPhoto.legIndex + 1, lastPhoto.series, lastPhoto.dart)}
+              {pl.photoCaption(lastPhoto.series, lastPhoto.dart)}
             </figcaption>
           </figure>
         ) : (

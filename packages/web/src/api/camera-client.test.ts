@@ -192,7 +192,6 @@ describe('phone photo requests', () => {
   const body: UploadCameraPhotoRequest = {
     photoId: '4b8e7a61-2c0f-4f5e-9d1a-6c3b2a1f0e9d',
     matchId: 'm1',
-    legIndex: 0,
     series: 2,
     dart: 1,
     takenAt: '2026-12-01T18:00:00.000Z',
@@ -212,7 +211,6 @@ describe('phone photo requests', () => {
     id: body.photoId,
     cameraId: '0123456789abcdef',
     matchId: 'm1',
-    legIndex: 0,
     series: 2,
     dart: 1,
     takenAt: body.takenAt,
@@ -222,8 +220,8 @@ describe('phone photo requests', () => {
 
   it('gets the active match with the camera token', async () => {
     saveToken('app');
-    const fetch = stub(() => json(200, { match: { id: 'm1', legIndex: 1 } }));
-    expect(await getCameraActiveMatch('a/b', 'cam')).toEqual({ match: { id: 'm1', legIndex: 1 } });
+    const fetch = stub(() => json(200, { match: { id: 'm1' } }));
+    expect(await getCameraActiveMatch('a/b', 'cam')).toEqual({ match: { id: 'm1' } });
     expect(fetch.mock.calls[0]?.[0]).toBe('/api/cameras/a%2Fb/active-match');
     expect(header(fetch)).toBe('Bearer cam');
   });

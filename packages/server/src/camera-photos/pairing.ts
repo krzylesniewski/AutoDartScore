@@ -1,9 +1,8 @@
 import { MISS_SEGMENT, type CameraCalibration, type Hit } from '@autoscore/schema';
-import type { WonLeg } from './legs.js';
+import type { MatchTurn } from './match-turns.js';
 
 export interface PairablePhoto {
   readonly id: string;
-  readonly legIndex: number;
   readonly series: number;
   readonly dart: number;
   readonly takenAt: string;
@@ -46,12 +45,12 @@ export function photoFileName(turn: number, dart: number): string {
   return `t${String(turn).padStart(3, '0')}-d${dart}`;
 }
 
-// Zła etykieta psuje zestaw testowy bardziej niż jej brak, więc leg dostaje etykiety tylko w całości.
-// Łączymy przy odczycie, a legs to tylko legi wygrane, więc cofnięcie rzutki przed końcem lega zmienia tylko to,
-// co porównujemy po jego końcu. photos to zdjęcia jednej gry w kolejności nadejścia.
+// Zła etykieta psuje zestaw testowy bardziej niż jej brak, więc gra dostaje etykiety tylko w całości.
+// turns to tury zakończonej gry albo null. Łączymy przy odczycie, więc cofnięcie rzutki przed końcem gry zmienia
+// tylko to, co porównujemy po jej końcu. photos to zdjęcia jednej gry w kolejności nadejścia.
 export function photoSessions<P extends PairablePhoto>(
   match: { readonly id: string },
-  legs: readonly WonLeg[],
+  turns: readonly MatchTurn[] | null,
   photos: readonly P[],
 ): PhotoSession<P>[] {
   const sessions: { name: string; key: string; calibration: CameraCalibration; firstPhoto: P; events: PhotoEvent<P>[] }[] = [];
@@ -63,29 +62,24 @@ export function photoSessions<P extends PairablePhoto>(
     }
   }
 
-  for (const leg of legs) {
-    for (const { turn, hits, photos: byDart } of legPairs(
-      leg,
-      photos.filter((photo) => photo.legIndex === leg.legIndex),
-    ) ?? []) {
-      hits.forEach((hit, index) => {
-        const dart = index + 1;
-        const after = byDart.get(dart);
-        const before = byDart.get(index);
-        if (after === undefined || before === undefined || calibrationKey(before.calibration) !== calibrationKey(after.calibration)) {
-          return;
-        }
-        const session = sessions.find((candidate) => candidate.key === calibrationKey(after.calibration));
-        session?.events.push({
-          id: photoFileName(turn, dart),
-          turn,
-          dart,
-          before,
-          after,
-          expected: { kind: 'dart', segment: hit.segment, multiplier: hit.multiplier, turn },
-        });
+  for (const { turn, hits, photos: byDart } of turns === null ? [] : (matchPairs(turns, photos) ?? [])) {
+    hits.forEach((hit, index) => {
+      const dart = index + 1;
+      const after = byDart.get(dart);
+      const before = byDart.get(index);
+      if (after === undefined || before === undefined || calibrationKey(before.calibration) !== calibrationKey(after.calibration)) {
+        return;
+      }
+      const session = sessions.find((candidate) => candidate.key === calibrationKey(after.calibration));
+      session?.events.push({
+        id: photoFileName(turn, dart),
+        turn,
+        dart,
+        before,
+        after,
+        expected: { kind: 'dart', segment: hit.segment, multiplier: hit.multiplier, turn },
       });
-    }
+    });
   }
 
   return sessions
@@ -93,11 +87,11 @@ export function photoSessions<P extends PairablePhoto>(
     .map(({ name, calibration, firstPhoto, events }) => ({ name, calibration, firstPhoto, events }));
 }
 
-// Serie z lotkami po kolei odpowiadają turom lega po kolei. Tura z samymi pudłami nie zostawia lotek w tarczy,
-// więc nie ma serii i nie bierze udziału w porównaniu. null, gdy cokolwiek się nie zgadza: liczba serii i tur,
-// lotki serii inne niż 1..N, gdzie N to liczba rzutek tury, które nie są pudłem, albo dwa zdjęcia tej samej lotki
-// tej samej serii (na przykład telefon zaczął numerację od nowa w trakcie lega).
-function legPairs<P extends PairablePhoto>(leg: WonLeg, photos: readonly P[]): Pair<P>[] | null {
+// Serie z lotkami po kolei odpowiadają turom gry po kolei, przez wszystkie legi. Tura z samymi pudłami nie zostawia
+// lotek w tarczy, więc nie ma serii i nie bierze udziału w porównaniu. null, gdy cokolwiek się nie zgadza: liczba
+// serii i tur, lotki serii inne niż 1..N, gdzie N to liczba rzutek tury, które nie są pudłem, albo dwa zdjęcia tej
+// samej lotki tej samej serii, także dwie puste tarcze (na przykład telefon zaczął numerację od nowa).
+function matchPairs<P extends PairablePhoto>(matchTurns: readonly MatchTurn[], photos: readonly P[]): Pair<P>[] | null {
   const bySeries = new Map<number, Map<number, P>>();
   for (const photo of photos) {
     const darts = bySeries.get(photo.series) ?? new Map<number, P>();
@@ -111,7 +105,7 @@ function legPairs<P extends PairablePhoto>(leg: WonLeg, photos: readonly P[]): P
     .filter(([, darts]) => [...darts.keys()].some((dart) => dart > 0))
     .sort(([a], [b]) => a - b)
     .map(([, darts]) => darts);
-  const turns = leg.turns
+  const turns = matchTurns
     .map(({ turn, darts }) => ({ turn, hits: darts.filter((hit) => hit.segment !== MISS_SEGMENT) }))
     .filter(({ hits }) => hits.length > 0);
   if (series.length !== turns.length) {

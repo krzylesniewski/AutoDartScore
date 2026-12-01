@@ -8,13 +8,12 @@ export const MAX_CAMERA_PHOTO_SIDE = 1024;
 export const CameraPhotoDart = z.int().min(0).max(3);
 export type CameraPhotoDart = z.infer<typeof CameraPhotoDart>;
 
-// Seria to pusta tarcza i lotki do następnego wyjęcia. Telefon numeruje serie od 1 w każdym legu.
+// Seria to pusta tarcza i lotki do następnego wyjęcia. Telefon numeruje serie od 1 przez całą grę, bez podziału na legi.
 // calibration jest w pikselach przesłanego wycinka, a nie całej klatki kamery.
 export const UploadCameraPhotoRequest = z
   .object({
     photoId: z.uuid(),
     matchId: z.string().min(1),
-    legIndex: z.int().min(0),
     series: z.int().min(1),
     dart: CameraPhotoDart,
     takenAt: z.iso.datetime(),
@@ -31,7 +30,6 @@ export const CameraPhoto = z.object({
   id: z.uuid(),
   cameraId: z.string().min(1),
   matchId: z.string().min(1),
-  legIndex: z.int().min(0),
   series: z.int().min(1),
   dart: CameraPhotoDart,
   takenAt: z.iso.datetime(),
@@ -40,9 +38,8 @@ export const CameraPhoto = z.object({
 });
 export type CameraPhoto = z.infer<typeof CameraPhoto>;
 
-// legIndex to bieżący leg gry, od 0. Zabawa i trening Solo 501 mają jeden leg.
 export const CameraActiveMatch = z.object({
-  match: z.object({ id: z.string().min(1), legIndex: z.int().min(0) }).nullable(),
+  match: z.object({ id: z.string().min(1) }).nullable(),
 });
 export type CameraActiveMatch = z.infer<typeof CameraActiveMatch>;
 
