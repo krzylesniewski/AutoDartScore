@@ -6,7 +6,7 @@ Geometria tarczy, interfejs detektora i ewaluacja detekcji. Pakiet ma model tarc
 
 | Import | Środowisko | Zawartość |
 |---|---|---|
-| `@autoscore/vision` (`src/index.ts`) | przeglądarka i Node | `Frame`, geometria tarczy, homografia, kalibracja, `Detector`, `baselineDetector`, `DETECTORS` |
+| `@autoscore/vision` (`src/index.ts`) | przeglądarka i Node | `Frame`, geometria tarczy, homografia, kalibracja (`calibrationPointsInOrder`, `rotateCalibration`, `viewingAngle`, `boardFramePercent`, `boardOverlay`), `jpegSize`, `Detector`, `baselineDetector`, `DETECTORS` |
 | `@autoscore/vision/node` (`src/node.ts`) | tylko Node | `readJpegFrame`, wczytywanie zestawu testowego, ewaluacja i komenda `eval` |
 
 Główne wejście importuje tylko `@autoscore/schema`, `zod` i własne moduły, bez `node:*` i bez globali Node (`process`, `Buffer`). Pilnują tego dwie rzeczy:
@@ -57,6 +57,15 @@ Tarcza (BDO/WDF, `BOARD_RADII`, promień w mm):
 - `Homography`: macierz 3×3 wierszami. Skala jest dowolna, więc porównuje się odwzorowane punkty, a nie elementy macierzy.
 
 Kalibracja: `CameraCalibration` z `@autoscore/schema` ma rozmiar obrazu i cztery punkty na zewnętrznej krawędzi pierścienia double, na granicach 5|20, 13|6, 17|3 i 8|11, w tej kolejności (góra, prawo, dół, lewo tarczy w jej własnej orientacji). Kamera patrzy z boku i pod kątem, więc o orientacji decyduje kolejność punktów. `CALIBRATION_BOARD_POINTS` to te same punkty na tarczy (r = 170, kąty 351°, 81°, 171° i 261°). `calibrationHomography(calibration)` zwraca homografię obraz → tarcza. Tarcza → obraz to `invertHomography` jej wyniku.
+
+Pomoc przy ręcznej kalibracji (`calibration-geometry.ts`, `board-overlay.ts`, `jpeg-size.ts`):
+
+- `calibrationPointsInOrder(points)`: prawda, gdy cztery punkty tworzą czworokąt wypukły w kierunku zgodnym z ruchem wskazówek zegara na obrazie. Fałsz znaczy punkty w złej kolejności albo w złym miejscu.
+- `rotateCalibration(calibration, segments)`: przesuwa etykietę 20 o `segments` pól zgodnie z ruchem wskazówek zegara i zwraca punkty w tym samym formacie. Nie przycina punktów do obrazu, więc wynik trzeba sprawdzić schematem `CameraCalibration`.
+- `viewingAngle(calibration)`: kąt w stopniach między linią patrzenia a płaszczyzną tarczy (90 na wprost), ze stosunku osi elipsy, którą jest na obrazie zewnętrzna krawędź double. Błąd, gdy ta krawędź nie jest elipsą.
+- `boardFramePercent(calibration)`: jaki procent kadru zajmuje tarcza (koło r = 170 mm przycięte do obrazu).
+- `boardOverlay(calibration)`: sześć okręgów, 20 drutów promieniowych i 20 etykiet segmentów w pikselach obrazu, do narysowania siatki na zdjęciu. Błąd, gdy homografia go rzuca.
+- `jpegSize(bytes)`: szerokość i wysokość z pierwszego znacznika SOF, bez dekodowania i bez obrotu z EXIF, tak jak `readJpegFrame`. Błąd dla pliku, który nie jest JPEG-iem, albo uciętego.
 
 ## Interfejs `Detector`
 
