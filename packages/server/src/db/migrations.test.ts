@@ -82,10 +82,11 @@ describe('migrateToLatest', () => {
 
     await migrateToLatest(db);
     const rows = await db.selectFrom('match_events').selectAll().orderBy('seq').execute();
+    const empty = { player_id: null, reason: null, success: null, segment: null, multiplier: null, actor: null, created_at: createdAt };
     expect(rows).toEqual([
-      { match_id: 'm1', seq: 1, type: 'throw', throw_id: 't1', player_id: null, reason: null, success: null, created_at: createdAt },
-      { match_id: 'm1', seq: 2, type: 'throw', throw_id: 't2', player_id: null, reason: null, success: null, created_at: createdAt },
-      { match_id: 'm1', seq: 3, type: 'undo', throw_id: 't2', player_id: null, reason: null, success: null, created_at: createdAt },
+      { match_id: 'm1', seq: 1, type: 'throw', throw_id: 't1', ...empty },
+      { match_id: 'm1', seq: 2, type: 'throw', throw_id: 't2', ...empty },
+      { match_id: 'm1', seq: 3, type: 'undo', throw_id: 't2', ...empty },
     ]);
 
     const app = await buildApp({ db, auth: null });
@@ -776,4 +777,105 @@ describe('migrateToLatest', () => {
       await db.destroy();
     }
   });
+
+  it('adds the review columns under 0013_throw_review and still counts a low-confidence throw written under 0012_camera_photo_exports', async () => {
+    const db = openDatabase(':memory:');
+    await migrateTo(db, '0012_camera_photo_exports');
+    const at = '2026-12-01T18:00:00.000Z';
+    await db
+      .insertInto('players')
+      .values([
+        { id: 'p1', name: 'Anna', avatar: null, color: 1, guest: 0, created_at: at },
+        { id: 'p2', name: 'Bartek', avatar: null, color: 2, guest: 0, created_at: at },
+      ])
+      .execute();
+    await db
+      .insertInto('matches')
+      .values({
+        id: 'm1',
+        type: 'match',
+        practice_mode: null,
+        starting_score: 301,
+        legs_to_win: 1,
+        first_player_index: 0,
+        counts_to_stats: 1,
+        checkout_range: null,
+        checkout_seed: null,
+        checkout_rule: null,
+        created_at: at,
+      })
+      .execute();
+    await db
+      .insertInto('match_players')
+      .values([
+        { match_id: 'm1', player_id: 'p1', position: 0 },
+        { match_id: 'm1', player_id: 'p2', position: 1 },
+      ])
+      .execute();
+    const dart = { match_id: 'm1', source: 'camera-1', detected_at: at, received_at: at };
+    await db
+      .insertInto('throws')
+      .values([
+        { ...dart, id: 't1', event_id: '4b8e7a61-2c0f-4f5e-9d1a-6c3b2a1f0e9d', sequence: 0, segment: 20, multiplier: 3, confidence: 0.4 },
+        { ...dart, id: 't2', event_id: '5c9f8b72-3d1a-4a6f-8e2b-7d4c3b2a1f0e', sequence: 1, segment: 19, multiplier: 1, confidence: 1 },
+      ])
+      .execute();
+    await db
+      .insertInto('match_events')
+      .values([
+        { match_id: 'm1', seq: 1, type: 'throw', throw_id: 't1', created_at: at },
+        { match_id: 'm1', seq: 2, type: 'throw', throw_id: 't2', created_at: at },
+        { match_id: 'm1', seq: 3, type: 'match_abandoned', player_id: 'p2', reason: 'koniec', created_at: at },
+      ])
+      .execute();
+
+    await migrateToLatest(db);
+    const tables = await db.introspection.getTables();
+    const columns = (name: string, names: readonly string[]) =>
+      tables
+        .find((table) => table.name === name)
+        ?.columns.filter((column) => names.includes(column.name))
+        .map((column) => [column.name, column.dataType.toLowerCase(), column.isNullable]);
+    expect(columns('throws', ['review'])).toEqual([['review', 'text', true]]);
+    expect(columns('match_events', ['segment', 'multiplier', 'actor'])).toEqual([
+      ['segment', 'integer', true],
+      ['multiplier', 'integer', true],
+      ['actor', 'text', true],
+    ]);
+    expect(await db.selectFrom('throws').select(['id', 'confidence', 'review']).orderBy('id').execute()).toEqual([
+      { id: 't1', confidence: 0.4, review: null },
+      { id: 't2', confidence: 1, review: null },
+    ]);
+    expect(await db.selectFrom('match_events').select(['seq', 'segment', 'multiplier', 'actor']).orderBy('seq').execute()).toEqual([
+      { seq: 1, segment: null, multiplier: null, actor: null },
+      { seq: 2, segment: null, multiplier: null, actor: null },
+      { seq: 3, segment: null, multiplier: null, actor: null },
+    ]);
+
+    // Status pending wynika tylko z wpisów w logu, więc stara rzutka z niską pewnością dalej się liczy.
+    const app = await buildApp({ db, auth: null });
+    try {
+      const response = await app.inject({ method: 'GET', url: '/matches/m1' });
+      expect(response.statusCode).toBe(200);
+      const state = response.json<MatchSnapshot>();
+      expect(state).toMatchObject({
+        eventSeq: 3,
+        status: 'abandoned',
+        currentDarts: [S20x3, { segment: 19, multiplier: 1 }],
+        awaitingReview: false,
+      });
+      expect(state.players.map((player) => player.remaining)).toEqual([222, 301]);
+      expect(state.lastTurnThrows.map(({ id, status, scoring, review }) => ({ id, status, scoring, review }))).toEqual([
+        { id: 't1', status: 'confirmed', scoring: 'counted', review: null },
+        { id: 't2', status: 'confirmed', scoring: 'counted', review: null },
+      ]);
+      const queue = await app.inject({ method: 'GET', url: '/matches/m1/review-queue' });
+      expect(queue.json()).toEqual({ matchId: 'm1', eventSeq: 3, throws: [] });
+    } finally {
+      await app.close();
+      await db.destroy();
+    }
+  });
 });
+
+const S20x3 = { segment: 20, multiplier: 3 };

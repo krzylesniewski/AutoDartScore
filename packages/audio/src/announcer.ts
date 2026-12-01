@@ -24,9 +24,10 @@ export interface AnnouncerOptions {
   readonly zeroComments?: () => boolean;
 }
 
-// Serwer wysyła jedną paczkę na rzutkę: throw_registered, zdarzenia domenowe, osiągnięcia i state_updated z tym samym eventSeq.
-// Czytamy dopiero po state_updated, żeby cała paczka dała jeden komunikat. Snapshot po połączeniu ma inny eventSeq
-// niż bufor i nigdy nie jest czytany.
+// Serwer wysyła jedną paczkę na rzutkę, oznaczenie albo weryfikację: throw_registered, throw_flagged albo throw_verified,
+// zdarzenia domenowe, osiągnięcia i state_updated z tym samym eventSeq. Rzutka czekająca na weryfikację nie daje zdarzeń,
+// więc tura jest czytana dopiero po weryfikacji. Czytamy po state_updated, żeby cała paczka dała jeden komunikat.
+// Snapshot po połączeniu ma inny eventSeq niż bufor i nigdy nie jest czytany.
 export function createAnnouncer(
   speaker: Speaker,
   effects?: EffectPlayer,
@@ -106,6 +107,8 @@ export function createAnnouncer(
           silence();
           break;
         case 'throw_registered':
+        case 'throw_flagged':
+        case 'throw_verified':
           break;
         case 'achievement':
           addAchievement(message.eventSeq, message.kind);

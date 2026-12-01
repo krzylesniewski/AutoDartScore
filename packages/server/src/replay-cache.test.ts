@@ -58,7 +58,7 @@ async function freeRun(darts = 1): Promise<StoredMatch> {
     playerIds: [playerId],
   });
   for (let dart = 0; dart < darts; dart++) {
-    await store.appendThrow(hitEvent(id, S(20)));
+    await store.appendThrow(hitEvent(id, S(20)), null);
   }
   const match = await store.findMatch(id);
   if (!match) {
@@ -93,7 +93,7 @@ describe('createReplayCache', () => {
     const replays = cache(10);
     await replays.many([a, b]);
 
-    await store.appendThrow(hitEvent(b.id, S(19)));
+    await store.appendThrow(hitEvent(b.id, S(19)), null);
     const after = await replays.many([a, b]);
     expect(loaded).toEqual([[a.id, b.id], [b.id]]);
     expect(after.map(({ replay }) => replay.throws.length)).toEqual([1, 2]);
@@ -130,7 +130,7 @@ describe('createReplayCache', () => {
     const replays = cache(10);
     beforeLoad = async () => {
       beforeLoad = async () => {};
-      await store.appendThrow(hitEvent(a.id, S(18)));
+      await store.appendThrow(hitEvent(a.id, S(18)), null);
     };
 
     const [first] = await replays.many([a]);
@@ -150,7 +150,7 @@ describe('createReplayCache', () => {
       .values({ match_id: broken.id, seq: 2, type: 'throw', throw_id: null, created_at: '2026-11-15T18:00:00.000Z' })
       .execute();
     const [earlier] = (await store.loadLog(unreplayable.id)).throws.keys();
-    await store.appendThrow(hitEvent(unreplayable.id, S(1)));
+    await store.appendThrow(hitEvent(unreplayable.id, S(1)), null);
     await store.appendUndo(unreplayable.id, earlier ?? '');
     const replays = cache(10);
 

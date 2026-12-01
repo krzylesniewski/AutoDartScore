@@ -7,10 +7,11 @@ Serwer zapisuje jako wpis w logu zdarzeń w SQLite:
 - każdą rzutkę,
 - każdą próbę i każde pominięcie checkoutu,
 - każde cofnięcie,
+- każde oznaczenie rzutki do weryfikacji i każdą weryfikację,
 - każde porzucenie i wznowienie gry,
 - zakończenie treningu.
 
-Stan gry nie jest zapisywany. Serwer odtwarza go z rzutek, prób i pominięć, które nadal się liczą, przez silnik z `@autoscore/engine`. Status porzucenia wynika z wpisów porzucenia i wznowienia, a status `ended` z wpisu zakończenia treningu. Komendy jednej gry wykonują się po kolei, a różne gry nie blokują się nawzajem.
+Stan gry nie jest zapisywany. Serwer odtwarza go przez silnik z `@autoscore/engine`: rzutki, cofnięcia, oznaczenia i weryfikacje przez `replayThrowLog`, a próby i pominięcia checkoutu przez `replayGame`. Status porzucenia wynika z wpisów porzucenia i wznowienia, a status `ended` z wpisu zakończenia treningu. Komendy jednej gry wykonują się po kolei, a różne gry nie blokują się nawzajem.
 
 Trening checkoutów:
 
@@ -26,6 +27,19 @@ Profil gracza też nie jest nadpisywany:
 - Każdy odczyt gracza bierze wiersz z najwyższym `seq`, więc gry, historia i ranking pokazują aktualne imię.
 - Gracz bez wybranego koloru dostaje kolor 1-16 wyliczony z `id` (`defaultPlayerColor`), więc zawsze ten sam.
 - Dwóch zapisanych, niezarchiwizowanych graczy nie może mieć tego samego imienia, bez względu na wielkość liter i nadmiarowe spacje. Dawne duplikaty zostają w danych, a serwer odrzuca z 409 `player_name_taken` tylko utworzenie albo zmianę, która tworzy nowy duplikat.
+
+Weryfikacja rzutek:
+
+| Zmienna | Domyślnie | Znaczenie |
+|---|---|---|
+| `AUTOSCORE_PENDING_CONFIDENCE` | `0.8` | Trafienie z `confidence` poniżej progu czeka na weryfikację. Pusta wartość daje domyślny próg, `0` wyłącza czekanie. Wartość inna niż liczba dziesiętna od 0 do 1 zatrzymuje start z błędem `Invalid AUTOSCORE_PENDING_CONFIDENCE: <wartość>`. |
+
+- Rzutka poniżej progu dostaje w tej samej transakcji wpis `throw_flagged` z powodem z `review.reason` trafienia albo `low_confidence` i aktorem `system`. Trafienie na progu i powyżej liczy się od razu, a jego `review` zostaje tylko przy rzutce.
+- `POST /matches/:id/throws/:throwId/flag` dopisuje `throw_flagged` z powodem `manual` i aktorem `player`. `POST /matches/:id/throws/:throwId/verify` dopisuje `throw_verified` z wartością rzutki i aktorem `player`. `GET /matches/:id/review-queue` zwraca rzutki czekające na weryfikację.
+- Kolumny: `throws.review` (`HitReview` jako JSON, tylko gdy trafienie je miało) oraz `match_events.segment`, `multiplier` (wartość po weryfikacji) i `actor`. Powód oznaczenia jest w kolumnie `reason`. Dodaje je migracja `0013_throw_review`, a starsze wiersze mają `null`. Status `pending` wynika tylko z wpisów w logu, nigdy z porównania `confidence`, więc rzutki zapisane przed migracją dalej się liczą.
+- `segment` i `multiplier` wiersza rzutki to zawsze pierwotny odczyt. Wartość po weryfikacji jest w logu, a statystyki, osiągnięcia, turniej i etykiety zdjęć biorą ją ze zdarzeń odtworzenia.
+- Rzutka czekająca na weryfikację i rzutki za nią w tej samej turze nie liczą się i nie dają zdarzeń domenowych, więc głos czyta turę dopiero po weryfikacji. Czwarta rzutka takiej tury, `rest-miss` i koniec treningu dają 409 `turn_pending`.
+- Komenda najpierw sprawdza w silniku stan z niezapisanym krokiem (`replayLog` z `extra`). Błąd silnika niczego nie zapisuje.
 
 Turniej też ma log zdarzeń, opisany niżej w „Turnieje”.
 
@@ -81,7 +95,7 @@ Kalibrację tarczy telefon zapisuje przez `PUT /cameras/:cameraId/calibration` i
 
 Zdjęcia tarczy telefon wysyła w czasie gry (`POST /cameras/:cameraId/photos`). Grę bierze z `GET /cameras/:cameraId/active-match`. To najpóźniej zmieniona gra w trakcie, bez treningu checkoutów i Free run, bo te się nie kończą. Zdjęcie ma numer serii i numer lotki w serii: 0 to pusta tarcza po wyjęciu lotek, 1-3 to kolejne wbite lotki. Seria to pusta tarcza i lotki do następnego wyjęcia, a numeruje ją telefon, od 1 przez całą grę, bez podziału na legi. Serwer sprawdza nagłówek JPEG (`jpegSize` z `@autoscore/vision`) i rozmiar z kalibracji wycinka, zapisuje plik jako `<AUTOSCORE_PHOTOS_DIR>/<cameraId>/<photoId>.jpg` przez nazwę tymczasową i dopisuje wiersz do `camera_photos`. Wszystkie zapisy idą przez jedną kolejkę, więc równoległe zdjęcia nie przekroczą limitu ani nie zdublują `photoId`. Ponowne wysłanie tego samego `photoId` z tej samej kamery daje 200 bez zapisu, z innej kamery 409 `photo_conflict`. Gdy suma nieusuniętych zdjęć przekroczy `AUTOSCORE_PHOTOS_MAX_MB`, serwer usuwa najstarsze pliki (według `received_at`, potem `id`) i ustawia im `deleted_at`. Plik, którego już nie ma na dysku, też liczy się jako usunięty. Tabela `camera_photos` trzyma serię, lotkę, czasy, rozmiar, nazwę pliku względną do katalogu zdjęć i kalibrację wycinka w kolumnach jak `camera_calibrations`. Wiersz jest dopisywany raz, a jedyna zmiana to `deleted_at`, które ustawia limit, sprzątanie albo usunięcie eksportu. Limit zostaje ostatnią siatką bezpieczeństwa.
 
-Sprzątanie usuwa zdjęcia gry, której nie da się już połączyć z rzutkami. Działa w tej samej kolejce co zapis zdjęć, na początku zapisu zdjęcia, odczytu licznika, eksportu i obu tras zapisu eksportu, a bez katalogu zdjęć nic nie robi. Gra jest rozstrzygnięta, gdy nie ma jej wiersza, gdy jest porzucona, gdy trening zakończono przyciskiem albo gdy od rzutki kończącej grę minęła blokada cofania (`AUTOSCORE_MATCH_LOCK_MINUTES`). Do końca blokady cofnięcie rzutki może jeszcze zmienić łączenie, więc zakończona gra czeka. Rozstrzygnięta gra bez żadnej sesji z etykietami traci wszystkie zdjęcia (plik i `deleted_at`). Gra w trakcie i gra z etykietami zostają. Gra, której odtworzenie rzuca błąd, zostaje bez zmian. Wznowiona porzucona gra traci zdjęcia sprzed wznowienia, a jej późniejsze zdjęcia już się nie łączą, więc znikają po jej końcu.
+Sprzątanie usuwa zdjęcia gry, której nie da się już połączyć z rzutkami. Działa w tej samej kolejce co zapis zdjęć, na początku zapisu zdjęcia, odczytu licznika, eksportu i obu tras zapisu eksportu, a bez katalogu zdjęć nic nie robi. Gra jest rozstrzygnięta, gdy nie ma jej wiersza, gdy jest porzucona, gdy trening zakończono przyciskiem albo gdy od wpisu kończącego grę (rzutki albo weryfikacji) minęła blokada cofania (`AUTOSCORE_MATCH_LOCK_MINUTES`). Do końca blokady cofnięcie albo oznaczenie rzutki może jeszcze zmienić łączenie, więc zakończona gra czeka. Rozstrzygnięta gra bez żadnej sesji z etykietami traci wszystkie zdjęcia (plik i `deleted_at`). Gra w trakcie i gra z etykietami zostają. Gra, której odtworzenie rzuca błąd, zostaje bez zmian. Wznowiona porzucona gra traci zdjęcia sprzed wznowienia, a jej późniejsze zdjęcia już się nie łączą, więc znikają po jej końcu.
 
 Eksport zapisuje w `camera_photo_exports` i `camera_photo_export_items`, które zdjęcia trafiły do pliku, czyli oba zdjęcia każdego zdarzenia, którego pliki są na dysku. Id zapisu idzie w nagłówku `x-autoscore-export-id` (CORS go udostępnia). `GET /cameras/:cameraId/photos/exports/:exportId` podaje liczbę i rozmiar zdjęć eksportu, które są jeszcze na serwerze. `DELETE` na tym adresie usuwa właśnie je i zwraca, ile zwolnił, więc ponowne usunięcie daje zera, a zdjęcia spoza eksportu zostają. Po usunięciu nieoznaczone zdjęcia tej samej gry przestają się łączyć i znikają przy następnym sprzątaniu. Obie trasy dają 404 dla nieznanej albo odłączonej kamery, nieznanego eksportu, id w złym formacie i eksportu innej kamery, a 503 `photos_disabled` bez katalogu zdjęć. Token kamery dostaje na nich 403 `camera_forbidden`, bo nie ma ich w `CAMERA_ROUTES`.
 
@@ -127,9 +141,9 @@ Gdy w katalogu nie ma czytelnego `index.html`, także gdy katalog nie istnieje, 
 
 | Zmienna | Domyślnie | Znaczenie |
 |---|---|---|
-| `AUTOSCORE_MATCH_LOCK_MINUTES` | `5` | Ile minut po rzutce kończącej mecz 1v1, zabawę albo Solo 501 da się jeszcze cofać. `0` zamyka grę od razu. |
+| `AUTOSCORE_MATCH_LOCK_MINUTES` | `5` | Ile minut po wpisie kończącym mecz 1v1, zabawę albo Solo 501 da się jeszcze cofać i oznaczać rzutki. `0` zamyka grę od razu. |
 
-Stan gry podaje `finishedAt` (czas przyjęcia rzutki kończącej grę) i `editableUntil` (`finishedAt` plus ta liczba minut). Oba pola są `null`, dopóki gra trwa. Od chwili `editableUntil` cofnięcie dostaje 409 `match_locked`, a log się nie zmienia. Cofnięcie rzutki kończącej grę w oknie otwiera grę, a kolejne zakończenie liczy okno od nowa. Wartość spoza samych cyfr albo większa niż `525600` (rok) zatrzymuje start z błędem `Invalid AUTOSCORE_MATCH_LOCK_MINUTES: <wartość>`.
+Stan gry podaje `finishedAt` (czas wpisu w logu, który zakończył grę: przyjęcia rzutki albo weryfikacji) i `editableUntil` (`finishedAt` plus ta liczba minut). Oba pola są `null`, dopóki gra trwa. Od chwili `editableUntil` cofnięcie, oznaczenie i weryfikacja dostają 409 `match_locked`, a log się nie zmienia. Cofnięcie albo oznaczenie rzutki kończącej grę w oknie otwiera grę, a kolejne zakończenie liczy okno od nowa. W meczu turnieju oznaczenie rzutki zakończonego meczu przechodzi przez tę samą blokadę turnieju co cofnięcie. Wartość spoza samych cyfr albo większa niż `525600` (rok) zatrzymuje start z błędem `Invalid AUTOSCORE_MATCH_LOCK_MINUTES: <wartość>`.
 
 Stan gry podaje też `round` (kolejka rzucającego w bieżącym legu, liczona od 1, `null` po końcu gry, w Free run i w treningu checkoutów), `startedAt` i `legStartedAt` (czas przyjęcia pierwszej liczonej rzutki gry i bieżącego lega, `null` przed nią i zawsze w treningu checkoutów, który nie ma rzutek) oraz `pausedMs` i `legPausedMs` (suma zamkniętych przerw od porzucenia do wznowienia, liczona od `startedAt` i od `legStartedAt`). Wszystkie czasy pochodzą z logu, więc cofnięcie rzutki przesuwa je razem ze stanem. Otwarte porzucenie nie wchodzi do sumy przerw.
 
@@ -142,11 +156,13 @@ Pole `legTurns` to zamknięte tury bieżącego lega w kolejności rzutów. Każd
 - Nowy leg zaczyna się z pustą listą, a po rzutce kończącej mecz zostają tury ostatniego lega.
 - W Free run turą jest każde pełne podejście po 3 rzutki, a `remainingAfter` jest `null`.
 - W treningu checkoutów lista jest zawsze pusta.
-- Cofnięcie rzutki przelicza listę z logu razem z resztą stanu.
+- Cofnięcie, oznaczenie i weryfikacja rzutki przeliczają listę z logu razem z resztą stanu. Free run składa podejścia z wartości po weryfikacji.
+
+Pole `lastTurnThrows` to rzutki ostatniej tury, która ma choć jedną rzutkę (`ReviewedThrow`: odczyt, wartość, status `pending` albo `confirmed`, liczenie `counted`, `waiting` albo `void` i opis weryfikacji). `awaitingReview` jest `true`, gdy któraś rzutka czeka.
 
 ## Powtórzone komendy
 
-Cofnięcie, próba i pominięcie checkoutu, porzucenie, wznowienie, koniec treningu i `rest-miss` przyjmują opcjonalne `expectedSeq`. Serwer porównuje je z `seq` świeżo odtworzonego logu. Różnica daje 409 `stale_state` z bieżącym stanem, bez zapisu i bez wiadomości na kanale na żywo, więc ponowione po błędzie sieci cofnięcie nie zdejmie drugiej rzutki. `POST /matches/:id/rest-miss` zapisuje Missy na resztę tury jedną transakcją (`Store.appendThrows`). Pierwsza rzutka dostaje `eventId` z żądania, więc ponowne wysłanie daje 200 bez zapisu, nawet z nieaktualnym `expectedSeq`.
+Cofnięcie, próba i pominięcie checkoutu, porzucenie, wznowienie, koniec treningu, `rest-miss`, oznaczenie i weryfikacja rzutki przyjmują opcjonalne `expectedSeq`. Serwer porównuje je z `seq` świeżo odtworzonego logu. Różnica daje 409 `stale_state` z bieżącym stanem, bez zapisu i bez wiadomości na kanale na żywo, więc ponowione po błędzie sieci cofnięcie nie zdejmie drugiej rzutki. `POST /matches/:id/rest-miss` zapisuje Missy na resztę tury jedną transakcją (`Store.appendThrows`). Pierwsza rzutka dostaje `eventId` z żądania, więc ponowne wysłanie daje 200 bez zapisu, nawet z nieaktualnym `expectedSeq`. Ponowne wysłanie rzutki do weryfikacji też niczego nie zapisuje i jej nie oznacza ponownie. Ten sam `eventId` z innym `review` daje 409 `event_id_conflict`. Oznaczenie i weryfikacja nie mają własnego identyfikatora, więc ponowienie po błędzie sieci chroni `expectedSeq`, a bez niego druga weryfikacja dostaje 409 `throw_not_pending`.
 
 ## Turnieje
 
@@ -202,14 +218,14 @@ Uszkodzona gra (log, którego nie da się odtworzyć, albo brak wymaganego pola 
   - `cameras.ts`: kod parowania, parowanie telefonu, lista kamer, `GET /cameras/me`, odłączenie oraz zapis i odczyt kalibracji. `CAMERA_ROUTES` to lista tras dla tokenu kamery, z niej korzysta `access.ts`.
   - `camera-photos.ts`: gra w trakcie dla telefonu, zapis zdjęcia, licznik zdjęć, eksport ZIP oraz odczyt i usunięcie zapisu eksportu.
   - `players.ts`: utworzenie, lista z `?archived=include` i `PATCH /players/:id` do zmiany profilu.
-  - `matches.ts`: gry, lista gier z filtrami `status`, `playerId`, `type` i `tournamentId`, rzutki, reszta tury jako Miss (`rest-miss`), próby i pominięcia checkoutu, cofnięcie, porzucenie, wznowienie i zakończenie treningu. Cofnięcie, wznowienie, zakończenie i pominięcie checkoutu czytają z body tylko `expectedSeq`, a pusty albo niepoprawny JSON i wartość, która nie jest obiektem, traktują jak brak body.
+  - `matches.ts`: gry, lista gier z filtrami `status`, `playerId`, `type` i `tournamentId`, rzutki, reszta tury jako Miss (`rest-miss`), próby i pominięcia checkoutu, cofnięcie, porzucenie, wznowienie, zakończenie treningu, oznaczenie i weryfikacja rzutki oraz kolejka weryfikacji. Cofnięcie, wznowienie, zakończenie, pominięcie checkoutu i oznaczenie rzutki czytają z body tylko `expectedSeq`, a pusty albo niepoprawny JSON i wartość, która nie jest obiektem, traktują jak brak body.
   - `tournaments.ts`: `POST /tournaments`, lista z filtrami `status` i `archived=include`, `GET /tournaments/:id`, `GET /tournaments/:id/stats`, ponowne losowanie, start meczu turnieju, archiwizacja, wycofanie gracza, korekta wyniku i przełączenie udostępniania. Losowanie, start i archiwizacja czytają z body tylko `expectedSeq`, jak cofnięcie. Wycofanie, korekta i udostępnianie mają ścisłe body JSON, jak utworzenie turnieju.
   - `public.ts`: trzy publiczne trasy `GET` turnieju bez tokenu (`PUBLIC_TOURNAMENT_ROUTES`, z nich korzysta `access.ts`) z limitem żądań w osobnym zakresie Fastify.
   - `command-body.ts`: parser body komend, które czytają tylko `expectedSeq`, wspólny dla gier i turniejów.
   - `live.ts`: WebSocket gry (`/matches/:id/live`) i turnieju (`/tournaments/:id/live`) z wiadomością `auth` i pingiem.
   - `stats.ts`: statystyki gracza, `GET /players/:id/head-to-head/:opponentId`, `GET /players/:id/form`, `GET /players/:id/frequent-hits`, podsumowanie meczu, historia legów meczu 1v1 (`GET /matches/:id/legs`), ranking graczy i `GET /stats/overall`. Statystyki gracza, bilans, forma, ranking i `GET /stats/overall` przyjmują `?period=7d`, `30d` albo `all` (domyślnie `all`). Statystyki gracza, forma i ranking przyjmują też `?type=tournament`, czyli tylko mecze 1v1 z turniejów.
-- `src/match-service.ts`: komendy gry (utworzenie, rzutka, reszta tury jako Miss, próba i pominięcie checkoutu, cofnięcie, porzucenie, wznowienie, zakończenie treningu, lista, subskrypcja), sprawdzenie `expectedSeq` opisane w „Powtórzone komendy” i `publishState`, czyli wysyłka stanu gry bez brania kolejki, dla wycofania gracza z turnieju.
-- `src/replay.ts`: wybór rzutek oraz prób i pominięć checkoutu, które się liczą, stan porzucenia, czas zakończenia treningu i odtworzenie stanu w silniku. `replayLog` daje z wczytanego logu cały wynik odtworzenia (`ReplayedMatch`).
+- `src/match-service.ts`: komendy gry (utworzenie, rzutka, reszta tury jako Miss, próba i pominięcie checkoutu, cofnięcie, oznaczenie i weryfikacja rzutki, kolejka weryfikacji, porzucenie, wznowienie, zakończenie treningu, lista, subskrypcja), sprawdzenie `expectedSeq` opisane w „Powtórzone komendy” i `publishState`, czyli wysyłka stanu gry bez brania kolejki, dla wycofania gracza z turnieju.
+- `src/replay.ts`: kroki silnika z wpisów rzutek, cofnięć, oznaczeń i weryfikacji, próby i pominięcia checkoutu, które się liczą, opis weryfikacji każdej rzutki, stan porzucenia, czas zakończenia treningu i odtworzenie stanu w silniku. `replayLog` daje z wczytanego logu cały wynik odtworzenia (`ReplayedMatch`), a z niezapisanymi krokami (`extra`) sprawdza komendę przed zapisem.
 - `src/replay-cache.ts`: pamięć podręczna odtworzeń dla list i statystyk (`createReplayCache`, `REPLAY_CACHE_MAX_MATCHES`), opisana wyżej w „Lista gier i statystyki”.
 - `src/snapshot.ts`: budowa `MatchSnapshot` ze stanu silnika.
 - `src/leg-turns.ts`: `buildLegTurns`, czyli zamknięte tury bieżącego lega (`legTurns`) ze zdarzeń odtworzenia, a w Free run z pełnych podejść po 3 rzutki. `legTurnsOf` daje zamknięte tury dowolnego lega.
@@ -246,7 +262,7 @@ Uszkodzona gra (log, którego nie da się odtworzyć, albo brak wymaganego pola 
 pnpm --filter @autoscore/server test
 ```
 
-Testy budują aplikację na bazie SQLite w pamięci (`:memory:`, zobacz `src/test-helpers.ts`). `AppOptions.auth` jest wymagane, więc każde wywołanie `buildApp` wybiera tryb logowania jawnie. `setup()` buduje aplikację z wpisanym `auth: null`, a test z hasłem podaje własne `auth`. `src/restart.test.ts` używa pliku w katalogu tymczasowym, żeby sprawdzić stan po ponownym uruchomieniu.
+Testy budują aplikację na bazie SQLite w pamięci (`:memory:`, zobacz `src/test-helpers.ts`). `AppOptions.auth` jest wymagane, więc każde wywołanie `buildApp` wybiera tryb logowania jawnie. `setup()` buduje aplikację z wpisanym `auth: null`, a test z hasłem podaje własne `auth`. `src/restart.test.ts` używa pliku w katalogu tymczasowym, żeby sprawdzić stan po ponownym uruchomieniu, także z logiem z oznaczeniami i weryfikacjami. `src/routes/review.test.ts` sprawdza rzutki do weryfikacji: próg, oznaczenie, weryfikację, kolejkę, cofnięcie, `turn_pending`, kolejność wiadomości WebSocket i 403 dla tokenu kamery. Weryfikację w meczu turnieju sprawdza `src/routes/tournament-incidents.test.ts`, a migrację `0013_throw_review` `src/db/migrations.test.ts`.
 
 ```sh
 pnpm --filter @autoscore/server bench

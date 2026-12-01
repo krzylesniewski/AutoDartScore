@@ -33,7 +33,7 @@ afterEach(async () => {
 
 describe('appendThrows', () => {
   it('writes the throws with consecutive seqs in order', async () => {
-    await store.appendThrow(hitEvent(matchId, S(20)));
+    await store.appendThrow(hitEvent(matchId, S(20)), null);
     const hits = [hitEvent(matchId, MISS, { sequence: 0 }), hitEvent(matchId, MISS, { sequence: 1 })];
 
     const { throws, seqs } = await store.appendThrows(hits);
@@ -48,11 +48,88 @@ describe('appendThrows', () => {
 
   it('leaves no row and no log entry from the batch when the second insert fails', async () => {
     const existing = hitEvent(matchId, S(20));
-    await store.appendThrow(existing);
+    await store.appendThrow(existing, null);
 
     await expect(store.appendThrows([hitEvent(matchId, MISS), hitEvent(matchId, MISS, { eventId: existing.eventId })])).rejects.toThrow();
     expect(await countRows(db, 'throws')).toBe(1);
     expect(await logEntries(db, matchId)).toHaveLength(1);
+  });
+});
+
+describe('review entries', () => {
+  const review = { reason: 'near_wire' as const, candidates: [{ segment: 20 as const, multiplier: 1 as const, probability: 0.4 }] };
+
+  it('writes the throw, its flag and the review in one call and returns the seq of the flag', async () => {
+    const { throw: record, seq } = await store.appendThrow(hitEvent(matchId, S(20), { confidence: 0.4, review }), {
+      reason: 'near_wire',
+      actor: 'system',
+    });
+    expect(seq).toBe(2);
+    expect(record.review).toEqual(review);
+    const log = await store.loadLog(matchId);
+    expect(log.entries).toEqual([
+      { seq: 1, type: 'throw', throwId: record.id, createdAt: record.receivedAt },
+      { seq: 2, type: 'throw_flagged', throwId: record.id, reason: 'near_wire', actor: 'system', createdAt: record.receivedAt },
+    ]);
+    expect(log.throws.get(record.id)).toEqual(record);
+    expect(await store.findThrowByEventId(record.eventId)).toEqual(record);
+  });
+
+  it('leaves the review key out of a throw without one', async () => {
+    const { throw: record } = await store.appendThrow(hitEvent(matchId, S(20)), null);
+    expect(record).not.toHaveProperty('review');
+    expect((await store.loadLog(matchId)).throws.get(record.id)).not.toHaveProperty('review');
+  });
+
+  it('appends flags and verifications and reads them back from loadLog and loadLogs', async () => {
+    const { throw: record } = await store.appendThrow(hitEvent(matchId, S(20)), null);
+    expect(await store.appendFlag(matchId, record.id, 'manual', 'player')).toBe(2);
+    expect(await store.appendVerify(matchId, record.id, { segment: 25, multiplier: 2 }, 'player')).toBe(3);
+    const log = await store.loadLog(matchId);
+    expect(log.entries.slice(1)).toEqual([
+      { seq: 2, type: 'throw_flagged', throwId: record.id, reason: 'manual', actor: 'player', createdAt: expect.any(String) as string },
+      {
+        seq: 3,
+        type: 'throw_verified',
+        throwId: record.id,
+        hit: { segment: 25, multiplier: 2 },
+        actor: 'player',
+        createdAt: expect.any(String) as string,
+      },
+    ]);
+    expect((await store.loadLogs([matchId])).get(matchId)).toEqual(log);
+  });
+
+  it.each([
+    ['a flag with an unknown reason', { type: 'throw_flagged', throw_id: 't1', reason: 'guess', actor: 'system' }, /invalid reason/],
+    ['a flag with an unknown actor', { type: 'throw_flagged', throw_id: 't1', reason: 'manual', actor: 'camera' }, /invalid actor/],
+    ['a flag without a throw id', { type: 'throw_flagged', reason: 'manual', actor: 'player' }, /no throw_id/],
+    [
+      'a verification with a treble Bull',
+      { type: 'throw_verified', throw_id: 't1', segment: 25, multiplier: 3, actor: 'player' },
+      /invalid hit/,
+    ],
+    ['a verification without a hit', { type: 'throw_verified', throw_id: 't1', actor: 'player' }, /invalid hit/],
+    ['a verification without an actor', { type: 'throw_verified', throw_id: 't1', segment: 20, multiplier: 1 }, /invalid actor/],
+  ] as const)('treats %s as a corrupt log', async (_name, row, message) => {
+    const { throw: record } = await store.appendThrow(hitEvent(matchId, S(20)), null);
+    const throwId = 'throw_id' in row ? { throw_id: record.id } : {};
+    await db
+      .insertInto('match_events')
+      .values({ match_id: matchId, seq: 2, created_at: '2026-12-01T18:00:00.000Z', ...row, ...throwId })
+      .execute();
+    await expect(store.loadLog(matchId)).rejects.toThrow(message);
+    expect((await store.loadLogs([matchId])).get(matchId)).toBeInstanceOf(Error);
+  });
+
+  it.each([
+    ['not JSON', '{reason', /review is not JSON/],
+    ['not a valid review', JSON.stringify({ reason: 'manual', candidates: [] }), /invalid review/],
+  ])('treats a stored review that is %s as a corrupt throw', async (_name, stored, message) => {
+    const { throw: record } = await store.appendThrow(hitEvent(matchId, S(20)), null);
+    await db.updateTable('throws').set({ review: stored }).where('id', '=', record.id).execute();
+    await expect(store.loadLog(matchId)).rejects.toThrow(message);
+    await expect(store.findThrowByEventId(record.eventId)).rejects.toThrow(message);
   });
 });
 
@@ -133,7 +210,7 @@ describe('tournaments', () => {
     const id = await tournament();
     const players = (await store.findTournament(id))?.players.map((player) => player.id) ?? [];
     const started = await store.startFixture(id, 'g-1', fixtureMatch(players.slice(0, 2)));
-    await store.appendThrow(hitEvent(started.matchId, S(20)));
+    await store.appendThrow(hitEvent(started.matchId, S(20)), null);
 
     expect(await store.withdrawPlayer(id, players[1] ?? '', [started.matchId])).toBe(3);
     expect((await logEntries(db, started.matchId)).map((entry) => [entry.seq, entry.type, entry.player_id, entry.reason])).toEqual([

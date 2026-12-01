@@ -7,9 +7,18 @@ Kontrakt projektu: schematy Zod i typy TypeScript wspólne dla wszystkich pakiet
 `hit.ts`:
 
 - `Hit`: `{ segment, multiplier }` ze sprawdzeniem kombinacji,
-- `HitEvent`: zdarzenie trafienia wysyłane do API (`eventId`, `matchId`, `source`, `sequence`, `segment`, `multiplier`, `confidence`, `detectedAt`),
+- `HitEvent`: zdarzenie trafienia wysyłane do API (`eventId`, `matchId`, `source`, `sequence`, `segment`, `multiplier`, `confidence`, `detectedAt` i opcjonalne `review`),
+- `HitReview`: opis niepewnej rzutki od detektora. `reason` to `ReviewReason` bez `manual`, `candidates` to najwyżej 10 `ReviewCandidate` (domyślnie pusta lista), opcjonalne `frames` (`ReviewFrames`) i `tip` (`ReviewTip`),
+- `ReviewReason` (`low_confidence`, `near_wire`, `detector_disagreement`, `occlusion`, `manual`), `ReviewCandidate` (`segment`, `multiplier`, `probability` od 0 do 1, z tym samym sprawdzeniem kombinacji co `Hit`), `ReviewFrames` (`before`, `after`: niepuste ścieżki względne, bez `/` na początku i bez segmentu `..`), `ReviewTip` (`{ x, y }`, skończone liczby od 0),
 - `Segment`, `Multiplier`, `HitSource`,
 - `MISS_SEGMENT` (0), `BULL_SEGMENT` (25).
+
+`review.ts`:
+
+- `ReviewActor` (`system`, `player`), `ThrowStatus` (`confirmed`, `pending`), `ThrowScoring` (`counted`, `waiting`, `void`),
+- `ReviewResolution` (`segment`, `multiplier`, `by`, `at`) i `ThrowReview` (`reason`, `flaggedBy`, `candidates`, opcjonalne `frames` i `tip`, `resolved` albo `null`). `ThrowReview` opisuje ostatnie oznaczenie rzutki, a `resolved` weryfikację po nim,
+- `ReviewedThrow`: rzutka z punktu widzenia weryfikacji (`id`, `sequence`, `source`, `confidence`, `reading`, `value`, `status`, `scoring`, `review`). `reading` to pierwotny odczyt, `value` to ostatnia weryfikacja albo odczyt,
+- `VerifyThrowRequest`: `{ segment, multiplier, expectedSeq? }` ze sprawdzeniem kombinacji jak w `Hit`.
 
 Kodowanie trafienia: miss to 0×0, Outer Bull to 25×1 (25 pkt), Bull to 25×2 (50 pkt, liczy się jako double), a 25×3 jest odrzucane.
 
@@ -20,7 +29,11 @@ Kodowanie trafienia: miss to 0×0, Outer Bull to 25×1 (25 pkt), Bull to 25×2 (
 
 `player.ts`: `PlayerId` (niepusty napis, także w zdarzeniach domenowych, `Placement` i statystykach), `Player`, `CreatePlayerRequest`.
 
-`match-api.ts`: `CreateMatchRequest`, `ThrowRecord`, `MatchSnapshot`, `MatchSnapshotPlayer`, `LegTurn`, `CheckoutSession`, `Abandonment`, `ExpectedSeq`, `CommandRequest`, `AbandonMatchRequest`, `MatchListQuery`, `MatchListItem`, `CheckoutAttemptRequest`, `ThrowResult`, `REST_MISS_SOURCE`, `RestMissRequest`, `RestMissResult`, `UndoResult`, `ApiError`, `STALE_STATE`, `StaleStateError`, `HealthResponse`.
+`match-api.ts`: `CreateMatchRequest`, `ThrowRecord`, `MatchSnapshot`, `MatchSnapshotPlayer`, `LegTurn`, `CheckoutSession`, `Abandonment`, `ExpectedSeq`, `CommandRequest`, `AbandonMatchRequest`, `MatchListQuery`, `MatchListItem`, `CheckoutAttemptRequest`, `ThrowResult`, `REST_MISS_SOURCE`, `RestMissRequest`, `RestMissResult`, `UndoResult`, `ReviewResult`, `ReviewQueue`, `ApiError`, `STALE_STATE`, `StaleStateError`, `HealthResponse`.
+
+- `ThrowRecord` ma opcjonalne `review` (`HitReview`), tylko gdy trafienie je miało. `segment` i `multiplier` to zawsze pierwotny odczyt.
+- `MatchSnapshot.lastTurnThrows` to do 3 `ReviewedThrow` ostatniej tury, która ma choć jedną rzutkę, a `awaitingReview` jest `true`, gdy któraś rzutka ma `scoring: 'waiting'`. `finishedAt` to czas wpisu w logu, który zakończył grę: rzutki albo weryfikacji.
+- `ReviewResult` (`throw`, `events`, `state`) to odpowiedź na oznaczenie i weryfikację, a `ReviewQueue` (`matchId`, `eventSeq`, `throws`) to rzutki czekające na weryfikację w kolejności z logu.
 
 - `ExpectedSeq` to ostatni `eventSeq`, który widział klient (liczba całkowita od 0). `CommandRequest` (`{ expectedSeq? }`) to body cofnięcia, wznowienia, końca treningu i pominięcia checkoutu, bez odrzucania nieznanych kluczy. `AbandonMatchRequest` i `CheckoutAttemptRequest` też mają opcjonalne `expectedSeq`.
 - `RestMissRequest` (`{ eventId, expectedSeq? }`) to body `POST /matches/:id/rest-miss`. `RestMissResult` ma `throws` (do 3 rzutek ze `source` równym `REST_MISS_SOURCE`, czyli `rest-miss`, pusta lista przy ponownym wysłaniu), `events` i `state`.
@@ -48,7 +61,7 @@ Zapytania statystyk (`PlayerStatsQuery`, `RankingsQuery`, `PlayerFormQuery`, `Ov
 
 `camera-pairing.ts`: `Camera` (`id` z 16 małych znaków szesnastkowych, `name` albo `null`, gdy telefon nie podał nazwy, `pairedAt`, `lastSeenAt`), `CameraPairingCode` (`code`, `expiresAt`, odpowiedź `POST /cameras/pairing`), `PairCameraRequest` (`code` do 200 znaków, opcjonalne `name` 1-40 znaków po przycięciu spacji), `PairCameraResponse` (`token` urządzenia i `camera`).
 
-`live.ts`: `LiveMessage`, unia wiadomości WebSocket. Obejmuje `StateUpdated`, `ThrowRegistered`, `ThrowUndone`, `Achievement` (rodzaj z `AchievementKind`, `value` i `previous`, które jest `null` tylko dla `first_*`) i zdarzenia domenowe, każde z polami `matchId` i `eventSeq`.
+`live.ts`: `LiveMessage`, unia wiadomości WebSocket. Obejmuje `StateUpdated`, `ThrowRegistered`, `ThrowUndone`, `ThrowFlagged` i `ThrowVerified` (z rzutką jako `ReviewedThrow`), `Achievement` (rodzaj z `AchievementKind`, `value` i `previous`, które jest `null` tylko dla `first_*`) i zdarzenia domenowe, każde z polami `matchId` i `eventSeq`.
 
 `camera.ts`:
 
@@ -96,3 +109,5 @@ pnpm --filter @autoscore/schema test
 ```
 
 Testy liczą pokrycie (v8) i nie przechodzą, gdy spadnie ono poniżej progów w `vitest.config.ts`.
+
+Typy weryfikacji rzutek sprawdzają `hit.test.ts` (`HitReview` i jego odrzucenia: treble Bull, `probability` ponad 1, 11 kandydatów, ścieżka bezwzględna albo z `..`, ujemny albo nieskończony czubek), `review.test.ts` (`ThrowReview`, `ReviewedThrow`, `VerifyThrowRequest`), `match-api.test.ts` (`lastTurnThrows` najwyżej 3, wymagane `awaitingReview`, `ReviewResult`, `ReviewQueue`) i `live.test.ts` (`throw_flagged`, `throw_verified`).
