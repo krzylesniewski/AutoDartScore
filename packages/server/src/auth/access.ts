@@ -1,5 +1,5 @@
 import cors from '@fastify/cors';
-import type { Camera } from '@autoscore/schema';
+import { CAMERA_PHOTO_EXPORT_HEADER, type Camera } from '@autoscore/schema';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { AuthConfig } from '../config.js';
 import { HttpError, unauthorized } from '../errors.js';
@@ -47,6 +47,8 @@ export async function registerAccessControl(
       origin: [...corsOrigins],
       methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'],
       allowedHeaders: ['Authorization', 'Content-Type'],
+      // Bez tego front nie odczyta id eksportu zdjęć z odpowiedzi z innego originu.
+      exposedHeaders: [CAMERA_PHOTO_EXPORT_HEADER],
       maxAge: 7200,
     });
   }

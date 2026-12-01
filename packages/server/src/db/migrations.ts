@@ -112,6 +112,21 @@ async function createCameraPhotos(db: Kysely<unknown>): Promise<void> {
   await db.schema.createIndex('camera_photos_camera_id_idx').on('camera_photos').column('camera_id').execute();
 }
 
+async function createCameraPhotoExports(db: Kysely<unknown>): Promise<void> {
+  await db.schema
+    .createTable('camera_photo_exports')
+    .addColumn('id', 'text', (col) => col.primaryKey().notNull())
+    .addColumn('camera_id', 'text', (col) => col.notNull().references('cameras.id'))
+    .addColumn('created_at', 'text', (col) => col.notNull())
+    .execute();
+  await db.schema
+    .createTable('camera_photo_export_items')
+    .addColumn('export_id', 'text', (col) => col.notNull().references('camera_photo_exports.id'))
+    .addColumn('photo_id', 'text', (col) => col.notNull().references('camera_photos.id'))
+    .addPrimaryKeyConstraint('camera_photo_export_items_pk', ['export_id', 'photo_id'])
+    .execute();
+}
+
 // Tylko typy text, integer i real oraz brak funkcji JSON, żeby migracje działały też na PostgreSQL.
 const migrations: Record<string, Migration> = {
   '0001_initial': {
@@ -282,6 +297,17 @@ const migrations: Record<string, Migration> = {
         return;
       }
       await db.transaction().execute(createCameraPhotos);
+    },
+  },
+  // Eksport pamięta swoje zdjęcia, żeby po pobraniu dało się usunąć dokładnie je.
+  '0012_camera_photo_exports': {
+    async up(db: Kysely<unknown>) {
+      // Jak w 0007_list_indexes.
+      if (db.isTransaction) {
+        await createCameraPhotoExports(db);
+        return;
+      }
+      await db.transaction().execute(createCameraPhotoExports);
     },
   },
 };

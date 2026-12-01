@@ -3,7 +3,10 @@ import {
   Camera,
   CameraActiveMatch,
   CameraCalibration,
+  CAMERA_PHOTO_EXPORT_HEADER,
   CameraPhoto,
+  CameraPhotoExport,
+  CameraPhotoExportDeletion,
   CameraPhotoSummary,
   CameraPairingCode,
   FrequentHitsResponse,
@@ -384,7 +387,8 @@ export function getCameraPhotoSummary(cameraId: string): Promise<CameraPhotoSumm
 // Duży ZIP pobiera się dłużej niż REQUEST_TIMEOUT_MS, więc ten jeden plik ma własny limit czasu.
 export const PHOTO_EXPORT_TIMEOUT_MS = 5 * 60_000;
 
-export async function downloadCameraPhotos(cameraId: string): Promise<Blob> {
+// exportId pozwala potem usunąć z serwera dokładnie pobrane zdjęcia. null, gdy serwer nie przysłał nagłówka.
+export async function downloadCameraPhotos(cameraId: string): Promise<{ blob: Blob; exportId: string | null }> {
   const sentToken = readToken();
   const init: RequestInit = { signal: AbortSignal.timeout(PHOTO_EXPORT_TIMEOUT_MS) };
   const response = await fetch(
@@ -401,5 +405,17 @@ export async function downloadCameraPhotos(cameraId: string): Promise<Blob> {
     }
     throw new ApiRequestError(response.status, error.data.error, error.data.message);
   }
-  return response.blob();
+  return { blob: await response.blob(), exportId: response.headers.get(CAMERA_PHOTO_EXPORT_HEADER) };
+}
+
+function photoExportPath(cameraId: string, exportId: string): string {
+  return `/cameras/${encodeURIComponent(cameraId)}/photos/exports/${encodeURIComponent(exportId)}`;
+}
+
+export function getCameraPhotoExport(cameraId: string, exportId: string): Promise<CameraPhotoExport> {
+  return request(photoExportPath(cameraId, exportId), CameraPhotoExport);
+}
+
+export function deleteCameraPhotoExport(cameraId: string, exportId: string): Promise<CameraPhotoExportDeletion> {
+  return request(photoExportPath(cameraId, exportId), CameraPhotoExportDeletion, { method: 'DELETE' });
 }

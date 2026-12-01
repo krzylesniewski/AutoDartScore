@@ -8,9 +8,20 @@ import {
   formatDoubles,
   formatDoublesParts,
   formatLegDifference,
+  formatMegabytes,
   formatNumber,
   formatPercent,
 } from './format-stat';
+
+describe('formatMegabytes', () => {
+  it('renders binary megabytes with one decimal and a comma', () => {
+    expect(formatMegabytes(0)).toBe('0,0 MB');
+    expect(formatMegabytes(4200)).toBe('0,0 MB');
+    expect(formatMegabytes(1024 * 1024)).toBe('1,0 MB');
+    expect(formatMegabytes(12.3 * 1024 * 1024)).toBe('12,3 MB');
+    expect(formatMegabytes(20_000 * 1024 * 1024)).toBe('20000,0 MB');
+  });
+});
 
 describe('formatDecimal', () => {
   it('renders a decimal comma with the given digits', () => {

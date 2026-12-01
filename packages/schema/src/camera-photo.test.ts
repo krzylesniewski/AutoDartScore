@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CAMERA_PHOTO_EXPORT_HEADER,
   CameraActiveMatch,
   CameraPhoto,
+  CameraPhotoExport,
+  CameraPhotoExportDeletion,
   CameraPhotoSummary,
   MAX_CAMERA_PHOTO_BYTES,
   MAX_CAMERA_PHOTO_SIDE,
@@ -99,5 +102,25 @@ describe('camera photo responses', () => {
   it('parses a summary', () => {
     expect(CameraPhotoSummary.parse({ photos: 3, labelled: 2, bytes: 900 })).toEqual({ photos: 3, labelled: 2, bytes: 900 });
     expect(CameraPhotoSummary.safeParse({ photos: -1, labelled: 0, bytes: 0 }).success).toBe(false);
+  });
+
+  it('parses an export and rejects a malformed id or negative counts', () => {
+    const record = {
+      id: '0b8f7a52-6d55-4c1e-9d2a-1f0e3c4b5a69',
+      cameraId: '0123456789abcdef',
+      createdAt: '2026-12-01T18:30:13.000Z',
+      photos: 42,
+      bytes: 4_404_019,
+    };
+    expect(CameraPhotoExport.parse(record)).toEqual(record);
+    expect(CameraPhotoExport.safeParse({ ...record, id: 'e1' }).success).toBe(false);
+    expect(CameraPhotoExport.safeParse({ ...record, photos: -1 }).success).toBe(false);
+    expect(CameraPhotoExport.safeParse({ ...record, bytes: 1.5 }).success).toBe(false);
+    expect(CAMERA_PHOTO_EXPORT_HEADER).toBe('x-autoscore-export-id');
+  });
+
+  it('parses an export deletion', () => {
+    expect(CameraPhotoExportDeletion.parse({ photos: 0, bytes: 0 })).toEqual({ photos: 0, bytes: 0 });
+    expect(CameraPhotoExportDeletion.safeParse({ photos: 2, bytes: -1 }).success).toBe(false);
   });
 });

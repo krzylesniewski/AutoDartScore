@@ -875,4 +875,13 @@ export const pl = {
   cameraPhotoDownloadNamed: (name: string) => `Pobierz zdjęcia (ZIP): ${name}`,
   cameraPhotoDownloading: 'Pobieram zdjęcia…',
   cameraPhotoDownloadFailed: 'Nie udało się pobrać zdjęć. Spróbuj ponownie.',
+  cameraPhotoSpace: (size: string) => `Miejsce: ${size}`,
+  cameraPhotoDelete: 'Usuń pobrane zdjęcia z serwera',
+  cameraPhotoDeleteNamed: (name: string) => `Usuń pobrane zdjęcia z serwera: ${name}`,
+  deleteCameraPhotosTitle: 'Usunąć pobrane zdjęcia?',
+  deleteCameraPhotosText:
+    'Serwer usunie zdjęcia z pobranego pliku ZIP. Zdjęcia zrobione później zostaną. Upewnij się, że plik ZIP jest zapisany.',
+  deleteCameraPhotosCount: (photos: number, size: string) => `Usunie zdjęcia: ${photos} · zwolni ${size}`,
+  deleteCameraPhotosNothing: 'Na serwerze nie ma już zdjęć z tego pliku ZIP.',
+  deleteCameraPhotosConfirm: 'Usuń',
 } as const;

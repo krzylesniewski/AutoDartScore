@@ -1,3 +1,4 @@
+import { CAMERA_PHOTO_EXPORT_HEADER } from '@autoscore/schema';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setup, type TestApp } from '../test-helpers.js';
 
@@ -58,6 +59,13 @@ describe('with AUTOSCORE_CORS_ORIGIN', () => {
     expect(response.statusCode).toBe(204);
     expect(response.headers['access-control-allow-origin']).toBe(front);
     expect(String(response.headers['access-control-allow-methods'])).toContain('PUT');
+  });
+
+  it('exposes the photo export id header to the front', async () => {
+    t = await setup({ corsOrigins: [front] });
+    const response = await t.app.inject({ method: 'GET', url: '/cameras/0123456789abcdef/photos/export', headers: { origin: front } });
+    expect(response.headers['access-control-allow-origin']).toBe(front);
+    expect(String(response.headers['access-control-expose-headers']).toLowerCase()).toContain(CAMERA_PHOTO_EXPORT_HEADER);
   });
 
   it('keeps the CORS header on a 401 and answers a preflight without a token', async () => {

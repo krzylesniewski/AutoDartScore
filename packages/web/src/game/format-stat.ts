@@ -13,6 +13,11 @@ export function formatDecimal(value: number, digits: 1 | 2): string {
   return DECIMAL_FORMATS[digits].format(value);
 }
 
+// MB jak w AUTOSCORE_PHOTOS_MAX_MB, czyli 1024 × 1024 bajtów.
+export function formatMegabytes(bytes: number): string {
+  return `${formatDecimal(bytes / (1024 * 1024), 1)} MB`;
+}
+
 export function formatAverage(value: number | null): string {
   return value === null ? NO_VALUE : formatDecimal(value, 2);
 }

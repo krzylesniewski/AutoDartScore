@@ -81,6 +81,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const store = createStore(options.db);
   const cache = createReplayCache({ store, log: app.log, maxEntries: options.replayCacheSize ?? REPLAY_CACHE_MAX_MATCHES });
   const random = options.random ?? Math.random;
+  const matchLockMs = (options.matchLockMinutes ?? 5) * 60_000;
   // Jedna kolejka dla gier i turniejów, bez wielowejściowości. Zadanie trzymające klucze gier może czekać na klucz
   // turnieju, nigdy odwrotnie. Kilka kluczy gier bierzemy w kolejności posortowanych id. Inaczej dwa zadania
   // mogłyby czekać na siebie nawzajem.
@@ -101,7 +102,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     queue,
     random,
     now,
-    matchLockMs: (options.matchLockMinutes ?? 5) * 60_000,
+    matchLockMs,
     cache,
     logger: app.log,
     onLegsChanged: (match) => tournaments.matchLegsChanged(match),
@@ -123,6 +124,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       store,
       cache,
       options: options.photos ?? null,
+      matchLockMs,
       now,
     }),
   );
