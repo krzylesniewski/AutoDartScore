@@ -59,7 +59,15 @@ describe('CameraSettings', () => {
     expect(rows[0]?.textContent).toContain('ostatni kontakt 16.10');
     expect(rows[1]?.textContent).toContain('iPhone przy tarczy');
     expect(within(rows[0] as HTMLElement).getByRole('button', { name: 'Odłącz: Telefon' }).textContent).toBe('Odłącz');
-    expect(screen.queryByText(/kalibr/i)).toBeNull();
+    expect(within(list).queryByText(/kalibr/i)).toBeNull();
+  });
+
+  it('links to the calibration of a photo from a file', async () => {
+    render(<CameraSettings page={PAGE} />);
+    await screen.findByRole('list');
+    const link = screen.getByRole('link', { name: 'Kalibracja zdjęcia z pliku' });
+    expect(link.getAttribute('href')).toBe('#/calibration');
+    expect(link.className).toContain('min-h-11');
   });
 
   it('shows the empty state', async () => {

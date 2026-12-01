@@ -6,9 +6,16 @@ export type CameraLinkStatus = 'checking' | 'connected' | 'offline' | 'disconnec
 
 export const CAMERA_CHECK_INTERVAL_MS = 60_000;
 
+export interface CameraLink {
+  status: CameraLinkStatus;
+  // Z ostatniej udanej odpowiedzi /cameras/me. Zostaje po późniejszym błędzie sieci.
+  cameraId: string | null;
+}
+
 // Każde zapytanie z tokenem kamery odświeża na serwerze ostatni kontakt, który laptop pokazuje na liście telefonów.
-export function useCameraLink(token: string): CameraLinkStatus {
+export function useCameraLink(token: string): CameraLink {
   const [status, setStatus] = useState<CameraLinkStatus>('checking');
+  const [cameraId, setCameraId] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -27,9 +34,10 @@ export function useCameraLink(token: string): CameraLinkStatus {
 
     function check(): void {
       getOwnCamera(token).then(
-        () => {
+        (camera) => {
           if (active) {
             setStatus('connected');
+            setCameraId(camera.id);
           }
         },
         (error: unknown) => {
@@ -60,5 +68,5 @@ export function useCameraLink(token: string): CameraLinkStatus {
     };
   }, [token]);
 
-  return status;
+  return { status, cameraId };
 }

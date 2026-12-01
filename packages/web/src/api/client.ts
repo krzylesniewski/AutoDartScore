@@ -1,6 +1,7 @@
 import {
   ApiError,
   Camera,
+  CameraCalibration,
   CameraPairingCode,
   FrequentHitsResponse,
   HeadToHead,
@@ -345,4 +346,21 @@ export function pairCamera(body: PairCameraRequest): Promise<PairCameraResponse>
 // 401 z tokenem kamery znaczy odłączony telefon. Nie może skasować tokenu aplikacji ani otworzyć ekranu logowania.
 export function getOwnCamera(token: string): Promise<Camera> {
   return send('/cameras/me', Camera, withToken({}, token), () => undefined);
+}
+
+// null, gdy telefon nie ma jeszcze zapisanej kalibracji.
+export async function getCameraCalibration(cameraId: string, token: string): Promise<CameraCalibration | null> {
+  try {
+    return await send(`/cameras/${encodeURIComponent(cameraId)}/calibration`, CameraCalibration, withToken({}, token), () => undefined);
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 404) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+export function saveCameraCalibration(cameraId: string, calibration: CameraCalibration, token: string): Promise<CameraCalibration> {
+  const init: RequestInit = { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(calibration) };
+  return send(`/cameras/${encodeURIComponent(cameraId)}/calibration`, CameraCalibration, withToken(init, token), () => undefined);
 }

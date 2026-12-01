@@ -8,6 +8,7 @@ const DOM_TESTS = [
   'src/api/camera-session.test.ts',
   'src/api/session.test.ts',
   'src/camera/zoom-setting.test.ts',
+  'src/camera/capture-frame.test.ts',
   'src/api/use-match.test.ts',
   'src/components/shortcut-target.test.ts',
   'src/game/checkout-hints.test.ts',

@@ -96,6 +96,9 @@ export function CameraSettings({ page }: CameraSettingsProps) {
         <PlusIcon />
         {pl.cameraAddPhone}
       </button>
+      <a href="#/calibration" className="sc-btn sc-btn--outline min-h-11 self-start">
+        {pl.calibrationFromFile}
+      </a>
       {pairing && <PairPhoneDialog onPaired={refresh} onClose={() => setPairing(false)} {...(page ? { page } : {})} />}
       {disconnecting !== null && (
         <DisconnectCameraDialog cameraId={disconnecting} onDisconnected={disconnected} onCancel={() => setDisconnecting(null)} />

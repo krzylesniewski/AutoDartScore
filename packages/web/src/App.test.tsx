@@ -489,3 +489,25 @@ describe('camera route', () => {
     expect(screen.queryByLabelText('Hasło')).toBeNull();
   });
 });
+
+describe('calibration route', () => {
+  it('opens the calibration from a file on #/calibration under the settings tab', async () => {
+    window.location.hash = '#/calibration';
+    render(<App />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Kalibracja z pliku' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Ustawienia' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getByLabelText('Wczytaj zdjęcie (JPEG)')).toBeTruthy();
+    expect(stageLight()).toBe('game');
+  });
+
+  it('shows the login screen after an unauthorized response', async () => {
+    window.location.hash = '#/calibration';
+    render(<App />);
+    await screen.findByRole('heading', { level: 1, name: 'Kalibracja z pliku' });
+    act(() => {
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    });
+    expect(screen.getByLabelText('Hasło')).toBeTruthy();
+    expect(screen.queryByRole('heading', { level: 1, name: 'Kalibracja z pliku' })).toBeNull();
+  });
+});

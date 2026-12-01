@@ -22,6 +22,9 @@ const PublicTournamentScreen = lazy(() =>
 );
 const PublicMatchScreen = lazy(() => import('./screens/PublicMatchScreen').then((module) => ({ default: module.PublicMatchScreen })));
 const CameraScreen = lazy(() => import('./screens/CameraScreen').then((module) => ({ default: module.CameraScreen })));
+const CalibrationFileScreen = lazy(() =>
+  import('./screens/CalibrationFileScreen').then((module) => ({ default: module.CalibrationFileScreen })),
+);
 
 const HOME = '#/';
 
@@ -32,6 +35,7 @@ type Route =
   | { screen: 'stats'; playerId: string | null }
   | { screen: 'history' }
   | { screen: 'settings' }
+  | { screen: 'calibration' }
   | { screen: 'tournaments' }
   | { screen: 'tournament'; tournamentId: string }
   | { screen: 'tournament-match'; tournamentId: string; matchId: string }
@@ -54,6 +58,9 @@ function parseRoute(hash: string): Route {
   }
   if (hash === '#/settings') {
     return { screen: 'settings' };
+  }
+  if (hash === '#/calibration') {
+    return { screen: 'calibration' };
   }
   if (hash === '#/stats') {
     return { screen: 'stats', playerId: null };
@@ -185,6 +192,15 @@ export function App() {
       <Stage light="game">
         <LazyScreen key={route.screen}>
           <SettingsScreen />
+        </LazyScreen>
+      </Stage>
+    );
+  }
+  if (route?.screen === 'calibration') {
+    return (
+      <Stage light="game">
+        <LazyScreen key={route.screen}>
+          <CalibrationFileScreen />
         </LazyScreen>
       </Stage>
     );

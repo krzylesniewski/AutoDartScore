@@ -24,7 +24,7 @@ Działa dziś:
 
 Jeszcze nie ma:
 
-- Rozpoznawania rzutów z kamery. Sparowany telefon (`#/camera`) pokazuje rysunek ustawienia i podgląd tylnej kamery z przybliżeniem, ale nie robi jeszcze zdjęć i nie rozpoznaje rzutów. Pakiet `vision` ma na razie geometrię tarczy, interfejs detektora i ewaluację.
+- Rozpoznawania rzutów z kamery. Sparowany telefon (`#/camera`) pokazuje rysunek ustawienia i podgląd tylnej kamery z przybliżeniem oraz kalibruje tarczę ręcznie, czterema punktami na zdjęciu, ale nie rozpoznaje jeszcze rzutów. Pakiet `vision` ma na razie geometrię tarczy, interfejs detektora i ewaluację.
 - Statusu `pending` i weryfikacji rzutek. Serwer zapisuje `confidence`, ale go nie używa.
 - Przycisków „Nowa runda” i „Do weryfikacji”. Nie ma ich na ekranie gry, dopóki nie dostaną działania.
 - Widoku TV ani nakładki dla zwykłej gry. Widok TV ma tylko turniej.
