@@ -6,7 +6,7 @@ Geometria tarczy, interfejs detektora i ewaluacja detekcji. Pakiet ma model tarc
 
 | Import | Środowisko | Zawartość |
 |---|---|---|
-| `@autoscore/vision` (`src/index.ts`) | przeglądarka i Node | `Frame`, geometria tarczy, homografia, kalibracja (`calibrationPointsInOrder`, `rotateCalibration`, `viewingAngle`, `boardFramePercent`, `boardOverlay`), `jpegSize`, `Detector`, `baselineDetector`, `DETECTORS` |
+| `@autoscore/vision` (`src/index.ts`) | przeglądarka i Node | `Frame`, geometria tarczy, homografia, kalibracja (`calibrationPointsInOrder`, `rotateCalibration`, `viewingAngle`, `boardFramePercent`, `boardOverlay`), `jpegSize`, wycinek tarczy (`boardCrop`), obserwator lotek (`createDartWatcher`), `Detector`, `baselineDetector`, `DETECTORS` |
 | `@autoscore/vision/node` (`src/node.ts`) | tylko Node | `readJpegFrame`, wczytywanie zestawu testowego, ewaluacja i komenda `eval` |
 
 Główne wejście importuje tylko `@autoscore/schema`, `zod` i własne moduły, bez `node:*` i bez globali Node (`process`, `Buffer`). Pilnują tego dwie rzeczy:
@@ -82,6 +82,24 @@ Nowy detektor dopisujemy do `DETECTORS` w `src/detectors.ts`.
 `baselineDetector` to metoda ze spike'a `spikes/camera/detect-events.mjs` przeniesiona na parę klatek. `measureChange` liczy jasność z R, G i B (alfę pomija) w 320×180 i zmienione piksele (różnica ponad 25) w kratkach 20×20. Mała zmiana, zmiana całego kadru (ekspozycja, autofocus) albo zmiana w mniej niż 2 kratkach to `none`. Reszta to lotka bez odczytu, więc każda wykryta lotka jest do potwierdzenia. Kalibracji baseline nie używa. Klatka musi mieć co najmniej 320×180, a obie klatki ten sam rozmiar.
 
 Ograniczenie: baseline nigdy nie zwraca `removal`. Spike rozpoznawał wyjmowanie lotek po długości ruchu między klatkami, a para klatek tej informacji nie ma.
+
+Progi baseline (`ANALYSIS_WIDTH`, `ANALYSIS_HEIGHT`, `MIN_EVENT_CHANGE`, `LARGE_CHANGE`, `GLOBAL_SPREAD`, `MIN_ACTIVE_CELLS`) są eksportowane, żeby obserwator lotek używał tych samych wartości.
+
+## Wycinek tarczy
+
+`boardCrop(calibration, { maxSide? })` (`board-crop.ts`) wyznacza prostokąt tarczy w pełnej klatce kamery: obrys koła r = `BOARD_CROP_RADIUS_MM` (187 mm, czyli zewnętrzna krawędź double plus 10 %) z 72 punktów rzutowanych na obraz, zaokrąglony na zewnątrz do pełnych pikseli i przycięty do obrazu. Wynik ma rozmiar wyjściowy z dłuższym bokiem najwyżej `maxSide` (domyślnie `MAX_CAMERA_PHOTO_SIDE`, czyli 1024 px), bez powiększania małej tarczy, oraz kalibrację przeniesioną do pikseli wycinka, zgodną ze schematem `CameraCalibration`. Prostokąt pusty po przycięciu, czyli tarcza poza obrazem, daje błąd.
+
+## Obserwator lotek
+
+`createDartWatcher(options?)` (`dart-watcher.ts`) dostaje kolejne klatki analizy wycinka tarczy (`WATCH_FRAME_WIDTH` × `WATCH_FRAME_HEIGHT`, czyli 320×180) i zwraca zdarzenie albo `null`. Czas płynie tylko z `frame.timestamp`.
+
+- Ruch to zmiana między kolejnymi klatkami co najmniej `MIN_EVENT_CHANGE`. Obraz jest stały po `stillMs` (domyślnie 600 ms) bez ruchu. Epizod ruchu trwa od pierwszej do ostatniej klatki z ruchem.
+- Pierwsza stała klatka (na starcie i po `reset()`) staje się odniesieniem i daje `cleared`.
+- Epizod ruchu trwający co najmniej `removalMs` (domyślnie 1500 ms, ręka przed tarczą) daje `cleared` i zeruje licznik lotek.
+- Inaczej stała klatka jest porównana z odniesieniem regułami baseline. Zmiana w jednym miejscu to lotka: `dart` z kolejnym numerem 1-3, a klatka staje się odniesieniem. Czwarta i dalsza lotka przed `cleared` nie daje zdarzenia, ale też przesuwa odniesienie. Zmiana całego kadru (ekspozycja, autofocus) po cichu staje się odniesieniem. Brak zmiany i zmiana w mniej niż `MIN_ACTIVE_CELLS` kratkach nie dają niczego i nie przesuwają odniesienia.
+- Zmiana rozmiaru klatki bez `reset()` daje błąd.
+
+Progi baseline i oba czasy da się nadpisać w `options`.
 
 ## Zestaw testowy
 

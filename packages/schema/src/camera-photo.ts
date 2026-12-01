@@ -43,7 +43,7 @@ export const CameraActiveMatch = z.object({
 });
 export type CameraActiveMatch = z.infer<typeof CameraActiveMatch>;
 
-// labelled to liczba zdarzeń, które trafią do eksportu.
+// labelled to liczba zdjęć lotek z etykietą rzutki, czyli zdarzeń eksportu, gdy wszystkie ich pliki są na dysku.
 export const CameraPhotoSummary = z.object({
   photos: z.int().min(0),
   labelled: z.int().min(0),
