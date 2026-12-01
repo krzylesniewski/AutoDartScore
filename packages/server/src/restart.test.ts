@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { ThrowResult } from '@autoscore/schema';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   S,
@@ -12,13 +13,18 @@ import {
   createPlayers,
   createTournament,
   endPractice,
+  flagThrow,
   getMatch,
   getTournament,
+  hitEvent,
   playFixture,
+  postThrow,
+  reviewQueue,
   setup,
   startFixture,
   throwDarts,
   undo,
+  verifyThrow,
 } from './test-helpers.js';
 
 let dir: string;
@@ -45,6 +51,49 @@ describe('restart', () => {
       const after = await getMatch(second.app, id);
       expect(after).toEqual(before);
       expect(after).toMatchObject({ eventSeq: 6, currentPlayerId: bartek, currentDarts: [{ segment: 1, multiplier: 1 }] });
+    } finally {
+      await second.close();
+    }
+  });
+
+  it('replays a log with pending, flagged and verified throws to the same snapshot and review queue', async () => {
+    const path = join(dir, 'games.sqlite');
+    const first = await setup({ path });
+    const [anna, bartek] = await createPlayers(first.app, 2);
+    const { id } = await createGame(first.app, { type: 'match', playerIds: [anna, bartek], startingScore: 301 });
+    const camera = { source: 'camera-1', confidence: 0.5, review: { reason: 'near_wire' as const, candidates: [] } };
+    const pending = await postThrow(first.app, id, hitEvent(id, T(20), camera));
+    const throwId = ThrowResult.parse(pending.json()).throw.id;
+    await throwDarts(first.app, id, [T(20), T(20)]);
+    expect((await verifyThrow(first.app, id, throwId, S(20))).statusCode).toBe(200);
+    await throwDarts(first.app, id, [S(1)]);
+    const [counted] = await throwDarts(first.app, id, [S(2)]);
+    expect((await flagThrow(first.app, id, counted?.throw.id ?? '')).statusCode).toBe(200);
+    const waiting = await postThrow(first.app, id, hitEvent(id, S(3), camera));
+    expect(waiting.statusCode).toBe(201);
+    const before = await getMatch(first.app, id);
+    const queueBefore = (await reviewQueue(first.app, id)).json<unknown>();
+    await first.close();
+
+    const second = await setup({ path });
+    try {
+      const after = await getMatch(second.app, id);
+      expect(after).toEqual(before);
+      expect(after).toMatchObject({
+        eventSeq: 10,
+        currentPlayerId: bartek,
+        currentDarts: [{ segment: 1, multiplier: 1 }],
+        awaitingReview: true,
+      });
+      expect(after.legTurns).toMatchObject([
+        { playerId: anna, darts: [S(20), T(20), T(20)].map(([segment, multiplier]) => ({ segment, multiplier })) },
+      ]);
+      expect(after.lastTurnThrows.map((entry) => [entry.status, entry.scoring])).toEqual([
+        ['confirmed', 'counted'],
+        ['pending', 'waiting'],
+        ['pending', 'waiting'],
+      ]);
+      expect((await reviewQueue(second.app, id)).json<unknown>()).toEqual(queueBefore);
     } finally {
       await second.close();
     }

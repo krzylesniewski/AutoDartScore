@@ -120,6 +120,8 @@ export function snapshot(overrides: Partial<MatchSnapshot> = {}): MatchSnapshot 
     pausedMs: 0,
     legPausedMs: 0,
     tournament: null,
+    lastTurnThrows: [],
+    awaitingReview: false,
     ...overrides,
   };
 }

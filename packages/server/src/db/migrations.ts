@@ -127,6 +127,13 @@ async function createCameraPhotoExports(db: Kysely<unknown>): Promise<void> {
     .execute();
 }
 
+async function addThrowReview(db: Kysely<unknown>): Promise<void> {
+  await db.schema.alterTable('throws').addColumn('review', 'text').execute();
+  await db.schema.alterTable('match_events').addColumn('segment', 'integer').execute();
+  await db.schema.alterTable('match_events').addColumn('multiplier', 'integer').execute();
+  await db.schema.alterTable('match_events').addColumn('actor', 'text').execute();
+}
+
 // Tylko typy text, integer i real oraz brak funkcji JSON, żeby migracje działały też na PostgreSQL.
 const migrations: Record<string, Migration> = {
   '0001_initial': {
@@ -308,6 +315,17 @@ const migrations: Record<string, Migration> = {
         return;
       }
       await db.transaction().execute(createCameraPhotoExports);
+    },
+  },
+  // Powód weryfikacji od detektora przy rzutce oraz oznaczenia i weryfikacje w logu. Stare wiersze dostają null.
+  '0013_throw_review': {
+    async up(db: Kysely<unknown>) {
+      // Jak w 0007_list_indexes.
+      if (db.isTransaction) {
+        await addThrowReview(db);
+        return;
+      }
+      await db.transaction().execute(addThrowReview);
     },
   },
 };

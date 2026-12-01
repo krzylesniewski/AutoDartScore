@@ -1,31 +1,22 @@
 import {
   dartsInCurrentLeg,
-  isGameFinished,
   replayGame,
-  type ApplyResult,
+  replayThrowLog,
   type CheckoutStep,
   type GameConfig,
   type GameState,
+  type ThrowLogStep,
 } from '@autoscore/engine';
-import { StartingScore, type Abandonment, type DomainEvent, type MatchSnapshot, type ThrowRecord } from '@autoscore/schema';
-import type { MatchLog, StoredMatch } from './store/store.js';
-
-// Rzutki, które nadal się liczą: każdy wpis undo zdejmuje ostatnią z nich. Porzucenie, wznowienie i koniec treningu nie zmieniają rzutek.
-export function effectiveThrows(log: MatchLog): ThrowRecord[] {
-  const throws: ThrowRecord[] = [];
-  for (const entry of log.entries) {
-    if (entry.type === 'throw') {
-      const record = log.throws.get(entry.throwId);
-      if (!record) {
-        throw new Error(`Corrupt log: throw ${entry.throwId} at seq ${entry.seq} is missing`);
-      }
-      throws.push(record);
-    } else if (entry.type === 'undo' && throws.pop()?.id !== entry.throwId) {
-      throw new Error(`Corrupt log: undo at seq ${entry.seq} does not match the last effective throw`);
-    }
-  }
-  return throws;
-}
+import {
+  StartingScore,
+  type Abandonment,
+  type DomainEvent,
+  type MatchSnapshot,
+  type ReviewedThrow,
+  type ThrowRecord,
+  type ThrowReview,
+} from '@autoscore/schema';
+import type { LogEntry, MatchLog, StoredMatch } from './store/store.js';
 
 // Próby i pominięcia checkoutu, które nadal się liczą, w kolejności z logu. Każde cofnięcie zdejmuje ostatni krok,
 // który musi być tego samego rodzaju co cofnięcie.
@@ -43,11 +34,6 @@ export function effectiveCheckoutSteps(log: MatchLog): CheckoutStep[] {
     }
   }
   return steps;
-}
-
-// Silnik odrzuca rzutki po końcu gry, więc ostatnia liczona rzutka zakończonej gry to ta, która ją zakończyła.
-export function finishedAt(game: GameState, throws: readonly ThrowRecord[]): string | null {
-  return isGameFinished(game) ? (throws.at(-1)?.receivedAt ?? null) : null;
 }
 
 // Otwarte porzucenie albo null, gdy gra nie jest porzucona.
@@ -181,38 +167,119 @@ export function gameConfig(match: MatchSetup): GameConfig {
   }
 }
 
-// Stan gry zawsze z odtworzenia logu. Wynik odtworzenia może trzymać replay-cache.ts, ale tylko dla niezmienionego logu.
-export function replayMatch(
-  match: StoredMatch,
-  throws: readonly ThrowRecord[],
-  checkoutSteps: readonly CheckoutStep[] = [],
-): ApplyResult<GameState> {
-  return replayGame(
-    gameConfig(match),
-    throws.map(({ segment, multiplier }) => ({ segment, multiplier })),
-    checkoutSteps,
-  );
+interface LoggedStep {
+  readonly step: ThrowLogStep;
+  readonly entry: LogEntry;
+}
+
+// Kroki silnika z wpisów rzutek, cofnięć, oznaczeń i weryfikacji, każdy razem ze swoim wpisem.
+// Porzucenie, wznowienie i koniec treningu nie zmieniają rzutek.
+function throwLogSteps(log: MatchLog): LoggedStep[] {
+  const steps: LoggedStep[] = [];
+  for (const entry of log.entries) {
+    switch (entry.type) {
+      case 'throw': {
+        const record = log.throws.get(entry.throwId);
+        if (!record) {
+          throw new Error(`Corrupt log: throw ${entry.throwId} at seq ${entry.seq} is missing`);
+        }
+        const { segment, multiplier } = record;
+        steps.push({ step: { type: 'throw', throwId: entry.throwId, hit: { segment, multiplier } }, entry });
+        break;
+      }
+      case 'undo':
+        steps.push({ step: { type: 'undo', throwId: entry.throwId }, entry });
+        break;
+      case 'throw_flagged':
+        steps.push({ step: { type: 'flag', throwId: entry.throwId }, entry });
+        break;
+      case 'throw_verified':
+        steps.push({ step: { type: 'verify', throwId: entry.throwId, hit: entry.hit }, entry });
+        break;
+      default:
+        break;
+    }
+  }
+  return steps;
+}
+
+// Ostatnie oznaczenie każdej rzutki i weryfikacja po nim. Kandydaci, klatki i czubek pochodzą z trafienia.
+// Silnik odrzuca weryfikację bez oznaczenia, więc tu każda weryfikacja ma już swoje oznaczenie.
+function throwReviews(log: MatchLog): Map<string, ThrowReview> {
+  const reviews = new Map<string, ThrowReview>();
+  for (const entry of log.entries) {
+    if (entry.type === 'throw_flagged') {
+      const { candidates = [], frames, tip } = log.throws.get(entry.throwId)?.review ?? {};
+      reviews.set(entry.throwId, {
+        reason: entry.reason,
+        flaggedBy: entry.actor,
+        candidates,
+        ...(frames === undefined ? {} : { frames }),
+        ...(tip === undefined ? {} : { tip }),
+        resolved: null,
+      });
+    } else if (entry.type === 'throw_verified') {
+      const review = reviews.get(entry.throwId);
+      if (review) {
+        reviews.set(entry.throwId, { ...review, resolved: { ...entry.hit, by: entry.actor, at: entry.createdAt } });
+      }
+    }
+  }
+  return reviews;
 }
 
 // Wszystko, co wynika z jednego logu gry. Wartości z pamięci podręcznej są wspólne dla żądań, więc nic ich nie zmienia.
 export interface ReplayedMatch {
   readonly log: MatchLog;
   readonly seq: number;
+  // Liczone rzutki w kolejności liczenia, jedna na każdą rzutkę ze zdarzeń. Wartość rzutki bierze się ze zdarzeń,
+  // bo segment i mnożnik rekordu to pierwotny odczyt.
   readonly throws: readonly ThrowRecord[];
   readonly checkoutSteps: readonly CheckoutStep[];
   readonly game: GameState;
   readonly events: readonly DomainEvent[];
-  readonly finishedAt: string | null;
+  readonly reviewed: readonly ReviewedThrow[]; // rzutki niecofnięte, w kolejności z logu
+  readonly lastTurnThrows: readonly ReviewedThrow[];
+  readonly awaitingReview: boolean;
+  readonly finishedAt: string | null; // createdAt wpisu, po którym gra jest zakończona
   readonly abandonment: Abandonment | null;
   readonly endedAt: string | null;
   readonly updatedAt: string;
   readonly times: GameTimes;
 }
 
-export function replayLog(match: StoredMatch, log: MatchLog): ReplayedMatch {
-  const throws = effectiveThrows(log);
+// Stan gry zawsze z odtworzenia logu. Wynik odtworzenia może trzymać replay-cache.ts, ale tylko dla niezmienionego logu.
+// extra to kroki jeszcze niezapisane: sprawdzają komendę w silniku przed zapisem. Nie mają wpisu, więc rzutka z extra
+// nie trafia do throws ani reviewed, a koniec gry po nich daje finishedAt null.
+export function replayLog(match: StoredMatch, log: MatchLog, extra: readonly ThrowLogStep[] = []): ReplayedMatch {
+  const config = gameConfig(match);
+  const logged = throwLogSteps(log);
+  const replay = replayThrowLog(config, [...logged.map(({ step }) => step), ...extra]);
   const checkoutSteps = effectiveCheckoutSteps(log);
-  const { state: game, events } = replayMatch(match, throws, checkoutSteps);
+  // Trening checkoutów odtwarza się z prób i pominięć. W innym trybie replayGame odrzuca próby błędem wrong_mode.
+  const checkouts = config.type === 'practice' && config.practiceMode === 'checkouts';
+  const { state: game, events } = checkouts || checkoutSteps.length > 0 ? replayGame(config, [], checkoutSteps) : replay;
+  const reviews = throwReviews(log);
+  const views = new Map<string, ReviewedThrow>();
+  for (const { throwId, value, scoring, pending } of replay.throws) {
+    const stored = log.throws.get(throwId);
+    if (!stored) {
+      continue;
+    }
+    views.set(throwId, {
+      id: throwId,
+      sequence: stored.sequence,
+      source: stored.source,
+      confidence: stored.confidence,
+      reading: { segment: stored.segment, multiplier: stored.multiplier },
+      value,
+      status: pending ? 'pending' : 'confirmed',
+      scoring,
+      review: reviews.get(throwId) ?? null,
+    });
+  }
+  const throws = replay.counted.flatMap((throwId) => log.throws.get(throwId) ?? []);
+  const finishedStep = replay.finishedAtStep === null ? undefined : logged[replay.finishedAtStep];
   return {
     log,
     seq: lastSeq(log),
@@ -220,7 +287,10 @@ export function replayLog(match: StoredMatch, log: MatchLog): ReplayedMatch {
     checkoutSteps,
     game,
     events,
-    finishedAt: finishedAt(game, throws),
+    reviewed: [...views.values()],
+    lastTurnThrows: replay.lastTurn.flatMap((throwId) => views.get(throwId) ?? []),
+    awaitingReview: replay.throws.some((entry) => entry.scoring === 'waiting'),
+    finishedAt: finishedStep?.entry.createdAt ?? null,
     abandonment: abandonment(log),
     endedAt: practiceEndedAt(log),
     updatedAt: lastActivityAt(log, match),

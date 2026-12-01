@@ -16,6 +16,7 @@ import {
   dartsInCurrentLeg,
   EngineError,
   isGameFinished,
+  openTurnDarts,
   replayCasualMatch,
   replayCheckouts,
   replayFreeRun,
@@ -297,5 +298,22 @@ describe('dartsInCurrentLeg', () => {
   it('is 0 in checkout practice', () => {
     expect(dartsInCurrentLeg(createGame(checkoutsConfig))).toBe(0);
     expect(dartsInCurrentLeg(replayGame(checkoutsConfig, [], [attempt(true), attempt(false), skip, attempt(true)]).state)).toBe(0);
+  });
+});
+
+describe('openTurnDarts', () => {
+  it('gives the darts of the open turn in every mode with throws', () => {
+    expect(openTurnDarts(createGame(matchConfig))).toEqual([]);
+    expect(openTurnDarts(replayGame(matchConfig, [T(20), S(5)]).state)).toEqual([T(20), S(5)]);
+    expect(openTurnDarts(replayGame(matchConfig, [T(20), S(5), S(1)]).state)).toEqual([]);
+    expect(openTurnDarts(replayGame(casualConfig, [T(20)]).state)).toEqual([T(20)]);
+    expect(openTurnDarts(replayGame(solo501Config, [T(20), T(20), T(20), MISS]).state)).toEqual([MISS]);
+    expect(openTurnDarts(replayGame(freeRunConfig, [S(1), S(2), S(3), S(4), S(5)]).state)).toEqual([S(4), S(5)]);
+  });
+
+  it('is empty after a checkout and in checkout practice', () => {
+    expect(openTurnDarts(replayGame(matchConfig, leg301).state)).toEqual([]);
+    expect(openTurnDarts(replayGame(solo501Config, nineDarter).state)).toEqual([]);
+    expect(openTurnDarts(replayGame(checkoutsConfig, [], [attempt(true)]).state)).toEqual([]);
   });
 });

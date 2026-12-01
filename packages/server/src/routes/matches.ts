@@ -1,4 +1,11 @@
-import { AbandonMatchRequest, CheckoutAttemptRequest, CreateMatchRequest, MatchListQuery, RestMissRequest } from '@autoscore/schema';
+import {
+  AbandonMatchRequest,
+  CheckoutAttemptRequest,
+  CreateMatchRequest,
+  MatchListQuery,
+  RestMissRequest,
+  VerifyThrowRequest,
+} from '@autoscore/schema';
 import type { FastifyInstance } from 'fastify';
 import { invalidRequest } from '../errors.js';
 import type { MatchService } from '../match-service.js';
@@ -6,6 +13,10 @@ import { commandSeq, lenientCommands } from './command-body.js';
 
 interface MatchParams {
   Params: { id: string };
+}
+
+interface ThrowParams {
+  Params: { id: string; throwId: string };
 }
 
 export async function matchRoutes(app: FastifyInstance, service: MatchService): Promise<void> {
@@ -57,9 +68,22 @@ export async function matchRoutes(app: FastifyInstance, service: MatchService): 
     return reply.code(statusCode).send(result);
   });
 
-  // Undo, wznowienie, koniec treningu i pominięcie checkoutu czytają z body tylko expectedSeq.
+  app.post<ThrowParams>('/matches/:id/throws/:throwId/verify', async (request) => {
+    const parsed = VerifyThrowRequest.safeParse(request.body);
+    if (!parsed.success) {
+      throw invalidRequest(parsed.error.issues);
+    }
+    return service.verify(request.params.id, request.params.throwId, parsed.data);
+  });
+
+  app.get<MatchParams>('/matches/:id/review-queue', async (request) => service.reviewQueue(request.params.id));
+
+  // Undo, wznowienie, koniec treningu, pominięcie checkoutu i oznaczenie rzutki czytają z body tylko expectedSeq.
   await app.register((undoScope) => {
     lenientCommands(undoScope);
+    undoScope.post<ThrowParams>('/matches/:id/throws/:throwId/flag', async (request) =>
+      service.flag(request.params.id, request.params.throwId, commandSeq(request.body)),
+    );
     undoScope.post<MatchParams>('/matches/:id/undo', async (request) => service.undo(request.params.id, commandSeq(request.body)));
     undoScope.post<MatchParams>('/matches/:id/resume', async (request) => service.resume(request.params.id, commandSeq(request.body)));
     undoScope.post<MatchParams>('/matches/:id/end', async (request) => service.endPractice(request.params.id, commandSeq(request.body)));

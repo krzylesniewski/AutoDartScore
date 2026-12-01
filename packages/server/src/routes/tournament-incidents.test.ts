@@ -2,6 +2,7 @@ import {
   ApiError,
   LiveMessage,
   StartFixtureResult,
+  ThrowResult,
   TournamentLiveMessage,
   TournamentStaleStateError,
   TournamentView,
@@ -22,6 +23,7 @@ import {
   createPlayers,
   createTournament,
   fixtureOf,
+  flagThrow,
   getMatch,
   getTournament,
   hitEvent,
@@ -34,6 +36,7 @@ import {
   startFixture,
   throwDarts,
   undo,
+  verifyThrow,
   withdraw,
   type TestApp,
 } from '../test-helpers.js';
@@ -511,5 +514,84 @@ describe('live updates', () => {
     const [, , corrected] = await tournament(3);
     expect(corrected).toMatchObject({ type: 'tournament_updated', eventSeq: seq + 2 });
     expect(fixtureOf(corrected?.tournament ?? created, 'g-2').result).toMatchObject({ winnerId: darek, corrected: true });
+  });
+});
+
+describe('throw review in a tournament', () => {
+  async function tournamentUpdates(tournamentId: string): Promise<(count: number) => Promise<TournamentView[]>> {
+    const messages: unknown[] = [];
+    const socket: TestSocket = await t.app.injectWS(
+      `/tournaments/${tournamentId}/live`,
+      {},
+      {
+        onInit(ws: TestSocket) {
+          ws.on('message', (data) => messages.push(JSON.parse(data.toString())));
+        },
+      },
+    );
+    sockets.push(socket);
+    await vi.waitFor(() => expect(messages).toHaveLength(1));
+    messages.length = 0;
+    return async (count) => {
+      await vi.waitFor(() => expect(messages.length).toBeGreaterThanOrEqual(count));
+      return messages.splice(0).map((message) => TournamentLiveMessage.parse(message).tournament);
+    };
+  }
+
+  async function winningDart(matchId: string): Promise<string> {
+    const winning = (await getMatch(t.app, matchId)).lastTurnThrows.at(-1);
+    expect(winning).toMatchObject({ scoring: 'counted', value: { segment: 5, multiplier: 2 } });
+    return winning?.id ?? '';
+  }
+
+  it('finishes the fixture only after the pending finishing dart is verified', async () => {
+    const { anna, bartek, celina, darek } = await fourPlayers();
+    const created = await league([anna, bartek, celina, darek]);
+    const matchId = await started(created.id, 'g-1');
+    await throwDarts(t.app, matchId, LEG_301.slice(0, -1));
+    const updates = await tournamentUpdates(created.id);
+
+    const pending = await postThrow(t.app, matchId, hitEvent(matchId, D(5), { source: 'camera-1', confidence: 0.5 }));
+    expect(pending.statusCode).toBe(201);
+    const throwId = ThrowResult.parse(pending.json()).throw.id;
+    expect((await getMatch(t.app, matchId)).finished).toBe(false);
+    expect(fixtureOf(await getTournament(t.app, created.id), 'g-1')).toMatchObject({ status: 'in_progress', result: null });
+
+    const verified = await verifyThrow(t.app, matchId, throwId, D(5));
+    expect(verified.statusCode).toBe(200);
+    const [view] = await updates(1);
+    expect(fixtureOf(view ?? created, 'g-1')).toMatchObject({ status: 'finished', result: { legs: [1, 0] } });
+    expect(fixtureOf(await getTournament(t.app, created.id), 'g-1').status).toBe('finished');
+  });
+
+  it('reopens the match with a flag of the winning dart until a dependent fixture starts', async () => {
+    const { view: played, lastMatchId } = await playedGroup();
+    expect(fixtureOf(played, 'p-f').status).toBe('ready');
+    const throwId = await winningDart(lastMatchId);
+    const updates = await tournamentUpdates(played.id);
+
+    const flagged = await flagThrow(t.app, lastMatchId, throwId);
+    expect(flagged.statusCode).toBe(200);
+    const [reopened] = await updates(1);
+    expect(fixtureOf(reopened ?? played, 'g-6')).toMatchObject({ status: 'in_progress', result: null });
+    expect(fixtureOf(reopened ?? played, 'p-f').status).toBe('waiting');
+    expectError(await startFixture(t.app, played.id, 'p-f'), 409, 'fixture_not_ready');
+
+    expect((await verifyThrow(t.app, lastMatchId, throwId, D(5))).statusCode).toBe(200);
+    const [finished] = await updates(1);
+    expect(fixtureOf(finished ?? played, 'g-6').status).toBe('finished');
+    expect(fixtureOf(finished ?? played, 'p-f').status).toBe('ready');
+  });
+
+  it('gives match_locked to a flag of the winning dart after a dependent fixture started', async () => {
+    const { view: played, lastMatchId } = await playedGroup();
+    const throwId = await winningDart(lastMatchId);
+    await started(played.id, 'p-f');
+    const before = await rowCounts();
+
+    expectError(await flagThrow(t.app, lastMatchId, throwId), 409, 'match_locked');
+    expect(await rowCounts()).toEqual(before);
+    expect(await getMatch(t.app, lastMatchId)).toMatchObject({ status: 'finished', awaitingReview: false });
+    expect(fixtureOf(await getTournament(t.app, played.id), 'g-6').status).toBe('finished');
   });
 });
