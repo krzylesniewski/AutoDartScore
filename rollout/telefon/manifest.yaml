@@ -75,7 +75,7 @@ gates:
   preVerify:
     scope: true
 
-# K1 (F1-F7): telefon przy tarczy i zdjęcia. K2 (F8-F13): rozpoznawanie.
+# K1 (F1-F7, F14): telefon przy tarczy i zdjęcia. K2 (F8-F13): rozpoznawanie.
 prs:
   # K1: telefon przy tarczy i zdjęcia
   - id: F1
@@ -137,6 +137,18 @@ prs:
     effort: { brief: high, implement: high, verify: high }
     changeset: none
     scope: ['packages/vision/**', 'packages/web/**', 'packages/server/**', 'packages/schema/**', 'e2e/**', 'README.md', 'packages/*/README.md']
+    briefTags: [web]
+
+  # Decyzja autora 2026-12-01: sprzątanie zdjęć po F6, przed wejściem K1 na main.
+  - id: F14
+    branch: feat/camera-photo-cleanup
+    title: 'feat: remove unpaired photos after the match and downloaded photos on request'
+    brief: briefs/F14.md
+    deps: [F6]
+    priority: 70
+    effort: { brief: medium, implement: medium, verify: high }
+    changeset: none
+    scope: ['packages/server/**', 'packages/schema/**', 'packages/web/**', 'e2e/**', 'README.md', 'packages/*/README.md']
     briefTags: [web]
 
   # Wstrzymany do zdjęć tarczy z iPhone'a w fixtures/phone-calibration/ (patrz „Dane” w planie).

@@ -1,4 +1,4 @@
-# Etap 2 w wariancie „telefon jako kamera” (F1-F13)
+# Etap 2 w wariancie „telefon jako kamera” (F1-F14)
 
 Źródło: rozmowa z autorem z 2026-11-30 i dwie inspiracje od autora (kreator „Ustaw telefon” z boku tarczy pod kątem 45° oraz okno „Lotka 2” z kadrem i trzema najbardziej prawdopodobnymi polami). Inspiracje nie są w repo; ich treść opisują sekcje „Ekrany” i decyzje poniżej. Wiążą `CLAUDE.md` (zasady nadrzędne, „Kontrakt zdarzenia trafienia”, „Weryfikacja rzutki”, „Detekcja: zasady pracy”), `design/scena/README.md` i `design/rwd.md`. Dane techniczne tarczy i część decyzji roboczych przejmujemy z `design/plan-etap2.md` (wymiary tarczy, punkty kalibracji, próg `pending`, `near_wire`).
 
@@ -10,7 +10,7 @@ Telefon tymczasowo zastępuje kamerę USB z etapu 2 (decyzja autora 2026-11-30):
 
 ## Kamienie milowe
 
-- **K1 telefon przy tarczy i zdjęcia (F1-F7):** telefon paruje się z aplikacją przez QR, kreator ustawia go z boku tarczy i kalibruje (najpierw palcem, potem automatycznie z palcem jako zapasem), telefon zauważa wbitą lotkę i robi zdjęcie, które łączy się z rzutką wpisaną ręcznie na laptopie. Mecz liczy się jak dziś, z ręcznego wpisu. Efekt: działający telefon przy tarczy i rosnący, oznaczony zestaw zdjęć do budowy detektora. Kalibracja ręczna (F5) idzie przed automatyczną (F7), żeby zbieranie zdjęć nie czekało na zdjęcia do automatu.
+- **K1 telefon przy tarczy i zdjęcia (F1-F7, F14):** telefon paruje się z aplikacją przez QR, kreator ustawia go z boku tarczy i kalibruje (najpierw palcem, potem automatycznie z palcem jako zapasem), telefon zauważa wbitą lotkę i robi zdjęcie, które łączy się z rzutką wpisaną ręcznie na laptopie. Mecz liczy się jak dziś, z ręcznego wpisu. Efekt: działający telefon przy tarczy i rosnący, oznaczony zestaw zdjęć do budowy detektora. Kalibracja ręczna (F5) idzie przed automatyczną (F7), żeby zbieranie zdjęć nie czekało na zdjęcia do automatu.
 - **K2 rozpoznawanie (F8-F13):** rzutki `pending` z weryfikacją, okno niepewnej lotki na laptopie i telefonie, detektor w przeglądarce telefonu oceniany na zdjęciach z K1, trafienia z telefonu na żywo w meczu.
 
 ## Decyzje (wiążące)
@@ -36,6 +36,7 @@ Przyjęte przez autora 2026-11-30 (propozycje planu i odpowiedzi na otwarte pyta
 14. **Jedna tarcza, jeden telefon** w tym etapie; model danych zna `cameraId`, żeby drugi telefon nie wymagał migracji.
 15. **Telefon to iPhone z Safari.** Wymagania i zapasy: kamera tylko przez HTTPS i po geście użytkownika (przycisk „Włącz kamerę”), `playsinline` na podglądzie; przybliżenie przez `zoom` z `MediaTrackCapabilities`, gdy Safari go poda, inaczej przycinanie obrazu w aplikacji; Screen Wake Lock, a gdy nie działa, komunikat „Wyłącz automatyczną blokadę ekranu”; tylna kamera główna (nie ultraszeroka), wybrana po `facingMode: environment` i etykiecie urządzenia; liczenie obrazu w Web Workerze z `OffscreenCanvas`. Android z Chrome nie jest testowany w tym etapie.
 16. **Zbieranie zdjęć automatycznie:** sparowany i skalibrowany telefon robi zdjęcia w każdym meczu w trakcie, bez przełącznika na laptopie.
+17. **Sprzątanie zdjęć bez pośpiechu (decyzja autora 2026-12-01):** serwer (Mikrus 2.1, 10 GB dysku) usuwa zdjęcia meczu, którego nie udało się połączyć z wynikami (także porzuconego), zaraz po rozstrzygnięciu łączenia; autor po pobraniu eksportu może usunąć pobrane zdjęcia z serwera jednym przyciskiem; limit `AUTOSCORE_PHOTOS_MAX_MB` (domyślnie 500) z usuwaniem najstarszych zostaje jako ostatni bezpiecznik. Bez usuwania po kilku minutach od meczu, bo zdjęcia mają poczekać na eksport.
 
 ## Ekrany
 
@@ -51,7 +52,7 @@ Przyjęte przez autora 2026-11-30 (propozycje planu i odpowiedzi na otwarte pyta
 
 **Okno niepewnej lotki (K2, oba urządzenia):** „Lotka N”, zdanie „Kamera widzi 5, ale nie jest pewna. Wybierz właściwe pole.”, kadr z kamery z zaznaczonym grotem, „Najbardziej prawdopodobne”: do trzech kandydatów z paskiem prawdopodobieństwa, procentem i punktami, przyciski „Pudło lub odbita” i „Inne pole” (klawiatura ręcznego wpisu), stopka „Wybór od razu przelicza turę. Zatwierdzasz ją na ekranie gry.”
 
-## Zasady wspólne dla F1-F13
+## Zasady wspólne dla F1-F14
 
 - Kolory tylko z `design/theme.css`, komponenty Sceny, teksty po polsku w `i18n/pl.ts`, typy i DTO tylko z `packages/schema`, kolor nigdy sam nie niesie znaczenia.
 - Agenci nie mają telefonu ani tarczy: front telefonu testują na atrapie `getUserMedia` (obrazy z `/fixtures` jako klatki), detekcję i kalibrację na zdjęciach. Żywy telefon sprawdza autor po scaleniu kamienia.
@@ -86,6 +87,10 @@ Krok 3 kreatora w wersji ręcznej: „Wskażę palcem”, 4 punkty dotykiem z po
 ### F6: zdjęcie wbitej lotki i oznaczony zestaw (vision, web, server, schema)
 
 Telefon (sparowany i skalibrowany, w każdym meczu w trakcie) porównuje kolejne klatki w obszarze tarczy z kalibracji, czeka na uspokojenie obrazu po zmianie (lotka wbita, nie ręka w kadrze), robi zdjęcie (wycinek z tarczą) i wysyła je z numerem lotki w turze (`POST /cameras/:cameraId/photos`). Wyjmowanie lotek (ręka w kadrze dłużej niż ok. 1,5 s, potem pusta tarcza) daje zdjęcie pustej tarczy na nową turę. Serwer łączy zdjęcie z rzutką wpisaną ręcznie na laptopie (ten sam mecz, ta sama tura i lotka), trzyma zdjęcia z limitem z decyzji 12 i daje eksport ZIP sesji w formacie `/fixtures` (`GET /cameras/:cameraId/photos/export`). Ekran „Kamera” na laptopie: licznik zebranych zdjęć i przycisk eksportu. Migracja `0011_camera_photos`. Testy: wykrywanie zmiany na sekwencjach z `/fixtures`, łączenie z rzutką (też gdy zdjęcie albo rzutka przyjdzie później, undo, brak meczu), limit i usuwanie najstarszych, format ZIP.
+
+### F14: sprzątanie zdjęć na serwerze (server, schema, web)
+
+Wykonanie decyzji 17, po F6, przed wejściem K1 na `main`. Serwer: po rozstrzygnięciu łączenia meczu (z F6), gdy mecz zostaje bez oznaczeń, usuwa jego pliki i oznacza wiersze jako usunięte, jak przy limicie. Eksport ZIP zapamiętuje, co zawierał (np. identyfikator eksportu w odpowiedzi), a nowy endpoint usuwa z serwera zdjęcia z danego eksportu i tylko je (zdjęcia zrobione po eksporcie zostają). Ekran „Kamera” na laptopie: po pobraniu eksportu przycisk „Usuń pobrane zdjęcia z serwera” z potwierdzeniem i licznikiem, ile miejsca zwolni; licznik zajętego miejsca obok licznika zdjęć. Token `camera` nie ma dostępu do usuwania. Testy: usuwanie niepołączonego i porzuconego meczu, usuwanie tylko zdjęć z eksportu, zdjęcia po eksporcie zostają, ponowne usunięcie tego samego eksportu, uprawnienia, licznik miejsca.
 
 ### F7: automatyczna kalibracja (web, vision)
 
