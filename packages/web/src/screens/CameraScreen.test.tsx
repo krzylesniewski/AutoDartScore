@@ -1,5 +1,5 @@
 import { CALIBRATION_BOARD_POINTS } from '@autoscore/vision';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { captureVideoFrame } from '../camera/capture-frame';
@@ -79,6 +79,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // Ten hak działa przed sprzątaniem z test-setup.ts. Bez odmontowania tutaj efekt podglądu mógłby wywołać play()
+  // z jsdom (zwraca undefined) już po przywróceniu atrapy.
+  cleanup();
   window.removeEventListener(UNAUTHORIZED_EVENT, unauthorized);
   vi.useRealTimers();
   vi.restoreAllMocks();
