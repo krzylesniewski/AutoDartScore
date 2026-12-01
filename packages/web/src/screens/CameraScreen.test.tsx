@@ -676,6 +676,34 @@ describe('CameraScreen calibration', () => {
     expect(calibrationCalls('GET')).toHaveLength(1);
   });
 
+  it('offers the photo work mode only after a save and keeps the stream there and back', async () => {
+    const track = fakeTrack();
+    await openCalibrationStep(track);
+    const photo = await takeStill();
+    expect(screen.queryByRole('button', { name: 'Zbieraj zdjęcia' })).toBeNull();
+    tapAll(photo);
+    await vi.waitFor(() => expect(saveButton().disabled).toBe(false));
+    fireEvent.click(saveButton());
+    fireEvent.click(await screen.findByRole('button', { name: 'Zbieraj zdjęcia' }));
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Zdjęcia lotek' })).toBeTruthy();
+    expect(screen.queryByRole('list', { name: 'Kroki ustawienia kamery' })).toBeNull();
+    const video = screen.getByLabelText<HTMLVideoElement>('Podgląd kamery');
+    expect(video.srcObject).not.toBeNull();
+    expect(screen.getByText('Brak meczu w trakcie. Zdjęcia ruszą, gdy na laptopie zacznie się mecz.')).toBeTruthy();
+    await vi.waitFor(() => expect(calls.some((call) => call.url === '/api/cameras/0123456789abcdef/active-match')).toBe(true));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Wróć do ustawień' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Kalibracja' })).toBeTruthy();
+    expect(track.stop).not.toHaveBeenCalled();
+  });
+
+  it('offers the photo work mode on the live view when a calibration is already saved', async () => {
+    calibrationGetReply = () => Promise.resolve(json(200, SAVED));
+    await openCalibrationStep();
+    expect(await screen.findByRole('button', { name: 'Zbieraj zdjęcia' })).toBeTruthy();
+  });
+
   it('ignores a saved calibration of another size', async () => {
     calibrationGetReply = () => Promise.resolve(json(200, { ...SAVED, imageWidth: 1920, imageHeight: 1080 }));
     await openCalibrationStep();

@@ -1,7 +1,10 @@
 import {
   ApiError,
   Camera,
+  CameraActiveMatch,
   CameraCalibration,
+  CameraPhoto,
+  CameraPhotoSummary,
   CameraPairingCode,
   FrequentHitsResponse,
   HeadToHead,
@@ -48,6 +51,7 @@ import type {
   StatsPeriod,
   TournamentListQuery,
   UpdatePlayerRequest,
+  UploadCameraPhotoRequest,
   WithdrawPlayerRequest,
 } from '@autoscore/schema';
 import { resolveApiBase } from './api-url';
@@ -363,4 +367,39 @@ export async function getCameraCalibration(cameraId: string, token: string): Pro
 export function saveCameraCalibration(cameraId: string, calibration: CameraCalibration, token: string): Promise<CameraCalibration> {
   const init: RequestInit = { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(calibration) };
   return send(`/cameras/${encodeURIComponent(cameraId)}/calibration`, CameraCalibration, withToken(init, token), () => undefined);
+}
+
+export function getCameraActiveMatch(cameraId: string, token: string): Promise<CameraActiveMatch> {
+  return send(`/cameras/${encodeURIComponent(cameraId)}/active-match`, CameraActiveMatch, withToken({}, token), () => undefined);
+}
+
+export function uploadCameraPhoto(cameraId: string, body: UploadCameraPhotoRequest, token: string): Promise<CameraPhoto> {
+  return send(`/cameras/${encodeURIComponent(cameraId)}/photos`, CameraPhoto, withToken(postJson(body), token), () => undefined);
+}
+
+export function getCameraPhotoSummary(cameraId: string): Promise<CameraPhotoSummary> {
+  return request(`/cameras/${encodeURIComponent(cameraId)}/photos`, CameraPhotoSummary);
+}
+
+// Duży ZIP pobiera się dłużej niż REQUEST_TIMEOUT_MS, więc ten jeden plik ma własny limit czasu.
+export const PHOTO_EXPORT_TIMEOUT_MS = 5 * 60_000;
+
+export async function downloadCameraPhotos(cameraId: string): Promise<Blob> {
+  const sentToken = readToken();
+  const init: RequestInit = { signal: AbortSignal.timeout(PHOTO_EXPORT_TIMEOUT_MS) };
+  const response = await fetch(
+    `${API_BASE}/cameras/${encodeURIComponent(cameraId)}/photos/export`,
+    sentToken === null ? init : withToken(init, sentToken),
+  );
+  if (!response.ok) {
+    const error = ApiError.safeParse(await response.json().catch(() => null));
+    if (!error.success) {
+      throw new ApiRequestError(response.status, 'http_error', `HTTP ${response.status}`);
+    }
+    if (response.status === 401 && error.data.error === 'unauthorized') {
+      handleUnauthorized(sentToken);
+    }
+    throw new ApiRequestError(response.status, error.data.error, error.data.message);
+  }
+  return response.blob();
 }

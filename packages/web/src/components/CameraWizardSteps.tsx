@@ -1,3 +1,4 @@
+import type { CameraCalibration } from '@autoscore/schema';
 import { useState, type ReactNode } from 'react';
 import { useCameraStream } from '../camera/use-camera-stream';
 import { useWakeLock } from '../camera/use-wake-lock';
@@ -5,6 +6,7 @@ import { pl } from '../i18n/pl';
 import { CalibrationStep } from './CalibrationStep';
 import { CameraPreview } from './CameraPreview';
 import { CameraSetupDrawing } from './CameraSetupDrawing';
+import { CameraWorkMode } from './CameraWorkMode';
 
 export interface CameraWizardStepsProps {
   token: string;
@@ -20,8 +22,26 @@ const STEPS = [pl.cameraStepSetup, pl.cameraStepFrame, pl.cameraStepCalibration]
 // Zatrzymuje go powrót do pierwszego kroku, a odmontowanie i pagehide zatrzymuje hook.
 export function CameraWizardSteps({ token, cameraId, linkNotice }: CameraWizardStepsProps) {
   const [step, setStep] = useState(0);
+  const [collecting, setCollecting] = useState<CameraCalibration | null>(null);
   const { state, start, stop } = useCameraStream();
   const screenMayDim = useWakeLock(state.status === 'live');
+
+  // Tryb pracy zastępuje kroki, ale zostaje w tym komponencie, żeby mieć ten sam strumień i tę samą blokadę wygaszania.
+  if (collecting !== null && cameraId !== null) {
+    return (
+      <main className={CAMERA_MAIN}>
+        {linkNotice}
+        <CameraWorkMode
+          stream={state.status === 'live' ? state.stream : null}
+          cameraId={cameraId}
+          token={token}
+          calibration={collecting}
+          screenMayDim={screenMayDim}
+          onBack={() => setCollecting(null)}
+        />
+      </main>
+    );
+  }
 
   function back(): void {
     if (step === 1) {
@@ -65,7 +85,9 @@ export function CameraWizardSteps({ token, cameraId, linkNotice }: CameraWizardS
           </div>
         )}
         {step === 1 && <CameraPreview stream={{ state, start }} screenMayDim={screenMayDim} />}
-        {step === 2 && <CalibrationStep stream={state} cameraId={cameraId} token={token} screenMayDim={screenMayDim} />}
+        {step === 2 && (
+          <CalibrationStep stream={state} cameraId={cameraId} token={token} screenMayDim={screenMayDim} onCollect={setCollecting} />
+        )}
       </main>
       <footer className="sticky bottom-0 grid shrink-0 grid-cols-2 gap-3 border-t border-(--color-border) bg-(--color-bg) px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-8">
         <button type="button" disabled={step === 0} onClick={back} className="sc-btn sc-btn--outline min-h-11">

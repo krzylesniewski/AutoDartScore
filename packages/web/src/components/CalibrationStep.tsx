@@ -15,6 +15,7 @@ export interface CalibrationStepProps {
   cameraId: string | null;
   token: string;
   screenMayDim: boolean;
+  onCollect: (calibration: CameraCalibration) => void;
 }
 
 interface Editor {
@@ -31,7 +32,7 @@ function fits(calibration: CameraCalibration | null, image: CapturedImage): cali
   return calibration !== null && calibration.imageWidth === image.width && calibration.imageHeight === image.height;
 }
 
-export function CalibrationStep({ stream, cameraId, token, screenMayDim }: CalibrationStepProps) {
+export function CalibrationStep({ stream, cameraId, token, screenMayDim, onCollect }: CalibrationStepProps) {
   const [editor, setEditor] = useState<Editor>({ still: null, draft: EMPTY_DRAFT });
   const [retaking, setRetaking] = useState(false);
   const [captureFailed, setCaptureFailed] = useState(false);
@@ -122,13 +123,24 @@ export function CalibrationStep({ stream, cameraId, token, screenMayDim }: Calib
     }
     setSave('saving');
     saveCameraCalibration(cameraId, result.calibration, token).then(
-      () => setSave((current) => (current === 'saving' ? 'saved' : current)),
+      (calibration) => {
+        setSaved(calibration);
+        setSave((current) => (current === 'saving' ? 'saved' : current));
+      },
       () => setSave((current) => (current === 'saving' ? 'error' : current)),
     );
   }
 
   const dimNotice = screenMayDim && (
     <Notice tone="status" text={pl.cameraWakeLockMissing} icon={<WarningIcon className="shrink-0 text-(--color-accent)" />} />
+  );
+
+  // Zdjęcia liczą się w przestrzeni zapisanej kalibracji, więc tryb pracy rusza dopiero po zapisie.
+  const collectButton = saved && live && (
+    <button type="button" onClick={() => onCollect(saved)} className="sc-btn sc-btn--primary min-h-11 self-start">
+      <CameraIcon />
+      {pl.photoCollect}
+    </button>
   );
 
   if (showLive) {
@@ -146,6 +158,7 @@ export function CalibrationStep({ stream, cameraId, token, screenMayDim }: Calib
           {pl.calibrationCapture}
         </button>
         {captureFailed && <Notice text={pl.calibrationCaptureFailed} />}
+        {collectButton}
         {dimNotice}
       </div>
     );
@@ -176,6 +189,7 @@ export function CalibrationStep({ stream, cameraId, token, screenMayDim }: Calib
         </p>
       )}
       {save === 'error' && <Notice text={pl.calibrationSaveFailed} />}
+      {collectButton}
       {dimNotice}
     </div>
   );

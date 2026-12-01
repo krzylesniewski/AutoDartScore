@@ -1,14 +1,19 @@
-import type { CameraCalibration } from '@autoscore/schema';
+import type { CameraCalibration, UploadCameraPhotoRequest } from '@autoscore/schema';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ApiRequestError,
   disconnectCamera,
+  downloadCameraPhotos,
+  getCameraActiveMatch,
   getCameraCalibration,
+  getCameraPhotoSummary,
   getOwnCamera,
   listCameras,
   pairCamera,
   requestPairingCode,
+  PHOTO_EXPORT_TIMEOUT_MS,
   saveCameraCalibration,
+  uploadCameraPhoto,
 } from './client';
 import { UNAUTHORIZED_EVENT, clearToken, readToken, saveToken } from './session';
 
@@ -180,5 +185,107 @@ describe('phone calibration requests', () => {
     await expect(saveCameraCalibration('c1', calibration, 'cam')).rejects.toMatchObject({ status: 401 });
     expect(readToken()).toBe('app');
     expect(listener).not.toHaveBeenCalled();
+  });
+});
+
+describe('phone photo requests', () => {
+  const body: UploadCameraPhotoRequest = {
+    photoId: '4b8e7a61-2c0f-4f5e-9d1a-6c3b2a1f0e9d',
+    matchId: 'm1',
+    turn: 2,
+    dart: 1,
+    takenAt: '2026-12-01T18:00:00.000Z',
+    calibration: {
+      imageWidth: 400,
+      imageHeight: 300,
+      points: [
+        { x: 200, y: 20 },
+        { x: 380, y: 150 },
+        { x: 200, y: 280 },
+        { x: 20, y: 150 },
+      ],
+    },
+    image: '/9j/2wBDAA==',
+  };
+  const stored = {
+    id: body.photoId,
+    cameraId: '0123456789abcdef',
+    matchId: 'm1',
+    turn: 2,
+    dart: 1,
+    takenAt: body.takenAt,
+    receivedAt: '2026-12-01T18:00:01.000Z',
+    bytes: 8,
+  };
+
+  it('gets the active match with the camera token', async () => {
+    saveToken('app');
+    const fetch = stub(() => json(200, { match: { id: 'm1', turn: 3 } }));
+    expect(await getCameraActiveMatch('a/b', 'cam')).toEqual({ match: { id: 'm1', turn: 3 } });
+    expect(fetch.mock.calls[0]?.[0]).toBe('/api/cameras/a%2Fb/active-match');
+    expect(header(fetch)).toBe('Bearer cam');
+  });
+
+  it('uploads a photo with a JSON POST and the camera token', async () => {
+    saveToken('app');
+    const fetch = stub(() => json(201, stored));
+    expect(await uploadCameraPhoto('c1', body, 'cam')).toEqual(stored);
+    expect(fetch.mock.calls[0]?.[0]).toBe('/api/cameras/c1/photos');
+    expect(fetch.mock.calls[0]?.[1]?.method).toBe('POST');
+    expect(fetch.mock.calls[0]?.[1]?.body).toBe(JSON.stringify(body));
+    expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get('content-type')).toBe('application/json');
+    expect(header(fetch)).toBe('Bearer cam');
+  });
+
+  it('rejects a camera 401 on both phone calls without logging out the app', async () => {
+    saveToken('app');
+    stub(() => json(401, { error: 'unauthorized', message: 'Unauthorized' }));
+    await expect(getCameraActiveMatch('c1', 'cam')).rejects.toMatchObject({ status: 401 });
+    await expect(uploadCameraPhoto('c1', body, 'cam')).rejects.toMatchObject({ status: 401 });
+    expect(readToken()).toBe('app');
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('gets the photo summary with the app token', async () => {
+    saveToken('app');
+    const fetch = stub(() => json(200, { photos: 4, labelled: 3, bytes: 900 }));
+    expect(await getCameraPhotoSummary('c1')).toEqual({ photos: 4, labelled: 3, bytes: 900 });
+    expect(fetch.mock.calls[0]?.[0]).toBe('/api/cameras/c1/photos');
+    expect(header(fetch)).toBe('Bearer app');
+  });
+
+  it('downloads the ZIP with the app token and its own timeout', async () => {
+    saveToken('app');
+    const fetch = stub(
+      () => new Response(new Uint8Array([0x50, 0x4b, 5, 6]), { status: 200, headers: { 'content-type': 'application/zip' } }),
+    );
+    const blob = await downloadCameraPhotos('a/b');
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(new Uint8Array([0x50, 0x4b, 5, 6]));
+    expect(fetch.mock.calls[0]?.[0]).toBe('/api/cameras/a%2Fb/photos/export');
+    expect(fetch.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal);
+    expect(header(fetch)).toBe('Bearer app');
+    expect(PHOTO_EXPORT_TIMEOUT_MS).toBe(300_000);
+  });
+
+  it('maps a download error to ApiRequestError', async () => {
+    saveToken('app');
+    stub(() => json(503, { error: 'photos_disabled', message: 'Photo storage is not configured' }));
+    const caught: unknown = await downloadCameraPhotos('c1').catch((error: unknown) => error);
+    expect(caught).toBeInstanceOf(ApiRequestError);
+    expect(caught).toMatchObject({ status: 503, code: 'photos_disabled' });
+    expect(readToken()).toBe('app');
+  });
+
+  it('maps a download error without a JSON body to http_error', async () => {
+    stub(() => new Response('Bad gateway', { status: 502 }));
+    await expect(downloadCameraPhotos('c1')).rejects.toMatchObject({ status: 502, code: 'http_error' });
+  });
+
+  it('logs out on an app 401 during the download', async () => {
+    saveToken('app');
+    stub(() => json(401, { error: 'unauthorized', message: 'Unauthorized' }));
+    await expect(downloadCameraPhotos('c1')).rejects.toMatchObject({ status: 401, code: 'unauthorized' });
+    expect(readToken()).toBeNull();
+    expect(listener).toHaveBeenCalledTimes(1);
   });
 });
