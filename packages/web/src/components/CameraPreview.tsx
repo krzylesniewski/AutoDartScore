@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { CameraErrorKind } from '../camera/camera-error';
 import { cameraSupport, type CameraSupport } from '../camera/camera-support';
 import { planZoom, ZOOM_LEVELS, zoomRange, type ZoomConstraintSet, type ZoomLevel } from '../camera/camera-zoom';
-import { useCameraStream } from '../camera/use-camera-stream';
-import { useWakeLock } from '../camera/use-wake-lock';
+import type { useCameraStream } from '../camera/use-camera-stream';
 import { readCameraZoom, writeCameraZoom } from '../camera/zoom-setting';
 import { pl } from '../i18n/pl';
 import { CameraIcon, WarningIcon } from './icons';
@@ -32,9 +31,14 @@ function zoomText(level: ZoomLevel): string {
 
 const note = 'text-[17px] leading-snug text-(--color-text-sub)';
 
-export function CameraPreview() {
+export interface CameraPreviewProps {
+  stream: Pick<ReturnType<typeof useCameraStream>, 'state' | 'start'>;
+  screenMayDim: boolean;
+}
+
+// Strumień i blokada wygaszania należą do kreatora, żeby kalibracja w kolejnym kroku miała tę samą ścieżkę i to samo przybliżenie.
+export function CameraPreview({ stream: { state, start }, screenMayDim }: CameraPreviewProps) {
   const [support] = useState(readSupport);
-  const { state, start } = useCameraStream();
   const [level, setLevel] = useState<ZoomLevel>(readCameraZoom);
   // Ścieżka, na której przybliżenie w kamerze się nie udało. Wtedy całe przybliżenie robi podgląd.
   const [failedTrack, setFailedTrack] = useState<MediaStreamTrack | null>(null);
@@ -44,7 +48,6 @@ export function CameraPreview() {
   const track = stream?.getVideoTracks()[0] ?? null;
   const range = track && track !== failedTrack ? zoomRange(track) : null;
   const plan = planZoom(level, range);
-  const screenMayDim = useWakeLock(stream !== null);
 
   // React ustawia muted jako właściwość, a nie atrybut. Safari na iOS odtwarza sam z siebie tylko wyciszone wideo inline.
   useEffect(() => {

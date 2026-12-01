@@ -1,6 +1,8 @@
+import { CALIBRATION_BOARD_POINTS } from '@autoscore/vision';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { captureVideoFrame } from '../camera/capture-frame';
 import { BACK_CAMERA_CONSTRAINTS } from '../camera/use-camera-stream';
 import { UNAUTHORIZED_EVENT } from '../api/session';
 import {
@@ -15,6 +17,9 @@ import {
   setVisibility,
 } from '../test/fake-camera';
 import { CameraScreen } from './CameraScreen';
+
+// jsdom nie ma kanwy ani klatek wideo, więc zdjęcie z kamery podaje atrapa.
+vi.mock('../camera/capture-frame', () => ({ captureVideoFrame: vi.fn() }));
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -35,12 +40,18 @@ interface Call {
 let calls: Call[];
 let pairReply: () => Promise<Response>;
 let meReply: () => Promise<Response>;
+let calibrationGetReply: () => Promise<Response>;
+let calibrationPutReply: (body: unknown) => Promise<Response>;
 let unauthorized: ReturnType<typeof vi.fn<() => void>>;
+
+const CALIBRATION_URL = '/api/cameras/0123456789abcdef/calibration';
 
 beforeEach(() => {
   calls = [];
   pairReply = () => Promise.resolve(json(201, { token: 'cam-1', camera }));
   meReply = () => Promise.resolve(json(200, camera));
+  calibrationGetReply = () => Promise.resolve(json(404, { error: 'not_found', message: 'Not found' }));
+  calibrationPutReply = (body) => Promise.resolve(json(200, body));
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string, init: RequestInit = {}) => {
@@ -55,6 +66,9 @@ beforeEach(() => {
       }
       if (url === '/api/cameras/me') {
         return meReply();
+      }
+      if (url === CALIBRATION_URL) {
+        return init.method === 'PUT' ? calibrationPutReply(calls.at(-1)?.body) : calibrationGetReply();
       }
       return Promise.resolve(json(404, { error: 'not_found', message: 'Not found' }));
     }),
@@ -209,10 +223,10 @@ describe('CameraScreen wizard', () => {
     localStorage.setItem('autoscore.cameraToken', 'cam-1');
   });
 
-  it('shows the placement drawing first and moves between the two steps', async () => {
+  it('shows the placement drawing first and moves between the three steps', async () => {
     renderScreen(null);
     expect(await screen.findByRole('heading', { level: 1, name: 'Ustaw telefon' })).toBeTruthy();
-    expect(screen.getByText('Krok 1 z 2')).toBeTruthy();
+    expect(screen.getByText('Krok 1 z 3')).toBeTruthy();
     expect(screen.getByRole('img', { name: /^Widok z góry/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Wstecz' }).hasAttribute('disabled')).toBe(true);
     const steps = screen.getByRole('list', { name: 'Kroki ustawienia kamery' });
@@ -220,10 +234,18 @@ describe('CameraScreen wizard', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Dalej' }));
     expect(screen.getByRole('heading', { level: 1, name: 'Kadr' })).toBeTruthy();
-    expect(screen.getByText('Krok 2 z 2')).toBeTruthy();
+    expect(screen.getByText('Krok 2 z 3')).toBeTruthy();
     expect(steps.querySelector('[aria-current="step"]')?.textContent).toBe('2. Kadr');
+    expect(screen.getByRole('button', { name: 'Dalej' }).hasAttribute('disabled')).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dalej' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Kalibracja' })).toBeTruthy();
+    expect(screen.getByText('Krok 3 z 3')).toBeTruthy();
+    expect(steps.querySelector('[aria-current="step"]')?.textContent).toBe('3. Kalibracja');
     expect(screen.getByRole('button', { name: 'Dalej' }).hasAttribute('disabled')).toBe(true);
 
+    fireEvent.click(screen.getByRole('button', { name: 'Wstecz' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Kadr' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Wstecz' }));
     expect(screen.getByRole('heading', { level: 1, name: 'Ustaw telefon' })).toBeTruthy();
   });
@@ -479,5 +501,190 @@ describe('CameraScreen wake lock', () => {
     await openFrameStep();
     await startCamera();
     expect(await screen.findByText(WAKE_LOCK)).toBeTruthy();
+  });
+});
+
+// Zdjęcie 1000×1000 pokazane w skali 1/2. Tarcza na wprost, środek w (500, 500), 2 px na mm.
+const STILL = { url: 'blob:still/1', width: 1000, height: 1000 };
+const TAPS = CALIBRATION_BOARD_POINTS.map(({ x, y }) => ({
+  x: Math.round((500 + 2 * x) * 10) / 10,
+  y: Math.round((500 - 2 * y) * 10) / 10,
+}));
+const SAVED = { imageWidth: 1000, imageHeight: 1000, points: TAPS.map(({ x, y }) => ({ x: x + 3, y: y + 2 })) };
+
+function calibrationCalls(method: string): Call[] {
+  return calls.filter((call) => call.url === CALIBRATION_URL && call.method === method);
+}
+
+async function openCalibrationStep(track = fakeTrack()) {
+  installMediaDevices(() => Promise.resolve(fakeStream(track)));
+  await openFrameStep();
+  await startCamera();
+  fireEvent.click(screen.getByRole('button', { name: 'Dalej' }));
+  expect(screen.getByRole('heading', { level: 1, name: 'Kalibracja' })).toBeTruthy();
+}
+
+async function takeStill(): Promise<HTMLElement> {
+  fireEvent.click(await screen.findByRole('button', { name: 'Zrób zdjęcie tarczy' }));
+  const photo = await screen.findByTestId('calibration-photo');
+  vi.spyOn(photo, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ x: 0, y: 0, width: 500, height: 500 }));
+  return photo;
+}
+
+function tapAll(photo: HTMLElement): void {
+  for (const { x, y } of TAPS) {
+    fireEvent.pointerDown(photo, { clientX: x / 2, clientY: y / 2, pointerId: 1, pointerType: 'touch' });
+    fireEvent.pointerUp(photo, { clientX: x / 2, clientY: y / 2, pointerId: 1, pointerType: 'touch' });
+  }
+}
+
+function marker(n: number): { x: number; y: number } | null {
+  const element = screen.queryByTestId(`calibration-marker-${n}`);
+  return element ? { x: Number(element.getAttribute('data-x')), y: Number(element.getAttribute('data-y')) } : null;
+}
+
+function saveButton(): HTMLButtonElement {
+  return screen.getByRole('button', { name: 'Zapisz ustawienie' });
+}
+
+describe('CameraScreen calibration', () => {
+  beforeEach(() => {
+    setSecureContext(true);
+    vi.mocked(captureVideoFrame).mockReset();
+    vi.mocked(captureVideoFrame).mockResolvedValue(STILL);
+    // jsdom nie ma createObjectURL ani revokeObjectURL, więc nie da się ich podmienić przez spyOn.
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
+  });
+
+  afterEach(() => {
+    Reflect.deleteProperty(URL, 'revokeObjectURL');
+  });
+
+  it('keeps the stream and the wake lock from the frame step to the calibration step', async () => {
+    const sentinels: ReturnType<typeof fakeSentinel>[] = [];
+    installWakeLock(() => {
+      const sentinel = fakeSentinel();
+      sentinels.push(sentinel);
+      return Promise.resolve(sentinel);
+    });
+    const track = fakeTrack();
+    const stream = fakeStream(track);
+    installMediaDevices(() => Promise.resolve(stream));
+    await openFrameStep();
+    await startCamera();
+    await vi.waitFor(() => expect(sentinels.length).toBeGreaterThan(0));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dalej' }));
+    const video = await screen.findByLabelText<HTMLVideoElement>('Podgląd kamery');
+    expect(video.srcObject).toBe(stream);
+    expect(video.className).toContain('object-contain');
+    expect(screen.getByText('Kalibracja używa całego kadru kamery.')).toBeTruthy();
+    expect(track.stop).not.toHaveBeenCalled();
+    expect(sentinels.every((sentinel) => sentinel.release.mock.calls.length === 0)).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Wstecz' }));
+    expect(track.stop).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Wstecz' }));
+    expect(track.stop).toHaveBeenCalled();
+  });
+
+  it('stops the camera after a 401 from /cameras/me', async () => {
+    const track = fakeTrack();
+    await openCalibrationStep(track);
+    meReply = () => Promise.resolve(json(401, { error: 'unauthorized', message: 'Unauthorized' }));
+    act(() => setVisibility('visible'));
+    expect(await screen.findByText(DISCONNECTED)).toBeTruthy();
+    expect(track.stop).toHaveBeenCalled();
+    expect(screen.queryByLabelText('Podgląd kamery')).toBeNull();
+  });
+
+  it('asks to start the camera first when there is no stream', async () => {
+    await openFrameStep();
+    fireEvent.click(screen.getByRole('button', { name: 'Dalej' }));
+    expect(screen.getByRole('alert').textContent).toBe('Najpierw włącz kamerę w kroku „Kadr”.');
+    expect(screen.queryByRole('button', { name: 'Zrób zdjęcie tarczy' })).toBeNull();
+  });
+
+  it('explains a capture without a frame', async () => {
+    vi.mocked(captureVideoFrame).mockRejectedValue(new Error('The video has no frame yet'));
+    await openCalibrationStep();
+    fireEvent.click(screen.getByRole('button', { name: 'Zrób zdjęcie tarczy' }));
+    expect(await screen.findByText('Kamera jeszcze nie pokazuje obrazu. Spróbuj za chwilę.')).toBeTruthy();
+  });
+
+  it('captures a still, takes four taps and shows the overlay and the checklist', async () => {
+    await openCalibrationStep();
+    const photo = await takeStill();
+    expect(screen.getByRole('img', { name: 'Zdjęcie tarczy do kalibracji' }).getAttribute('src')).toBe(STILL.url);
+    expect(screen.queryByTestId('calibration-overlay')).toBeNull();
+    tapAll(photo);
+    TAPS.forEach((point, index) => expect(marker(index + 1)).toEqual(point));
+    expect(screen.getByTestId('calibration-overlay')).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Lista kontrolna' })).toBeTruthy();
+    expect(screen.getByRole('meter').getAttribute('aria-valuenow')).toBe('90');
+  });
+
+  it('saves the calibration with the camera token', async () => {
+    await openCalibrationStep();
+    const photo = await takeStill();
+    expect(saveButton().disabled).toBe(true);
+    tapAll(photo);
+    await vi.waitFor(() => expect(saveButton().disabled).toBe(false));
+    fireEvent.click(saveButton());
+    expect(await screen.findByText('Ustawienie zapisane')).toBeTruthy();
+    expect(calibrationCalls('PUT')).toHaveLength(1);
+    expect(calibrationCalls('PUT')[0]).toMatchObject({
+      authorization: 'Bearer cam-1',
+      body: { imageWidth: 1000, imageHeight: 1000, points: TAPS },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '20 nie tutaj' }));
+    expect(screen.queryByText('Ustawienie zapisane')).toBeNull();
+  });
+
+  it('keeps the points after a failed save', async () => {
+    calibrationPutReply = () => Promise.resolve(json(500, { error: 'internal', message: 'Boom' }));
+    await openCalibrationStep();
+    const photo = await takeStill();
+    tapAll(photo);
+    await vi.waitFor(() => expect(saveButton().disabled).toBe(false));
+    fireEvent.click(saveButton());
+    expect(await screen.findByText('Nie udało się zapisać ustawienia. Spróbuj ponownie.')).toBeTruthy();
+    TAPS.forEach((point, index) => expect(marker(index + 1)).toEqual(point));
+    expect(saveButton().disabled).toBe(false);
+  });
+
+  it('keeps the points for a new still of the same size', async () => {
+    await openCalibrationStep();
+    tapAll(await takeStill());
+    fireEvent.click(screen.getByRole('button', { name: 'Nowe zdjęcie' }));
+    vi.mocked(captureVideoFrame).mockResolvedValue({ ...STILL, url: 'blob:still/2' });
+    await takeStill();
+    expect(marker(4)).toEqual(TAPS[3]);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith(STILL.url);
+  });
+
+  it('prefills a saved calibration of the same size', async () => {
+    calibrationGetReply = () => Promise.resolve(json(200, SAVED));
+    await openCalibrationStep();
+    await vi.waitFor(() => expect(calibrationCalls('GET')).toHaveLength(1));
+    expect(calibrationCalls('GET')[0]?.authorization).toBe('Bearer cam-1');
+    await takeStill();
+    await vi.waitFor(() => expect(marker(1)).toEqual(SAVED.points[0]));
+    expect(marker(4)).toEqual(SAVED.points[3]);
+    expect(screen.getByText('Wszystkie punkty ustawione. Wybierz punkt, żeby go poprawić.')).toBeTruthy();
+    expect(calibrationCalls('GET')).toHaveLength(1);
+  });
+
+  it('ignores a saved calibration of another size', async () => {
+    calibrationGetReply = () => Promise.resolve(json(200, { ...SAVED, imageWidth: 1920, imageHeight: 1080 }));
+    await openCalibrationStep();
+    await vi.waitFor(() => expect(calibrationCalls('GET')).toHaveLength(1));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await takeStill();
+    expect(marker(1)).toBeNull();
+    expect(screen.getByText('Punkt 1 z 4')).toBeTruthy();
   });
 });

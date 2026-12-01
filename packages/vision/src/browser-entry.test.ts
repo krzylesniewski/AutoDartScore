@@ -62,13 +62,16 @@ describe('browser entry', () => {
   it('follows the re-exports and the imports behind them', () => {
     expect(reached).toEqual([
       'baseline-detector.ts',
+      'board-overlay.ts',
       'board.ts',
+      'calibration-geometry.ts',
       'calibration.ts',
       'detector.ts',
       'detectors.ts',
       'frame.ts',
       'homography.ts',
       'index.ts',
+      'jpeg-size.ts',
     ]);
   });
 

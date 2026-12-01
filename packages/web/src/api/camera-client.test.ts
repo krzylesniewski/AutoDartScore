@@ -1,5 +1,15 @@
+import type { CameraCalibration } from '@autoscore/schema';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiRequestError, disconnectCamera, getOwnCamera, listCameras, pairCamera, requestPairingCode } from './client';
+import {
+  ApiRequestError,
+  disconnectCamera,
+  getCameraCalibration,
+  getOwnCamera,
+  listCameras,
+  pairCamera,
+  requestPairingCode,
+  saveCameraCalibration,
+} from './client';
 import { UNAUTHORIZED_EVENT, clearToken, readToken, saveToken } from './session';
 
 function json(status: number, body: unknown): Response {
@@ -116,6 +126,58 @@ describe('phone camera requests', () => {
     stub(() => json(401, { error: 'unauthorized', message: 'Unauthorized' }));
     const caught: unknown = await getOwnCamera('cam').catch((error: unknown) => error);
     expect(caught).toMatchObject({ status: 401, code: 'unauthorized' });
+    expect(readToken()).toBe('app');
+    expect(listener).not.toHaveBeenCalled();
+  });
+});
+
+describe('phone calibration requests', () => {
+  const calibration: CameraCalibration = {
+    imageWidth: 1920,
+    imageHeight: 1080,
+    points: [
+      { x: 960, y: 200.5 },
+      { x: 1500, y: 540 },
+      { x: 960, y: 900 },
+      { x: 420, y: 540 },
+    ],
+  };
+
+  it('gets the saved calibration with the camera token and an encoded id', async () => {
+    saveToken('app');
+    const fetch = stub(() => json(200, calibration));
+    expect(await getCameraCalibration('a/b', 'cam')).toEqual(calibration);
+    expect(fetch.mock.calls[0]?.[0]).toBe('/api/cameras/a%2Fb/calibration');
+    expect(fetch.mock.calls[0]?.[1]?.method).toBeUndefined();
+    expect(header(fetch)).toBe('Bearer cam');
+  });
+
+  it('turns a 404 into null', async () => {
+    stub(() => json(404, { error: 'not_found', message: 'Not found' }));
+    expect(await getCameraCalibration('c1', 'cam')).toBeNull();
+  });
+
+  it('passes other errors on', async () => {
+    stub(() => json(403, { error: 'camera_forbidden', message: 'Forbidden' }));
+    await expect(getCameraCalibration('c1', 'cam')).rejects.toMatchObject({ status: 403, code: 'camera_forbidden' });
+  });
+
+  it('saves with a JSON PUT and the camera token', async () => {
+    saveToken('app');
+    const fetch = stub(() => json(200, calibration));
+    expect(await saveCameraCalibration('c1', calibration, 'cam')).toEqual(calibration);
+    expect(fetch.mock.calls[0]?.[0]).toBe('/api/cameras/c1/calibration');
+    expect(fetch.mock.calls[0]?.[1]?.method).toBe('PUT');
+    expect(fetch.mock.calls[0]?.[1]?.body).toBe(JSON.stringify(calibration));
+    expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get('content-type')).toBe('application/json');
+    expect(header(fetch)).toBe('Bearer cam');
+  });
+
+  it('rejects a camera 401 on both calls without logging out the app', async () => {
+    saveToken('app');
+    stub(() => json(401, { error: 'unauthorized', message: 'Unauthorized' }));
+    await expect(getCameraCalibration('c1', 'cam')).rejects.toMatchObject({ status: 401 });
+    await expect(saveCameraCalibration('c1', calibration, 'cam')).rejects.toMatchObject({ status: 401 });
     expect(readToken()).toBe('app');
     expect(listener).not.toHaveBeenCalled();
   });
