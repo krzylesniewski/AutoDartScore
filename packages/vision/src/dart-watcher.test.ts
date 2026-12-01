@@ -120,7 +120,10 @@ describe('createDartWatcher', () => {
       scene.rects.push(dart);
       const landed = scene.time;
       scene.wait(2000);
-      expect(scene.events.at(-1)?.at).toBe(landed + 750);
+      const event = scene.events.at(-1);
+      expect(event?.at).toBe(landed + 750);
+      // Ostatnia klatka bez lotki to klatka tuż przed pierwszą klatką z ruchem.
+      expect(event?.kind === 'dart' ? event.landedAfter : null).toBe(landed - STEP);
     }
     expect(scene.kinds()).toEqual(['cleared', 'dart 1', 'dart 2', 'dart 3']);
   });

@@ -239,15 +239,15 @@ describe('GET /cameras/:cameraId/active-match', () => {
     const first = await newMatch(app);
     clock.now += 1000;
     const second = await newMatch(app);
-    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: second, turn: 1 } });
+    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: second, turn: 1, photographedTurn: null } });
 
     clock.now += 1000;
     await throwDarts(app, first, [S(1)]);
-    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: first, turn: 1 } });
+    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: first, turn: 1, photographedTurn: null } });
 
     clock.now += 1000;
     await checkoutPractice(app);
-    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: first, turn: 1 } });
+    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: first, turn: 1, photographedTurn: null } });
   });
 
   it('gives turn 2 after 4 throws in 1v1 and nothing once the match is finished', async () => {
@@ -255,10 +255,35 @@ describe('GET /cameras/:cameraId/active-match', () => {
     const { camera, token } = await pairCamera(app);
     const matchId = await newMatch(app);
     await throwDarts(app, matchId, [T(20), T(20), T(20), MISS]);
-    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: matchId, turn: 2 } });
+    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: matchId, turn: 2, photographedTurn: null } });
 
     await throwDarts(app, matchId, LEG_301.slice(4));
     expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: null });
+  });
+
+  it('reports the highest turn with a dart photo of this camera in this match, also after the limit removed it', async () => {
+    const size = jpeg(CROP.imageWidth, CROP.imageHeight).length;
+    const app = await start({ maxBytes: 2 * size });
+    const own = await pairCamera(app);
+    const other = await pairCamera(app);
+    const older = await newMatch(app);
+    await uploadOk(app, own.camera.id, photoBody(older, 9, 1));
+    clock.now += 1000;
+    const matchId = await newMatch(app);
+
+    await uploadOk(app, own.camera.id, photoBody(matchId, 3, 0));
+    await uploadOk(app, other.camera.id, photoBody(matchId, 5, 1));
+    expect((await activeMatch(app, own.camera.id, bearer(own.token))).json()).toEqual({
+      match: { id: matchId, turn: 1, photographedTurn: null },
+    });
+
+    const highest = await uploadOk(app, own.camera.id, photoBody(matchId, 2, 2));
+    await uploadOk(app, own.camera.id, photoBody(matchId, 1, 1));
+    await uploadOk(app, own.camera.id, photoBody(matchId, 1, 0));
+    expect((await photoRows()).find((row) => row.id === highest.id)?.deleted_at).not.toBeNull();
+    expect((await activeMatch(app, own.camera.id, bearer(own.token))).json()).toEqual({
+      match: { id: matchId, turn: 1, photographedTurn: 2 },
+    });
   });
 });
 
@@ -423,7 +448,7 @@ describe('photos disabled', () => {
       expect(response.statusCode).toBe(503);
       expect(errorCode(response)).toBe('photos_disabled');
     }
-    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: matchId, turn: 1 } });
+    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: matchId, turn: 1, photographedTurn: null } });
     expect((await summary(app, camera.id)).json()).toEqual({ photos: 0, labelled: 0, bytes: 0 });
   });
 });

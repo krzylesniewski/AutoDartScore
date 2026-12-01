@@ -37,9 +37,16 @@ export const CameraPhoto = z.object({
 });
 export type CameraPhoto = z.infer<typeof CameraPhoto>;
 
-// turn to numer otwartej tury, liczony od 1 przez wszystkie legi i graczy.
+// turn to numer otwartej tury, liczony od 1 przez wszystkie legi i graczy. photographedTurn to najwyższa tura,
+// dla której ta kamera wysłała zdjęcie lotki w tej grze, albo null.
 export const CameraActiveMatch = z.object({
-  match: z.object({ id: z.string().min(1), turn: z.int().min(1) }).nullable(),
+  match: z
+    .object({
+      id: z.string().min(1),
+      turn: z.int().min(1),
+      photographedTurn: z.int().min(1).nullable(),
+    })
+    .nullable(),
 });
 export type CameraActiveMatch = z.infer<typeof CameraActiveMatch>;
 

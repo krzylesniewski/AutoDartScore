@@ -64,7 +64,7 @@ export function photoSessions<P extends PairablePhoto>(
       if (photo.turn !== turn) {
         continue;
       }
-      // Pusta tarcza może przyjść dwa razy (np. fałszywe wyjęcie lotek), liczy się ostatnia.
+      // Druga pusta tarcza tej samej tury nie zmienia zdjęć lotek, więc liczy się ostatnia.
       if (photo.dart !== 0 && byDart.has(photo.dart)) {
         duplicate = true;
       }

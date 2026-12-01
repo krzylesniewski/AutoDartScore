@@ -220,8 +220,8 @@ describe('phone photo requests', () => {
 
   it('gets the active match with the camera token', async () => {
     saveToken('app');
-    const fetch = stub(() => json(200, { match: { id: 'm1', turn: 3 } }));
-    expect(await getCameraActiveMatch('a/b', 'cam')).toEqual({ match: { id: 'm1', turn: 3 } });
+    const fetch = stub(() => json(200, { match: { id: 'm1', turn: 3, photographedTurn: 2 } }));
+    expect(await getCameraActiveMatch('a/b', 'cam')).toEqual({ match: { id: 'm1', turn: 3, photographedTurn: 2 } });
     expect(fetch.mock.calls[0]?.[0]).toBe('/api/cameras/a%2Fb/active-match');
     expect(header(fetch)).toBe('Bearer cam');
   });

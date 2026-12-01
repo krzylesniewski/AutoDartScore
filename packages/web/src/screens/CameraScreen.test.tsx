@@ -288,9 +288,12 @@ describe('CameraScreen camera', () => {
     });
     expect(video.hasAttribute('playsinline')).toBe(true);
     expect(video.hasAttribute('autoplay')).toBe(true);
-    expect(video.muted).toBe(true);
-    expect(video.srcObject).toBe(stream);
-    expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
+    // Strumień, wyciszenie i play() ustawia efekt podglądu, który może przyjść chwilę po pojawieniu się elementu.
+    await vi.waitFor(() => {
+      expect(video.muted).toBe(true);
+      expect(video.srcObject).toBe(stream);
+      expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
+    });
     expect(screen.getByText('Tarcza powinna wypełniać większość kadru.')).toBeTruthy();
     expect(track.stop).not.toHaveBeenCalled();
 
@@ -339,7 +342,7 @@ describe('CameraScreen camera', () => {
     });
     expect(ultra.stop).toHaveBeenCalled();
     expect(main.stop).not.toHaveBeenCalled();
-    expect(video.srcObject).toBe(mainStream);
+    await vi.waitFor(() => expect(video.srcObject).toBe(mainStream));
   });
 
   it('keeps the first stream when it already runs on the main back camera', async () => {
@@ -413,7 +416,8 @@ describe('CameraScreen zoom', () => {
     const video = await startCamera();
     expect(screen.getByRole('group', { name: 'Przybliżenie' })).toBeTruthy();
     expect(zoomButton('1x').getAttribute('aria-pressed')).toBe('true');
-    expect(track.applyConstraints).toHaveBeenLastCalledWith({ advanced: [{ zoom: 1 }] });
+    // Przybliżenie ustawia efekt po włączeniu kamery, który może przyjść chwilę po pojawieniu się podglądu.
+    await vi.waitFor(() => expect(track.applyConstraints).toHaveBeenLastCalledWith({ advanced: [{ zoom: 1 }] }));
 
     fireEvent.click(zoomButton('3x'));
     expect(zoomButton('3x').getAttribute('aria-pressed')).toBe('true');
@@ -449,7 +453,7 @@ describe('CameraScreen zoom', () => {
     localStorage.setItem('autoscore.cameraZoom', '3');
     await openFrameStep();
     const video = await startCamera();
-    expect(track.applyConstraints).toHaveBeenCalledWith({ advanced: [{ zoom: 3 }] });
+    await vi.waitFor(() => expect(track.applyConstraints).toHaveBeenCalledWith({ advanced: [{ zoom: 3 }] }));
     await vi.waitFor(() => expect(video.style.transform).toBe('scale(3)'));
   });
 
@@ -460,7 +464,7 @@ describe('CameraScreen zoom', () => {
     await openFrameStep();
     const video = await startCamera();
     expect(zoomButton('1,5x').getAttribute('aria-pressed')).toBe('true');
-    expect(track.applyConstraints).toHaveBeenCalledWith({ advanced: [{ zoom: 1.5 }] });
+    await vi.waitFor(() => expect(track.applyConstraints).toHaveBeenCalledWith({ advanced: [{ zoom: 1.5 }] }));
     expect(video.style.transform).toBe('scale(1)');
   });
 });

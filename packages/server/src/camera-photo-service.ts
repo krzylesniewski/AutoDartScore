@@ -177,7 +177,13 @@ export function createCameraPhotoService({ photos, cameras, matches, store, cach
       if (match === null) {
         return { match: null };
       }
-      return { match: { id: match.id, turn: throwTurns(await cache.one(match)).openTurn } };
+      return {
+        match: {
+          id: match.id,
+          turn: throwTurns(await cache.one(match)).openTurn,
+          photographedTurn: await photos.maxDartTurn(cameraId, match.id),
+        },
+      };
     },
 
     upload(cameraId, body) {

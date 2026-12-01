@@ -17,7 +17,7 @@ const calibration: CameraCalibration = {
   ],
 };
 
-const IDLE: PhotoCollector = { match: null, sizeMismatch: false, lastPhoto: null, sent: 0, pending: 0, failed: 0 };
+const IDLE: PhotoCollector = { match: null, sizeMismatch: false, lastPhoto: null, sent: 0, pending: 0, failed: 0, unlabelled: 0 };
 
 function collector(state: Partial<PhotoCollector>): void {
   vi.mocked(usePhotoCollector).mockReturnValue({ ...IDLE, ...state });
@@ -79,7 +79,14 @@ describe('CameraWorkMode', () => {
   });
 
   it('shows the match turn, the counts with icons and the last dart photo with its caption', () => {
-    collector({ match: { id: 'm1', turn: 7 }, sent: 12, pending: 2, failed: 1, lastPhoto: { url: 'blob:photo/1', turn: 7, dart: 2 } });
+    collector({
+      match: { id: 'm1', turn: 7, photographedTurn: 6 },
+      sent: 12,
+      pending: 2,
+      failed: 1,
+      unlabelled: 4,
+      lastPhoto: { url: 'blob:photo/1', turn: 7, dart: 2 },
+    });
     renderWorkMode();
     const items = within(screen.getByRole('list')).getAllByRole('listitem');
     expect(items.map((item) => item.textContent)).toEqual([
@@ -87,6 +94,7 @@ describe('CameraWorkMode', () => {
       'Wysłane zdjęcia: 12',
       'Czeka na wysłanie: 2',
       'Nie wysłano: 1',
+      'Bez pewnego numeru tury, niewysłane: 4',
     ]);
     for (const item of items) {
       expect(item.querySelector('svg')).not.toBeNull();
@@ -95,10 +103,16 @@ describe('CameraWorkMode', () => {
     expect(screen.getByText('Tura 7 · lotka 2')).toBeTruthy();
   });
 
-  it('captions the empty board photo', () => {
-    collector({ match: { id: 'm1', turn: 3 }, lastPhoto: { url: 'blob:photo/2', turn: 3, dart: 0 } });
+  it.each([
+    [3, 0, 'Tura 3 · pusta tarcza'],
+    ['pending', 0, 'Pusta tarcza · tura po wyjęciu lotek'],
+    ['pending', 2, 'Lotka 2 · tura po wyjęciu lotek'],
+    [null, 0, 'Pusta tarcza · bez numeru tury'],
+    [null, 3, 'Lotka 3 · bez numeru tury'],
+  ] as const)('captions a photo with turn %s and dart %i as %s', (turn, dart, text) => {
+    collector({ match: { id: 'm1', turn: 3, photographedTurn: null }, lastPhoto: { url: 'blob:photo/2', turn, dart } });
     renderWorkMode();
-    expect(screen.getByText('Tura 3 · pusta tarcza')).toBeTruthy();
+    expect(screen.getByText(text)).toBeTruthy();
   });
 
   it('warns about a size mismatch and a screen that may dim', () => {
