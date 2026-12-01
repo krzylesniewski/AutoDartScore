@@ -597,7 +597,8 @@ describe('CameraScreen calibration', () => {
     meReply = () => Promise.resolve(json(401, { error: 'unauthorized', message: 'Unauthorized' }));
     act(() => setVisibility('visible'));
     expect(await screen.findByText(DISCONNECTED)).toBeTruthy();
-    expect(track.stop).toHaveBeenCalled();
+    // Strumień zatrzymuje sprzątanie efektu po zniknięciu kroków, które może przyjść chwilę po komunikacie.
+    await vi.waitFor(() => expect(track.stop).toHaveBeenCalled());
     expect(screen.queryByLabelText('Podgląd kamery')).toBeNull();
   });
 
@@ -664,7 +665,8 @@ describe('CameraScreen calibration', () => {
     vi.mocked(captureVideoFrame).mockResolvedValue({ ...STILL, url: 'blob:still/2' });
     await takeStill();
     expect(marker(4)).toEqual(TAPS[3]);
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith(STILL.url);
+    // Adres zwalnia sprzątanie efektu po zamianie zdjęcia, które może przyjść chwilę po pojawieniu się nowego zdjęcia.
+    await vi.waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith(STILL.url));
   });
 
   it('prefills a saved calibration of the same size', async () => {
