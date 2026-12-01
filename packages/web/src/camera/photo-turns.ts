@@ -36,8 +36,9 @@ export function photoTurnStep(state: PhotoTurnState, event: PhotoTurnEvent): { s
     return { state, target: null };
   }
   if (event.kind === 'cleared') {
-    // Dolna granica nadrabia przeoczone wyjęcie lotek. Górna nie pozwala, żeby fałszywe wyjęcie wypchnęło telefon
-    // przed serwer na resztę gry.
+    // Dolna granica nadrabia przeoczone wyjęcie lotek. Górna ogranicza przesunięcie po fałszywym wyjęciu do jednej tury.
+    // Gdy wynik trafia na serwer przed wyjęciem lotek, telefon zostaje po fałszywym wyjęciu o turę do przodu do końca gry,
+    // bo sama otwarta tura z serwera nie odróżnia tego od zwykłego wyjęcia.
     const turn = state.dart === null ? state.serverTurn : Math.min(Math.max(state.turn + 1, state.serverTurn), state.serverTurn + 1);
     return { state: { ...state, turn, dart: 0 }, target: { matchId, turn, dart: 0 } };
   }

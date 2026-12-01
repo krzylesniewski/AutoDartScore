@@ -66,6 +66,17 @@ describe('photo turns', () => {
     expect(photoTurnStep(withActiveMatch(ahead, { id: 'm1', turn: 3 }), CLEARED).target?.turn).toBe(4);
   });
 
+  it('stays one turn ahead after a false removal when the score is entered before the darts are pulled', () => {
+    let { state } = run(withActiveMatch(NO_PHOTO_TURN, { id: 'm1', turn: 2 }), [CLEARED, CLEARED]);
+    expect(state.turn).toBe(3);
+    // Prawdziwa tura 2 trafia na serwer przed wyjęciem lotek, więc przy wyjęciu otwarta tura serwera to 3, a telefon idzie do 4.
+    state = withActiveMatch(state, { id: 'm1', turn: 3 });
+    ({ state } = run(state, [CLEARED]));
+    expect(state.turn).toBe(4);
+    state = withActiveMatch(state, { id: 'm1', turn: 4 });
+    expect(photoTurnStep(state, CLEARED).target?.turn).toBe(5);
+  });
+
   it('restarts the numbering for another match', () => {
     const { state } = run(withActiveMatch(NO_PHOTO_TURN, { id: 'm1', turn: 5 }), [CLEARED, dart(1)]);
     const other = withActiveMatch(state, { id: 'm2', turn: 1 });
