@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { act, fireEvent } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { UNAUTHORIZED_EVENT } from './api/session';
 import { publicMatch, publicTournamentMatch, publicTournamentView, snapshot, statLine, tournamentView } from './test/snapshots';
@@ -16,6 +16,24 @@ function stageLight(): string | null | undefined {
 const createdAt = '2026-10-15T18:30:00.000Z';
 const phoneCamera = { id: '0123456789abcdef', name: null, pairedAt: createdAt, lastSeenAt: createdAt };
 let urls: string[];
+
+// Pierwszy import ekranu z React.lazy przekształca jego moduły w trakcie testu. Na obciążonym CI trwa to dłużej niż
+// domyślna sekunda findBy, więc moduły wczytują się raz przed testami, a lazy dostaje je już z pamięci.
+beforeAll(async () => {
+  await Promise.all([
+    import('./screens/StatsScreen'),
+    import('./screens/HistoryScreen'),
+    import('./screens/SettingsScreen'),
+    import('./screens/TournamentsScreen'),
+    import('./screens/TournamentScreen'),
+    import('./screens/TournamentMatchScreen'),
+    import('./screens/TournamentTvScreen'),
+    import('./screens/PublicTournamentScreen'),
+    import('./screens/PublicMatchScreen'),
+    import('./screens/CameraScreen'),
+    import('./screens/CalibrationFileScreen'),
+  ]);
+}, 60_000);
 
 beforeEach(() => {
   urls = [];
