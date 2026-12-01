@@ -241,6 +241,9 @@ importers:
       '@autoscore/schema':
         specifier: workspace:*
         version: link:../schema
+      '@autoscore/vision':
+        specifier: workspace:*
+        version: link:../vision
       '@fastify/cors':
         specifier: ^11.4.3
         version: 11.4.3

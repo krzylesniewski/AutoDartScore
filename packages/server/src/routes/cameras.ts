@@ -18,6 +18,8 @@ export const CAMERA_ROUTES: ReadonlySet<string> = new Set([
   'GET /cameras/me',
   'GET /cameras/:cameraId/calibration',
   'PUT /cameras/:cameraId/calibration',
+  'GET /cameras/:cameraId/active-match',
+  'POST /cameras/:cameraId/photos',
 ]);
 
 interface CameraIdParams {

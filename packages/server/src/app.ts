@@ -4,6 +4,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { Kysely } from 'kysely';
 import { registerAccessControl } from './auth/access.js';
 import { createLoginLimiter } from './auth/login-limiter.js';
+import { createCameraPhotoService, type PhotoOptions } from './camera-photo-service.js';
 import { createPairingCodes } from './auth/pairing-codes.js';
 import type { AuthConfig } from './config.js';
 import type { Database } from './db/database.js';
@@ -15,6 +16,7 @@ import { createPublicResponseCache } from './public/response-cache.js';
 import { createPublicTournamentService } from './public-tournament-service.js';
 import { createReplayCache, REPLAY_CACHE_MAX_MATCHES } from './replay-cache.js';
 import { authRoutes } from './routes/auth.js';
+import { cameraPhotoRoutes } from './routes/camera-photos.js';
 import { cameraRoutes } from './routes/cameras.js';
 import { healthRoutes } from './routes/health.js';
 import { LIVE_MAX_PAYLOAD_BYTES, LIVE_MAX_PENDING_CONNECTIONS, liveRoutes } from './routes/live.js';
@@ -26,6 +28,7 @@ import { tournamentRoutes } from './routes/tournaments.js';
 import { firstSegment, webAppRoutes } from './routes/web-app.js';
 import { createSerialQueue } from './serial-queue.js';
 import { createStatsService } from './stats-service.js';
+import { createCameraPhotoStore } from './store/camera-photo-store.js';
 import { createCameraStore } from './store/camera-store.js';
 import { createStore } from './store/store.js';
 import { createTournamentService } from './tournament-service.js';
@@ -44,6 +47,7 @@ export interface AppOptions {
   readonly webDir?: string | null; // katalog zbudowanego frontu. null wyłącza serwowanie plików
   readonly matchLockMinutes?: number; // ile minut po ostatniej rzutce da się cofać w zakończonej grze. Domyślnie 5
   readonly replayCacheSize?: number; // najwięcej gier w pamięci podręcznej odtworzeń. 0 ją wyłącza. Domyślnie REPLAY_CACHE_MAX_MATCHES
+  readonly photos?: PhotoOptions | null; // katalog i limit zdjęć z telefonu. null wyłącza zapis i eksport zdjęć. Domyślnie null
 }
 
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
@@ -110,6 +114,18 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   playerRoutes(app, store);
   // Osobny limiter, żeby nieudane logowania nie blokowały parowania i odwrotnie.
   cameraRoutes(app, { store: cameras, codes: createPairingCodes(now), limiter: createLoginLimiter(now), now });
+  cameraPhotoRoutes(
+    app,
+    createCameraPhotoService({
+      photos: createCameraPhotoStore(options.db),
+      cameras,
+      matches: service,
+      store,
+      cache,
+      options: options.photos ?? null,
+      now,
+    }),
+  );
   await matchRoutes(app, service);
   await tournamentRoutes(app, tournaments);
   liveRoutes(

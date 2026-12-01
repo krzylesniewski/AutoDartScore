@@ -144,6 +144,31 @@ export interface CameraCalibrationsTable {
   created_at: string;
 }
 
+// Wiersz dopisujemy raz. Jedyna zmiana to deleted_at, gdy limit miejsca usunie plik. file jest względny do katalogu zdjęć.
+// image_width, image_height i p1-p4 to kalibracja w pikselach wycinka, jak w camera_calibrations.
+export interface CameraPhotosTable {
+  id: string;
+  camera_id: string;
+  match_id: string;
+  turn: number;
+  dart: number;
+  taken_at: string;
+  received_at: string;
+  image_width: number;
+  image_height: number;
+  p1_x: number;
+  p1_y: number;
+  p2_x: number;
+  p2_y: number;
+  p3_x: number;
+  p3_y: number;
+  p4_x: number;
+  p4_y: number;
+  bytes: number;
+  file: string;
+  deleted_at: string | null;
+}
+
 export interface Database {
   players: PlayersTable;
   player_changes: PlayerChangesTable;
@@ -156,6 +181,7 @@ export interface Database {
   tournament_events: TournamentEventsTable;
   cameras: CamerasTable;
   camera_calibrations: CameraCalibrationsTable;
+  camera_photos: CameraPhotosTable;
 }
 
 export function openDatabase(path: string): Kysely<Database> {

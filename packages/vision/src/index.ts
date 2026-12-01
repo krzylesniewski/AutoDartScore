@@ -9,3 +9,5 @@ export * from './jpeg-size.js';
 export * from './detector.js';
 export * from './baseline-detector.js';
 export * from './detectors.js';
+export * from './board-crop.js';
+export * from './dart-watcher.js';

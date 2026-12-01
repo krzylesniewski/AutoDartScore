@@ -11,3 +11,4 @@ export * from './tournament.js';
 export * from './tournament-api.js';
 export * from './tournament-public.js';
 export * from './camera.js';
+export * from './camera-photo.js';

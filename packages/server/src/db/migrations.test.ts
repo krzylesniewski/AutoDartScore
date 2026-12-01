@@ -15,6 +15,7 @@ describe('migrateToLatest', () => {
     const tables = await db.introspection.getTables();
     expect(tables.map((table) => table.name).sort()).toEqual([
       'camera_calibrations',
+      'camera_photos',
       'cameras',
       'match_events',
       'match_players',
@@ -607,6 +608,71 @@ describe('migrateToLatest', () => {
       const cameras = await app.inject({ method: 'GET', url: '/cameras' });
       expect(cameras.statusCode).toBe(200);
       expect(cameras.json()).toEqual([{ id: '0123456789abcdef', name: 'iPhone', pairedAt, lastSeenAt: pairedAt }]);
+    } finally {
+      await app.close();
+      await db.destroy();
+    }
+  });
+
+  it('adds the camera_photos table under 0011_camera_photos and keeps a calibration saved under 0010_camera_calibrations', async () => {
+    const db = openDatabase(':memory:');
+    await migrateTo(db, '0010_camera_calibrations');
+    const pairedAt = '2026-12-01T18:00:00.000Z';
+    await db
+      .insertInto('cameras')
+      .values({
+        id: '0123456789abcdef',
+        name: 'iPhone',
+        token_hash: 'h'.repeat(64),
+        paired_at: pairedAt,
+        last_seen_at: pairedAt,
+        disconnected_at: null,
+      })
+      .execute();
+    const points = { p1_x: 640, p1_y: 80, p2_x: 1000, p2_y: 360, p3_x: 640, p3_y: 650, p4_x: 280, p4_y: 360 };
+    await db
+      .insertInto('camera_calibrations')
+      .values({ camera_id: '0123456789abcdef', seq: 1, image_width: 1280, image_height: 720, ...points, created_at: pairedAt })
+      .execute();
+
+    await migrateToLatest(db);
+    const table = (await db.introspection.getTables()).find((candidate) => candidate.name === 'camera_photos');
+    expect(table?.columns.map((column) => [column.name, column.dataType.toLowerCase(), column.isNullable])).toEqual([
+      ['id', 'text', false],
+      ['camera_id', 'text', false],
+      ['match_id', 'text', false],
+      ['turn', 'integer', false],
+      ['dart', 'integer', false],
+      ['taken_at', 'text', false],
+      ['received_at', 'text', false],
+      ['image_width', 'integer', false],
+      ['image_height', 'integer', false],
+      ['p1_x', 'real', false],
+      ['p1_y', 'real', false],
+      ['p2_x', 'real', false],
+      ['p2_y', 'real', false],
+      ['p3_x', 'real', false],
+      ['p3_y', 'real', false],
+      ['p4_x', 'real', false],
+      ['p4_y', 'real', false],
+      ['bytes', 'integer', false],
+      ['file', 'text', false],
+      ['deleted_at', 'text', true],
+    ]);
+    const indexes = await sql<{
+      name: string;
+    }>`select name from sqlite_master where type = 'index' and tbl_name = 'camera_photos' and name like '%_idx' order by name`.execute(db);
+    expect(indexes.rows.map((row) => row.name)).toEqual(['camera_photos_camera_id_idx', 'camera_photos_match_id_idx']);
+    expect(await db.selectFrom('camera_photos').selectAll().execute()).toEqual([]);
+
+    const app = await buildApp({ db, auth: null, random: () => 0 });
+    try {
+      const calibration = await app.inject({ method: 'GET', url: '/cameras/0123456789abcdef/calibration' });
+      expect(calibration.statusCode).toBe(200);
+      expect(calibration.json()).toMatchObject({ imageWidth: 1280, imageHeight: 720, points: [{ x: 640, y: 80 }, {}, {}, {}] });
+      const summary = await app.inject({ method: 'GET', url: '/cameras/0123456789abcdef/photos' });
+      expect(summary.statusCode).toBe(200);
+      expect(summary.json()).toEqual({ photos: 0, labelled: 0, bytes: 0 });
     } finally {
       await app.close();
       await db.destroy();
