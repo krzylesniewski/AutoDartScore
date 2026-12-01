@@ -16,6 +16,7 @@ export interface CameraStore {
   create(camera: NewCamera): Promise<Camera>;
   list(): Promise<Camera[]>;
   findActiveByTokenHash(hash: string): Promise<Camera | null>;
+  findActive(id: string): Promise<Camera | null>;
   touch(id: string, at: string): Promise<void>;
   disconnect(id: string, at: string): Promise<boolean>;
   saveCalibration(cameraId: string, calibration: CameraCalibration, at: string): Promise<CameraCalibration | null>;
@@ -70,6 +71,11 @@ export function createCameraStore(db: Kysely<Database>): CameraStore {
         .where('token_hash', '=', hash)
         .where('disconnected_at', 'is', null)
         .executeTakeFirst();
+      return row === undefined ? null : toCamera(row);
+    },
+
+    async findActive(id) {
+      const row = await db.selectFrom('cameras').selectAll().where('id', '=', id).where('disconnected_at', 'is', null).executeTakeFirst();
       return row === undefined ? null : toCamera(row);
     },
 

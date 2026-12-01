@@ -1,5 +1,5 @@
 import { CALIBRATION_BOARD_POINTS } from '@autoscore/vision';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { captureVideoFrame } from '../camera/capture-frame';
@@ -79,6 +79,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // Ten hak działa przed sprzątaniem z test-setup.ts. Bez odmontowania tutaj efekt podglądu mógłby wywołać play()
+  // z jsdom (zwraca undefined) już po przywróceniu atrapy.
+  cleanup();
   window.removeEventListener(UNAUTHORIZED_EVENT, unauthorized);
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -285,9 +288,12 @@ describe('CameraScreen camera', () => {
     });
     expect(video.hasAttribute('playsinline')).toBe(true);
     expect(video.hasAttribute('autoplay')).toBe(true);
-    expect(video.muted).toBe(true);
-    expect(video.srcObject).toBe(stream);
-    expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
+    // Strumień, wyciszenie i play() ustawia efekt podglądu, który może przyjść chwilę po pojawieniu się elementu.
+    await vi.waitFor(() => {
+      expect(video.muted).toBe(true);
+      expect(video.srcObject).toBe(stream);
+      expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
+    });
     expect(screen.getByText('Tarcza powinna wypełniać większość kadru.')).toBeTruthy();
     expect(track.stop).not.toHaveBeenCalled();
 
@@ -336,7 +342,7 @@ describe('CameraScreen camera', () => {
     });
     expect(ultra.stop).toHaveBeenCalled();
     expect(main.stop).not.toHaveBeenCalled();
-    expect(video.srcObject).toBe(mainStream);
+    await vi.waitFor(() => expect(video.srcObject).toBe(mainStream));
   });
 
   it('keeps the first stream when it already runs on the main back camera', async () => {
@@ -410,7 +416,8 @@ describe('CameraScreen zoom', () => {
     const video = await startCamera();
     expect(screen.getByRole('group', { name: 'Przybliżenie' })).toBeTruthy();
     expect(zoomButton('1x').getAttribute('aria-pressed')).toBe('true');
-    expect(track.applyConstraints).toHaveBeenLastCalledWith({ advanced: [{ zoom: 1 }] });
+    // Przybliżenie ustawia efekt po włączeniu kamery, który może przyjść chwilę po pojawieniu się podglądu.
+    await vi.waitFor(() => expect(track.applyConstraints).toHaveBeenLastCalledWith({ advanced: [{ zoom: 1 }] }));
 
     fireEvent.click(zoomButton('3x'));
     expect(zoomButton('3x').getAttribute('aria-pressed')).toBe('true');
@@ -446,7 +453,7 @@ describe('CameraScreen zoom', () => {
     localStorage.setItem('autoscore.cameraZoom', '3');
     await openFrameStep();
     const video = await startCamera();
-    expect(track.applyConstraints).toHaveBeenCalledWith({ advanced: [{ zoom: 3 }] });
+    await vi.waitFor(() => expect(track.applyConstraints).toHaveBeenCalledWith({ advanced: [{ zoom: 3 }] }));
     await vi.waitFor(() => expect(video.style.transform).toBe('scale(3)'));
   });
 
@@ -457,7 +464,7 @@ describe('CameraScreen zoom', () => {
     await openFrameStep();
     const video = await startCamera();
     expect(zoomButton('1,5x').getAttribute('aria-pressed')).toBe('true');
-    expect(track.applyConstraints).toHaveBeenCalledWith({ advanced: [{ zoom: 1.5 }] });
+    await vi.waitFor(() => expect(track.applyConstraints).toHaveBeenCalledWith({ advanced: [{ zoom: 1.5 }] }));
     expect(video.style.transform).toBe('scale(1)');
   });
 });
@@ -594,7 +601,8 @@ describe('CameraScreen calibration', () => {
     meReply = () => Promise.resolve(json(401, { error: 'unauthorized', message: 'Unauthorized' }));
     act(() => setVisibility('visible'));
     expect(await screen.findByText(DISCONNECTED)).toBeTruthy();
-    expect(track.stop).toHaveBeenCalled();
+    // Strumień zatrzymuje sprzątanie efektu po zniknięciu kroków, które może przyjść chwilę po komunikacie.
+    await vi.waitFor(() => expect(track.stop).toHaveBeenCalled());
     expect(screen.queryByLabelText('Podgląd kamery')).toBeNull();
   });
 
@@ -661,7 +669,8 @@ describe('CameraScreen calibration', () => {
     vi.mocked(captureVideoFrame).mockResolvedValue({ ...STILL, url: 'blob:still/2' });
     await takeStill();
     expect(marker(4)).toEqual(TAPS[3]);
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith(STILL.url);
+    // Adres zwalnia sprzątanie efektu po zamianie zdjęcia, które może przyjść chwilę po pojawieniu się nowego zdjęcia.
+    await vi.waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith(STILL.url));
   });
 
   it('prefills a saved calibration of the same size', async () => {
@@ -674,6 +683,34 @@ describe('CameraScreen calibration', () => {
     expect(marker(4)).toEqual(SAVED.points[3]);
     expect(screen.getByText('Wszystkie punkty ustawione. Wybierz punkt, żeby go poprawić.')).toBeTruthy();
     expect(calibrationCalls('GET')).toHaveLength(1);
+  });
+
+  it('offers the photo work mode only after a save and keeps the stream there and back', async () => {
+    const track = fakeTrack();
+    await openCalibrationStep(track);
+    const photo = await takeStill();
+    expect(screen.queryByRole('button', { name: 'Zbieraj zdjęcia' })).toBeNull();
+    tapAll(photo);
+    await vi.waitFor(() => expect(saveButton().disabled).toBe(false));
+    fireEvent.click(saveButton());
+    fireEvent.click(await screen.findByRole('button', { name: 'Zbieraj zdjęcia' }));
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Zdjęcia lotek' })).toBeTruthy();
+    expect(screen.queryByRole('list', { name: 'Kroki ustawienia kamery' })).toBeNull();
+    const video = screen.getByLabelText<HTMLVideoElement>('Podgląd kamery');
+    expect(video.srcObject).not.toBeNull();
+    expect(screen.getByText('Brak meczu w trakcie. Zdjęcia ruszą, gdy na laptopie zacznie się mecz.')).toBeTruthy();
+    await vi.waitFor(() => expect(calls.some((call) => call.url === '/api/cameras/0123456789abcdef/active-match')).toBe(true));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Wróć do ustawień' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Kalibracja' })).toBeTruthy();
+    expect(track.stop).not.toHaveBeenCalled();
+  });
+
+  it('offers the photo work mode on the live view when a calibration is already saved', async () => {
+    calibrationGetReply = () => Promise.resolve(json(200, SAVED));
+    await openCalibrationStep();
+    expect(await screen.findByRole('button', { name: 'Zbieraj zdjęcia' })).toBeTruthy();
   });
 
   it('ignores a saved calibration of another size', async () => {

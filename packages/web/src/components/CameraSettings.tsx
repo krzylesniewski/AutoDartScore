@@ -4,6 +4,7 @@ import { listCameras } from '../api/client';
 import { formatActivity } from '../game/activity-date';
 import { useNow } from '../game/use-now';
 import { pl } from '../i18n/pl';
+import { CameraPhotoStatus } from './CameraPhotoStatus';
 import { DisconnectCameraDialog } from './DisconnectCameraDialog';
 import { PhoneIcon, PlusIcon } from './icons';
 import { Notice } from './Notice';
@@ -78,6 +79,7 @@ export function CameraSettings({ page }: CameraSettingsProps) {
                   <span className="text-[15px] text-(--color-text-sub)">
                     {pl.cameraPairedAt(formatActivity(camera.pairedAt, now))} · {pl.cameraLastSeen(formatActivity(camera.lastSeenAt, now))}
                   </span>
+                  <CameraPhotoStatus cameraId={camera.id} name={name} />
                 </div>
                 <button
                   type="button"

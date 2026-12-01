@@ -17,14 +17,14 @@ Działa dziś:
 - Statystyki: ranking graczy z kafelkami rekordów, karta gracza z profilem, wykres formy, bilans 1v1 (head-to-head) i widok „Overall” ze wszystkimi grami liczonymi do statystyk razem. Ranking i karta gracza mają filtr typu gier, a wszystkie te widoki filtr okresu.
 - Historia wszystkich gier z filtrem typu.
 - Porzucanie i wznawianie gry.
-- Ustawienia urządzenia: układ klawiatury (koło albo siatka), głos, efekty, komentarze do tury za 0 i podpowiedzi zamknięcia na ekranie gry. W sekcji „Kamera” paruje się telefon kodem QR, a lista pokazuje sparowane telefony z ostatnim kontaktem i przyciskiem „Odłącz”.
+- Ustawienia urządzenia: układ klawiatury (koło albo siatka), głos, efekty, komentarze do tury za 0 i podpowiedzi zamknięcia na ekranie gry. W sekcji „Kamera” paruje się telefon kodem QR, a lista pokazuje sparowane telefony z ostatnim kontaktem, licznikiem zdjęć („Zdjęcia: N · z rzutką: M”), przyciskiem „Pobierz zdjęcia (ZIP)” i przyciskiem „Odłącz”.
 - Podsumowanie po końcu gry. Mecz 1v1 ma karty legów z czasem, wykres zejścia z wyniku w ostatnim legu oraz przyciski „Rewanż” i „Nowy mecz”. Zabawa ma tabelę miejsc i ten sam wykres.
 - Opcjonalne logowanie wspólnym hasłem, gdy serwer ma ustawione `AUTOSCORE_PASSWORD`.
 - Turnieje w trzech formatach: liga (każdy z każdym), puchar (drabinka) oraz grupa z play-off. Puchar i play-off mogą mieć mecz o 3. miejsce, a grupa z play-off także pocieszenie dla graczy spoza play-off. Turniej zakłada kreator w formularzu nowej gry. Ekran turnieju ma tabelę, drabinkę i kolejkę meczów, a mecze turnieju gra się jak zwykłe mecze 1v1. Gracza da się wycofać (jego mecze stają się walkowerami), wynik meczu poprawić, a zakończony turniej zarchiwizować. Są też statystyki turnieju, strona meczu z przebiegiem legów, publiczny link tylko do odczytu z kodem QR i widok TV.
 
 Jeszcze nie ma:
 
-- Rozpoznawania rzutów z kamery. Sparowany telefon (`#/camera`) pokazuje rysunek ustawienia i podgląd tylnej kamery z przybliżeniem oraz kalibruje tarczę ręcznie, czterema punktami na zdjęciu, ale nie rozpoznaje jeszcze rzutów. Pakiet `vision` ma na razie geometrię tarczy, interfejs detektora i ewaluację.
+- Rozpoznawania rzutów z kamery. Sparowany telefon (`#/camera`) pokazuje rysunek ustawienia i podgląd tylnej kamery z przybliżeniem oraz kalibruje tarczę ręcznie, czterema punktami na zdjęciu. W czasie gry robi zdjęcie każdej wbitej lotki i pustej tarczy po wyjęciu lotek, a laptop eksportuje je jako zestaw oznaczony rzutkami wpisanymi ręcznie, gdy w zakończonej grze serie zdjęć zgadzają się z turami. Rzutów telefon jeszcze nie rozpoznaje, wynik dalej liczy się tylko z ręcznego wpisu. Pakiet `vision` ma na razie geometrię tarczy, interfejs detektora, wykrywanie zmiany obrazu i ewaluację.
 - Statusu `pending` i weryfikacji rzutek. Serwer zapisuje `confidence`, ale go nie używa.
 - Przycisków „Nowa runda” i „Do weryfikacji”. Nie ma ich na ekranie gry, dopóki nie dostaną działania.
 - Widoku TV ani nakładki dla zwykłej gry. Widok TV ma tylko turniej.
@@ -79,6 +79,8 @@ Konfiguracja idzie przez zmienne środowiskowe.
 | `AUTOSCORE_AUTH` | `on` | `on` wymaga hasła w `AUTOSCORE_PASSWORD`, bez niego serwer nie wstaje. `off` wyłącza logowanie, tylko do pracy lokalnej. `AUTOSCORE_PASSWORD`, `AUTOSCORE_TOKEN_SECRET` i błędy startu opisuje [README serwera](packages/server/README.md). |
 | `AUTOSCORE_API_URL` | `http://localhost:3000` | Adres serwera, na który proxy Vite przekazuje `/api`. |
 | `AUTOSCORE_MATCH_LOCK_MINUTES` | `5` | Ile minut po rzutce kończącej grę da się jeszcze cofać. `0` zamyka grę od razu. Wartość spoza samych cyfr albo większa niż `525600` (rok) zatrzymuje start z błędem `Invalid AUTOSCORE_MATCH_LOCK_MINUTES`. |
+| `AUTOSCORE_PHOTOS_DIR` | `autoscore-photos` | Katalog na zdjęcia tarczy z telefonu, względny wobec katalogu, w którym działa proces serwera. Pusta wartość daje domyślny katalog. |
+| `AUTOSCORE_PHOTOS_MAX_MB` | `500` | Limit miejsca na zdjęcia w MB. Po jego przekroczeniu serwer usuwa najstarsze zdjęcia. Wartość spoza samych cyfr, `0` albo większa niż `1000000` zatrzymuje start z błędem `Invalid AUTOSCORE_PHOTOS_MAX_MB`. |
 
 `PORT` musi składać się z samych cyfr i nie przekraczać 65535. Inaczej serwer kończy pracę przy starcie z błędem `Invalid PORT`. Po zmianie `PORT` ustaw `AUTOSCORE_API_URL` na ten sam port, na przykład:
 
@@ -149,6 +151,10 @@ Typy żądań, odpowiedzi i wiadomości są zdefiniowane tylko w [packages/schem
 | `DELETE` | `/cameras/:cameraId` | Odłączenie telefonu. Odpowiedź 204 bez body. Token tej kamery od razu przestaje działać. Nieznane albo już odłączone id daje 404 `not_found`. |
 | `GET` | `/cameras/:cameraId/calibration` | Aktualna kalibracja tarczy kamery (`CameraCalibration`), czyli ostatnio zapisana. Token kamery działa tylko na własnym id, na innym daje 403 `camera_forbidden`. Nieznana albo odłączona kamera i kamera bez kalibracji dają 404 `not_found`. |
 | `PUT` | `/cameras/:cameraId/calibration` | Zapis kalibracji tarczy (`CameraCalibration`: `imageWidth`, `imageHeight` i 4 punkty w obrazie). Odpowiedź 200 z zapisaną kalibracją. Każdy zapis dopisuje nowy wiersz, poprzednie zostają. Body niezgodne ze schematem daje 400 `invalid_request`, nieznana albo odłączona kamera 404 `not_found`, a token innej kamery 403 `camera_forbidden`. |
+| `GET` | `/cameras/:cameraId/active-match` | Gra, którą telefon fotografuje (`CameraActiveMatch`): najpóźniej zmieniona gra w trakcie (`{ "match": { "id": … } }`), bez treningu checkoutów i Free run. Bez takiej gry `{ "match": null }`. Token kamery działa tylko na własnym id. Nieznana albo odłączona kamera daje 404 `not_found`. |
+| `POST` | `/cameras/:cameraId/photos` | Zdjęcie tarczy z telefonu (`UploadCameraPhotoRequest`: `photoId`, `matchId`, `series` od 1 przez całą grę, `dart` 0-3 w serii, `takenAt`, kalibracja wycinka i JPEG w base64 do 2 MiB, bok do 1024 px). Odpowiedź 201 z `CameraPhoto`. Ponowne wysłanie tego samego `photoId` z tej samej kamery daje 200 z zapisanym zdjęciem i niczego nie zapisuje, z innej kamery 409 `photo_conflict`. Plik, który nie jest JPEG-iem, albo rozmiar inny niż w kalibracji daje 400 `invalid_photo`, nieznana gra 404 `not_found`, trening checkoutów 409 `throws_not_allowed`, a serwer bez katalogu zdjęć 503 `photos_disabled`. Zakończona albo porzucona gra przyjmuje zdjęcia. Body ponad 3 MiB daje 400 `invalid_request`. |
+| `GET` | `/cameras/:cameraId/photos` | Licznik zdjęć kamery (`CameraPhotoSummary`: `photos`, `labelled`, `bytes`), bez zdjęć usuniętych przez limit. `labelled` to liczba zdjęć lotek z etykietą rzutki, czyli zdarzeń eksportu, gdy wszystkie ich pliki są na dysku. Tylko token aplikacji. |
+| `GET` | `/cameras/:cameraId/photos/export` | Oznaczone zdjęcia kamery jako ZIP (`application/zip`, plik `autoscore-photos-<cameraId>.zip`) w formacie sesji `/fixtures`: katalog na grę i kalibrację wycinka z `labels.json`, `calibration.json` i zdjęciami `tNNN-dD.jpg`. Etykiety mają tylko zakończone gry, w których serie zdjęć zgadzają się z turami (opis w README serwera). Bez oznaczonych zdjęć pusty ZIP. Serwer bez katalogu zdjęć daje 503 `photos_disabled`. Tylko token aplikacji. |
 | WebSocket | `/matches/:id/live` | Strumień stanu i zdarzeń jednej gry. |
 | WebSocket | `/tournaments/:id/live` | Widok jednego turnieju (`tournament_updated`). |
 
@@ -201,9 +207,10 @@ Każdy błąd ma postać `{ "error": "<kod>", "message": "<opis>" }` (`ApiError`
 | `unknown_player` | 400 | `playerIds` zawiera nieznanego gracza. |
 | `archived_player` | 400 | `playerIds` nowego turnieju zawiera zarchiwizowanego gracza. |
 | `match_mismatch` | 400 | `matchId` w body różni się od `:id` w adresie. |
+| `invalid_photo` | 400 | Zdjęcie z telefonu nie jest JPEG-iem albo ma inny rozmiar niż kalibracja wycinka. |
 | `invalid_pairing_code` | 401 | Kod parowania kamery jest nieznany, przeterminowany albo już użyty. |
-| `camera_forbidden` | 403 | Token kamery na trasie, która nie jest trasą kamery, albo na trasie innej kamery. Działa tylko na `GET /cameras/me`, `GET` i `PUT /cameras/:cameraId/calibration` własnej kamery i trasach publicznych. |
-| `not_found` | 404 | Nieznana gra (GET, rzutka, cofnięcie), nieznany turniej albo mecz turnieju, nieznana kamera do odłączenia albo kalibracji, kamera bez kalibracji, albo nieznana ścieżka. |
+| `camera_forbidden` | 403 | Token kamery na trasie, która nie jest trasą kamery, albo na trasie innej kamery. Działa tylko na `GET /cameras/me`, `GET` i `PUT /cameras/:cameraId/calibration`, `GET /cameras/:cameraId/active-match` i `POST /cameras/:cameraId/photos` własnej kamery i trasach publicznych. Licznik i eksport zdjęć są tylko dla tokenu aplikacji. |
+| `not_found` | 404 | Nieznana gra (GET, rzutka, cofnięcie, zdjęcie z telefonu), nieznany turniej albo mecz turnieju, nieznana albo odłączona kamera na trasach kamery, kamera bez kalibracji, albo nieznana ścieżka. |
 | `tournament_active` | 409 | Nowy turniej, gdy inny trwa i nie jest zarchiwizowany. |
 | `tournament_started` | 409 | Ponowne losowanie po starcie pierwszego meczu turnieju. |
 | `fixture_not_ready` | 409 | Start meczu turnieju, który czeka na wyniki innych meczów, jest wolnym losem albo już ma wynik. |
@@ -224,9 +231,11 @@ Każdy błąd ma postać `{ "error": "<kod>", "message": "<opis>" }` (`ApiError`
 | `already_withdrawn` | 409 | Ponowne wycofanie tego samego gracza z turnieju. |
 | `tournament_finished` | 409 | Wycofanie gracza z zakończonego turnieju. |
 | `player_withdrawn` | 409 | Wznowienie porzuconego meczu turnieju, gdy jeden z jego graczy wycofał się z turnieju. |
+| `photo_conflict` | 409 | Zdjęcie z telefonu z `photoId`, który ma już zdjęcie innej kamery. |
 | `not_a_participant` | 400 | Porzucenie gry (`POST /matches/:id/abandon`) z `playerId` gracza, który w niej nie gra, albo wycofanie z turnieju gracza, który w nim nie gra. |
 | `too_many_requests` | 429 | Ponad 300 żądań na minutę z jednego adresu klienta do publicznych tras turnieju (`/public/tournaments/...`). Odpowiedź ma nagłówek `Retry-After` z liczbą sekund do ponownej próby. |
 | `internal_error` | 500 | Nieoczekiwany błąd serwera. |
+| `photos_disabled` | 503 | Zapis albo eksport zdjęć z telefonu na serwerze uruchomionym bez katalogu zdjęć. Serwer z `main.ts` zawsze ma katalog (`AUTOSCORE_PHOTOS_DIR`), więc ten kod daje tylko aplikacja zbudowana bez opcji `photos`, na przykład w testach. |
 
 Żądania POST z body muszą mieć nagłówek `content-type: application/json`. Bez niego curl wysyła dane formularza, a serwer odpowiada 400 `invalid_request` („Unsupported Media Type”). Cofnięcie, wznowienie, koniec treningu, pominięcie checkoutu oraz ponowne losowanie, start meczu i archiwizacja turnieju działają z tym nagłówkiem i bez niego.
 

@@ -88,6 +88,30 @@ async function createTournaments(db: Kysely<unknown>): Promise<void> {
 
 const CALIBRATION_POINT_COLUMNS = ['p1_x', 'p1_y', 'p2_x', 'p2_y', 'p3_x', 'p3_y', 'p4_x', 'p4_y'] as const;
 
+async function createCameraPhotos(db: Kysely<unknown>): Promise<void> {
+  let table = db.schema
+    .createTable('camera_photos')
+    .addColumn('id', 'text', (col) => col.primaryKey().notNull())
+    .addColumn('camera_id', 'text', (col) => col.notNull().references('cameras.id'))
+    .addColumn('match_id', 'text', (col) => col.notNull().references('matches.id'))
+    .addColumn('series', 'integer', (col) => col.notNull())
+    .addColumn('dart', 'integer', (col) => col.notNull())
+    .addColumn('taken_at', 'text', (col) => col.notNull())
+    .addColumn('received_at', 'text', (col) => col.notNull())
+    .addColumn('image_width', 'integer', (col) => col.notNull())
+    .addColumn('image_height', 'integer', (col) => col.notNull());
+  for (const column of CALIBRATION_POINT_COLUMNS) {
+    table = table.addColumn(column, 'real', (col) => col.notNull());
+  }
+  await table
+    .addColumn('bytes', 'integer', (col) => col.notNull())
+    .addColumn('file', 'text', (col) => col.notNull())
+    .addColumn('deleted_at', 'text')
+    .execute();
+  await db.schema.createIndex('camera_photos_match_id_idx').on('camera_photos').column('match_id').execute();
+  await db.schema.createIndex('camera_photos_camera_id_idx').on('camera_photos').column('camera_id').execute();
+}
+
 // Tylko typy text, integer i real oraz brak funkcji JSON, żeby migracje działały też na PostgreSQL.
 const migrations: Record<string, Migration> = {
   '0001_initial': {
@@ -247,6 +271,17 @@ const migrations: Record<string, Migration> = {
         .addColumn('created_at', 'text', (col) => col.notNull())
         .addPrimaryKeyConstraint('camera_calibrations_pk', ['camera_id', 'seq'])
         .execute();
+    },
+  },
+  // Zdjęcia leżą na dysku w katalogu AUTOSCORE_PHOTOS_DIR. Tabela trzyma ich opis i przycięcie.
+  '0011_camera_photos': {
+    async up(db: Kysely<unknown>) {
+      // Jak w 0007_list_indexes.
+      if (db.isTransaction) {
+        await createCameraPhotos(db);
+        return;
+      }
+      await db.transaction().execute(createCameraPhotos);
     },
   },
 };

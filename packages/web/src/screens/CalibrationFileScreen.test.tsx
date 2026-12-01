@@ -98,11 +98,14 @@ describe('CalibrationFileScreen', () => {
     pick(jpegFile('first.jpg'));
     tapAll(await photo());
     expect(downloadButton().disabled).toBe(false);
+    // Adres z ekranu, a nie z licznika atrapy, bo spóźniony krok poprzedniego testu może go przesunąć.
+    const first = screen.getAllByRole('img', { name: 'Zdjęcie tarczy do kalibracji' })[0]?.getAttribute('src');
+    expect(first).toMatch(/^blob:test\//);
 
     pick(jpegFile('second.jpg'));
     expect(await screen.findByText('second.jpg · 1000 × 800 px')).toBeTruthy();
     expect(downloadButton().disabled).toBe(false);
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test/1');
+    await vi.waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith(first));
 
     pick(jpegFile('portrait.jpg', 800, 1000));
     expect(await screen.findByText('portrait.jpg · 800 × 1000 px')).toBeTruthy();

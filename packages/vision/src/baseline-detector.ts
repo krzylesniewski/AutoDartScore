@@ -3,15 +3,15 @@ import { FRAME_BYTES_PER_PIXEL, type Frame } from './frame.js';
 
 // Progi ze spike'a spikes/camera/detect-events.mjs. Analiza w 320×180 i w odcieniach szarości
 // wystarcza do wykrycia zmiany, a jest tania.
-const ANALYSIS_WIDTH = 320;
-const ANALYSIS_HEIGHT = 180;
+export const ANALYSIS_WIDTH = 320;
+export const ANALYSIS_HEIGHT = 180;
 const PIXEL_THRESHOLD = 25;
-const MIN_EVENT_CHANGE = 0.0005;
-const LARGE_CHANGE = 0.03;
+export const MIN_EVENT_CHANGE = 0.0005;
+export const LARGE_CHANGE = 0.03;
 const CELL = 20;
 const CELL_ACTIVE = 0.05;
-const GLOBAL_SPREAD = 0.12;
-const MIN_ACTIVE_CELLS = 2;
+export const GLOBAL_SPREAD = 0.12;
+export const MIN_ACTIVE_CELLS = 2;
 
 const CELL_COLUMNS = ANALYSIS_WIDTH / CELL;
 const CELL_ROWS = ANALYSIS_HEIGHT / CELL;

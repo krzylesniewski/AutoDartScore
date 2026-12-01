@@ -51,6 +51,8 @@ export default defineConfig({
       AUTOSCORE_TRUST_PROXY: 'off',
       AUTOSCORE_CORS_ORIGIN: '',
       AUTOSCORE_MATCH_LOCK_MINUTES: '',
+      AUTOSCORE_PHOTOS_DIR: path.join(dataDir, 'photos'),
+      AUTOSCORE_PHOTOS_MAX_MB: '',
     },
   },
 });
