@@ -17,6 +17,10 @@ let lists: unknown[];
 let deleteReply: () => Promise<Response>;
 let summaryReply: (cameraId: string) => Promise<Response>;
 let exportReply: () => Promise<Response>;
+let exportRecordReply: () => Promise<Response>;
+let exportDeleteReply: () => Promise<Response>;
+
+const EXPORT_ID = '0b8f7a52-6d55-4c1e-9d2a-1f0e3c4b5a69';
 
 beforeEach(() => {
   calls = [];
@@ -26,7 +30,13 @@ beforeEach(() => {
     Promise.resolve(
       json(200, cameraId === 'aaaaaaaaaaaaaaaa' ? { photos: 0, labelled: 0, bytes: 0 } : { photos: 42, labelled: 30, bytes: 4200 }),
     );
-  exportReply = () => Promise.resolve(new Response(new Uint8Array([0x50, 0x4b, 5, 6]), { status: 200 }));
+  exportReply = () =>
+    Promise.resolve(new Response(new Uint8Array([0x50, 0x4b, 5, 6]), { status: 200, headers: { 'x-autoscore-export-id': EXPORT_ID } }));
+  exportRecordReply = () =>
+    Promise.resolve(
+      json(200, { id: EXPORT_ID, cameraId: 'bbbbbbbbbbbbbbbb', createdAt: '2026-12-01T18:30:00.000Z', photos: 42, bytes: 4_404_019 }),
+    );
+  exportDeleteReply = () => Promise.resolve(json(200, { photos: 42, bytes: 4_404_019 }));
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string, init: RequestInit = {}) => {
@@ -35,6 +45,9 @@ beforeEach(() => {
       if (url === '/api/cameras') {
         const list = lists.length > 1 ? lists.shift() : lists[0];
         return Promise.resolve(json(200, list));
+      }
+      if (/\/photos\/exports\/[^/]+$/.test(url)) {
+        return method === 'DELETE' ? exportDeleteReply() : exportRecordReply();
       }
       if (method === 'DELETE') {
         return deleteReply();
@@ -143,6 +156,17 @@ describe('CameraSettings', () => {
     expect(ready.className).toContain('min-h-11');
   });
 
+  it('shows the space the photos of each phone take', async () => {
+    summaryReply = (cameraId) =>
+      Promise.resolve(
+        json(200, cameraId === 'aaaaaaaaaaaaaaaa' ? { photos: 0, labelled: 0, bytes: 0 } : { photos: 42, labelled: 30, bytes: 12_897_485 }),
+      );
+    render(<CameraSettings page={PAGE} />);
+    const rows = within(await screen.findByRole('list')).getAllByRole('listitem');
+    await vi.waitFor(() => expect(rows[1]?.textContent).toContain('Miejsce: 12,3 MB'));
+    expect(rows[0]?.textContent).toContain('Miejsce: 0,0 MB');
+  });
+
   describe('photo download', () => {
     let clicked: { href: string; download: string }[];
     const click = HTMLAnchorElement.prototype.click;
@@ -197,6 +221,91 @@ describe('CameraSettings', () => {
       expect(alert.textContent).toBe('Nie udało się pobrać zdjęć. Spróbuj ponownie.');
       expect(alert.querySelector('svg')).not.toBeNull();
       expect(clicked).toEqual([]);
+      expect(screen.queryByRole('button', { name: /^Usuń pobrane zdjęcia z serwera/ })).toBeNull();
+    });
+
+    const DELETE_NAME = 'Usuń pobrane zdjęcia z serwera: iPhone przy tarczy';
+    const EXPORT_URL = `/api/cameras/bbbbbbbbbbbbbbbb/photos/exports/${EXPORT_ID}`;
+
+    async function openDeleteDialog(): Promise<HTMLElement> {
+      fireEvent.click(await downloadButton());
+      fireEvent.click(await screen.findByRole('button', { name: DELETE_NAME }));
+      return screen.findByRole('dialog', { name: 'Usunąć pobrane zdjęcia?' });
+    }
+
+    it('shows the delete button only after a download', async () => {
+      render(<CameraSettings page={PAGE} />);
+      const button = await downloadButton();
+      expect(screen.queryByRole('button', { name: DELETE_NAME })).toBeNull();
+      fireEvent.click(button);
+      const remove = await screen.findByRole('button', { name: DELETE_NAME });
+      expect(remove.textContent).toBe('Usuń pobrane zdjęcia z serwera');
+    });
+
+    it('shows no delete button when the download has no export id', async () => {
+      exportReply = () => Promise.resolve(new Response(new Uint8Array([1]), { status: 200 }));
+      render(<CameraSettings page={PAGE} />);
+      fireEvent.click(await downloadButton());
+      await vi.waitFor(() => expect(clicked).toHaveLength(1));
+      expect(screen.queryByRole('button', { name: DELETE_NAME })).toBeNull();
+    });
+
+    it('asks with the photo count and the freed space, deletes and refreshes the counter', async () => {
+      render(<CameraSettings page={PAGE} />);
+      const dialog = await openDeleteDialog();
+      await vi.waitFor(() => expect(dialog.textContent).toContain('Usunie zdjęcia: 42 · zwolni 4,2 MB'));
+      expect(calls).toContainEqual({ url: EXPORT_URL, method: 'GET' });
+      const summaries = calls.filter((call) => call.url === '/api/cameras/bbbbbbbbbbbbbbbb/photos').length;
+
+      summaryReply = () => Promise.resolve(json(200, { photos: 0, labelled: 0, bytes: 0 }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Usuń' }));
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(calls).toContainEqual({ url: EXPORT_URL, method: 'DELETE' });
+      expect(screen.queryByRole('button', { name: DELETE_NAME })).toBeNull();
+      const rows = within(screen.getByRole('list')).getAllByRole('listitem');
+      await vi.waitFor(() => expect(rows[1]?.textContent).toContain('Zdjęcia: 0 · z rzutką: 0'));
+      expect(calls.filter((call) => call.url === '/api/cameras/bbbbbbbbbbbbbbbb/photos').length).toBe(summaries + 1);
+    });
+
+    it('sends nothing on cancel and keeps the button', async () => {
+      render(<CameraSettings page={PAGE} />);
+      const dialog = await openDeleteDialog();
+      await vi.waitFor(() => expect(dialog.textContent).toContain('Usunie zdjęcia: 42'));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Anuluj' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(calls.some((call) => call.method === 'DELETE')).toBe(false);
+      expect(screen.getByRole('button', { name: DELETE_NAME })).toBeTruthy();
+    });
+
+    it('shows a notice in the dialog when the delete fails and keeps Anuluj working', async () => {
+      exportDeleteReply = () => Promise.resolve(json(503, { error: 'photos_disabled', message: 'Photo storage is not configured' }));
+      render(<CameraSettings page={PAGE} />);
+      const dialog = await openDeleteDialog();
+      await vi.waitFor(() => expect(dialog.textContent).toContain('Usunie zdjęcia: 42'));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Usuń' }));
+      expect((await within(dialog).findByRole('alert')).textContent).not.toBe('');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Anuluj' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('shows a notice when the export cannot be loaded', async () => {
+      exportRecordReply = () => Promise.resolve(json(404, { error: 'not_found', message: 'Photo export not found' }));
+      render(<CameraSettings page={PAGE} />);
+      const dialog = await openDeleteDialog();
+      expect((await within(dialog).findByRole('alert')).textContent).not.toBe('');
+      expect(within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Usuń' }).disabled).toBe(true);
+      expect(within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Anuluj' }).disabled).toBe(false);
+    });
+
+    it('disables Usuń when the export has nothing left on the server', async () => {
+      exportRecordReply = () =>
+        Promise.resolve(
+          json(200, { id: EXPORT_ID, cameraId: 'bbbbbbbbbbbbbbbb', createdAt: '2026-12-01T18:30:00.000Z', photos: 0, bytes: 0 }),
+        );
+      render(<CameraSettings page={PAGE} />);
+      const dialog = await openDeleteDialog();
+      await vi.waitFor(() => expect(dialog.textContent).toContain('Na serwerze nie ma już zdjęć z tego pliku ZIP.'));
+      expect(within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Usuń' }).disabled).toBe(true);
     });
   });
 

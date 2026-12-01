@@ -3,9 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ApiRequestError,
   disconnectCamera,
+  deleteCameraPhotoExport,
   downloadCameraPhotos,
   getCameraActiveMatch,
   getCameraCalibration,
+  getCameraPhotoExport,
   getCameraPhotoSummary,
   getOwnCamera,
   listCameras,
@@ -27,6 +29,8 @@ const camera = {
   pairedAt: '2026-11-30T18:00:00.000Z',
   lastSeenAt: '2026-11-30T18:05:00.000Z',
 };
+
+const EXPORT_ID = '0b8f7a52-6d55-4c1e-9d2a-1f0e3c4b5a69';
 
 let listener: ReturnType<typeof vi.fn<() => void>>;
 
@@ -257,14 +261,48 @@ describe('phone photo requests', () => {
   it('downloads the ZIP with the app token and its own timeout', async () => {
     saveToken('app');
     const fetch = stub(
-      () => new Response(new Uint8Array([0x50, 0x4b, 5, 6]), { status: 200, headers: { 'content-type': 'application/zip' } }),
+      () =>
+        new Response(new Uint8Array([0x50, 0x4b, 5, 6]), {
+          status: 200,
+          headers: { 'content-type': 'application/zip', 'x-autoscore-export-id': EXPORT_ID },
+        }),
     );
-    const blob = await downloadCameraPhotos('a/b');
+    const { blob, exportId } = await downloadCameraPhotos('a/b');
     expect(new Uint8Array(await blob.arrayBuffer())).toEqual(new Uint8Array([0x50, 0x4b, 5, 6]));
+    expect(exportId).toBe(EXPORT_ID);
     expect(fetch.mock.calls[0]?.[0]).toBe('/api/cameras/a%2Fb/photos/export');
     expect(fetch.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal);
     expect(header(fetch)).toBe('Bearer app');
     expect(PHOTO_EXPORT_TIMEOUT_MS).toBe(300_000);
+  });
+
+  it('gives no export id when the response has no export header', async () => {
+    stub(() => new Response(new Uint8Array([0x50, 0x4b, 5, 6]), { status: 200 }));
+    expect((await downloadCameraPhotos('c1')).exportId).toBeNull();
+  });
+
+  it('reads an export with the app token', async () => {
+    saveToken('app');
+    const record = { id: EXPORT_ID, cameraId: 'c1', createdAt: '2026-12-01T18:30:00.000Z', photos: 42, bytes: 4_404_019 };
+    const fetch = stub(() => json(200, record));
+    expect(await getCameraPhotoExport('a/b', EXPORT_ID)).toEqual(record);
+    expect(fetch.mock.calls[0]?.[0]).toBe(`/api/cameras/a%2Fb/photos/exports/${EXPORT_ID}`);
+    expect(header(fetch)).toBe('Bearer app');
+  });
+
+  it('deletes an export with an authenticated DELETE and parses the freed counts', async () => {
+    saveToken('app');
+    const fetch = stub(() => json(200, { photos: 42, bytes: 4_404_019 }));
+    expect(await deleteCameraPhotoExport('c1', EXPORT_ID)).toEqual({ photos: 42, bytes: 4_404_019 });
+    expect(fetch.mock.calls[0]?.[0]).toBe(`/api/cameras/c1/photos/exports/${EXPORT_ID}`);
+    expect(fetch.mock.calls[0]?.[1]?.method).toBe('DELETE');
+    expect(header(fetch)).toBe('Bearer app');
+  });
+
+  it('maps a missing export to ApiRequestError', async () => {
+    saveToken('app');
+    stub(() => json(404, { error: 'not_found', message: 'Photo export not found' }));
+    await expect(deleteCameraPhotoExport('c1', EXPORT_ID)).rejects.toMatchObject({ status: 404, code: 'not_found' });
   });
 
   it('maps a download error to ApiRequestError', async () => {

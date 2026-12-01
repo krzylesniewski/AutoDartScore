@@ -4,9 +4,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
   ApiError,
+  CAMERA_PHOTO_EXPORT_HEADER,
   CameraActiveMatch,
   CameraPairingCode,
   CameraPhoto,
+  CameraPhotoExport,
+  CameraPhotoExportDeletion,
   CameraPhotoSummary,
   PairCameraResponse,
   type CameraCalibration,
@@ -20,6 +23,7 @@ import {
   createGame,
   createPlayer,
   D,
+  endPractice,
   getMatch,
   LEG_301,
   MISS,
@@ -707,5 +711,244 @@ describe('GET /cameras/:cameraId/photos/export', () => {
       'labels.json',
       'calibration.json',
     ]);
+  });
+});
+
+const LOCK_MS = 5 * 60_000;
+const PHOTO_SIZE = jpeg(CROP.imageWidth, CROP.imageHeight).length;
+
+function filesExist(cameraId: string, ids: readonly string[]): Promise<boolean[]> {
+  return Promise.all(ids.map((id) => exists(join(dir, cameraId, `${id}.jpg`))));
+}
+
+async function deletedIds(): Promise<string[]> {
+  return (await photoRows()).filter((row) => row.deleted_at !== null).map((row) => row.id);
+}
+
+// LEG_301 z seriami do tur 1 i 3, więc gra dostaje etykiety.
+async function labelledMatch(app: App, cameraId: string): Promise<string[]> {
+  const matchId = await newMatch(app);
+  const ids = [...(await series(app, cameraId, matchId, 1, 3)), ...(await series(app, cameraId, matchId, 2, 3))];
+  await throwDarts(app, matchId, LEG_301);
+  return ids;
+}
+
+describe('sweep of unpaired photos', () => {
+  it('keeps the photos of an unpaired finished match until undo is locked and removes them after', async () => {
+    const app = await start();
+    const { camera } = await pairCamera(app);
+    const matchId = await newMatch(app);
+    // Przeoczone wyjęcie: jedna seria na dwie tury z lotkami, więc gra nie dostaje etykiet.
+    const ids = await series(app, camera.id, matchId, 1, 3);
+    await throwDarts(app, matchId, LEG_301);
+    // Czas rzutki nadaje magazyn gier z własnego zegara, więc blokadę liczymy od finishedAt gry.
+    const lockedAt = Date.parse((await getMatch(app, matchId)).finishedAt ?? '') + LOCK_MS;
+
+    clock.now = lockedAt - 1;
+    expect((await summary(app, camera.id)).json()).toEqual({ photos: 4, labelled: 0, bytes: 4 * PHOTO_SIZE });
+    expect(await filesExist(camera.id, ids)).toEqual([true, true, true, true]);
+    expect(await deletedIds()).toEqual([]);
+
+    clock.now = lockedAt;
+    expect((await summary(app, camera.id)).json()).toEqual({ photos: 0, labelled: 0, bytes: 0 });
+    expect(await filesExist(camera.id, ids)).toEqual([false, false, false, false]);
+    expect((await photoRows()).map((row) => row.deleted_at)).toEqual(ids.map(() => new Date(lockedAt).toISOString()));
+  });
+
+  it('removes the photos of an abandoned match on the next photo request and keeps a match in progress', async () => {
+    const app = await start();
+    const { camera } = await pairCamera(app);
+    const abandoned = await newMatch(app);
+    const abandonedIds = await series(app, camera.id, abandoned, 1, 3);
+    await throwDarts(app, abandoned, [T(20), T(20), T(20)]);
+    const playing = await newMatch(app);
+    const playingIds = await series(app, camera.id, playing, 1, 2);
+    await throwDarts(app, playing, [S(1), S(1)]);
+    const [player] = (await getMatch(app, abandoned)).players;
+    expect((await abandon(app, abandoned, { playerId: player?.id })).statusCode).toBe(200);
+    expect(await deletedIds()).toEqual([]);
+
+    expect((await summary(app, camera.id)).json()).toEqual({ photos: 3, labelled: 0, bytes: 3 * PHOTO_SIZE });
+    expect((await deletedIds()).sort()).toEqual([...abandonedIds].sort());
+    expect(await filesExist(camera.id, abandonedIds)).toEqual([false, false, false, false]);
+    expect(await filesExist(camera.id, playingIds)).toEqual([true, true, true]);
+  });
+
+  it('keeps the photos of a paired finished match after the lock', async () => {
+    const app = await start();
+    const { camera } = await pairCamera(app);
+    const matchId = await newMatch(app);
+    const ids = [...(await series(app, camera.id, matchId, 1, 3)), ...(await series(app, camera.id, matchId, 2, 3))];
+    await throwDarts(app, matchId, LEG_301);
+
+    clock.now = Date.parse((await getMatch(app, matchId)).finishedAt ?? '') + LOCK_MS + 60_000;
+    expect((await summary(app, camera.id)).json()).toEqual({ photos: 8, labelled: 6, bytes: 8 * PHOTO_SIZE });
+    expect(await deletedIds()).toEqual([]);
+    expect(await filesExist(camera.id, ids)).toEqual(ids.map(() => true));
+  });
+
+  it('removes the photos of a practice ended with end-practice', async () => {
+    const app = await start();
+    const { camera } = await pairCamera(app);
+    players += 1;
+    const solo = await createPlayer(app, `Ewa ${players}`);
+    const practice = (await createGame(app, { type: 'practice', practiceMode: 'solo_501', playerIds: [solo.id] })).id;
+    const ids = await series(app, camera.id, practice, 1, 1);
+    await throwDarts(app, practice, [S(20)]);
+    expect((await summary(app, camera.id)).json()).toMatchObject({ photos: 2 });
+
+    expect((await endPractice(app, practice)).statusCode).toBe(200);
+    expect((await summary(app, camera.id)).json()).toEqual({ photos: 0, labelled: 0, bytes: 0 });
+    expect(await filesExist(camera.id, ids)).toEqual([false, false]);
+  });
+});
+
+describe('photo exports', () => {
+  function exportUrl(cameraId: string, exportId: string): string {
+    return `/cameras/${cameraId}/photos/exports/${exportId}`;
+  }
+
+  function getExport(app: App, cameraId: string, exportId: string, headers: Record<string, string> = {}) {
+    return app.inject({ method: 'GET', url: exportUrl(cameraId, exportId), headers });
+  }
+
+  function deleteExport(app: App, cameraId: string, exportId: string, headers: Record<string, string> = {}) {
+    return app.inject({ method: 'DELETE', url: exportUrl(cameraId, exportId), headers });
+  }
+
+  async function exportId(app: App, cameraId: string): Promise<string> {
+    const response = await exportZip(app, cameraId);
+    expect(response.statusCode).toBe(200);
+    return String(response.headers[CAMERA_PHOTO_EXPORT_HEADER]);
+  }
+
+  it('sends the export id and reports the exported photos still on the server', async () => {
+    const app = await start();
+    const { camera } = await pairCamera(app);
+    await labelledMatch(app, camera.id);
+
+    clock.now += 1000;
+    const id = await exportId(app, camera.id);
+    const response = await getExport(app, camera.id, id);
+    expect(response.statusCode).toBe(200);
+    expect(CameraPhotoExport.parse(response.json())).toEqual({
+      id,
+      cameraId: camera.id,
+      createdAt: new Date(clock.now).toISOString(),
+      photos: 8,
+      bytes: 8 * PHOTO_SIZE,
+    });
+  });
+
+  it('records an export without labelled photos with zero items', async () => {
+    const app = await start();
+    const { camera } = await pairCamera(app);
+    const matchId = await newMatch(app);
+    await series(app, camera.id, matchId, 1, 2);
+
+    const id = await exportId(app, camera.id);
+    expect((await getExport(app, camera.id, id)).json()).toMatchObject({ photos: 0, bytes: 0 });
+    expect(await t!.db.selectFrom('camera_photo_export_items').selectAll().execute()).toEqual([]);
+  });
+
+  it('records only the events whose files are both on disk', async () => {
+    const app = await start();
+    const { camera } = await pairCamera(app);
+    const ids = await labelledMatch(app, camera.id);
+    // Bez pliku t001-d2 wypadają zdarzenia t001-d2 i t001-d3, więc ich zdjęcia t001-d2 i t001-d3 nie trafiają do eksportu.
+    await rm(join(dir, camera.id, `${ids[2]}.jpg`));
+
+    const id = await exportId(app, camera.id);
+    expect((await getExport(app, camera.id, id)).json()).toMatchObject({ photos: 6, bytes: 6 * PHOTO_SIZE });
+  });
+
+  it('deletes only the exported photos and keeps a photo taken later', async () => {
+    const app = await start();
+    const { camera } = await pairCamera(app);
+    const exported = await labelledMatch(app, camera.id);
+    const playing = await newMatch(app);
+    const before = await series(app, camera.id, playing, 1, 1);
+
+    const id = await exportId(app, camera.id);
+    const later = (await uploadOk(app, camera.id, photoBody(playing, 1, 2))).id;
+
+    const response = await deleteExport(app, camera.id, id);
+    expect(response.statusCode).toBe(200);
+    expect(CameraPhotoExportDeletion.parse(response.json())).toEqual({ photos: 8, bytes: 8 * PHOTO_SIZE });
+    expect((await deletedIds()).sort()).toEqual([...exported].sort());
+    expect(await filesExist(camera.id, exported)).toEqual(exported.map(() => false));
+    expect(await filesExist(camera.id, [...before, later])).toEqual([true, true, true]);
+    expect((await summary(app, camera.id)).json()).toEqual({ photos: 3, labelled: 0, bytes: 3 * PHOTO_SIZE });
+    expect((await getExport(app, camera.id, id)).json()).toMatchObject({ photos: 0, bytes: 0 });
+  });
+
+  it('answers a repeated delete with zeros', async () => {
+    const app = await start();
+    const { camera } = await pairCamera(app);
+    await labelledMatch(app, camera.id);
+    const id = await exportId(app, camera.id);
+
+    expect((await deleteExport(app, camera.id, id)).json()).toEqual({ photos: 8, bytes: 8 * PHOTO_SIZE });
+    const again = await deleteExport(app, camera.id, id);
+    expect(again.statusCode).toBe(200);
+    expect(again.json()).toEqual({ photos: 0, bytes: 0 });
+  });
+
+  it('does not count a photo the limit removed before the delete', async () => {
+    const app = await start({ maxBytes: 8 * PHOTO_SIZE });
+    const { camera } = await pairCamera(app);
+    const exported = await labelledMatch(app, camera.id);
+    const id = await exportId(app, camera.id);
+
+    const playing = await newMatch(app);
+    await uploadOk(app, camera.id, photoBody(playing, 1, 0));
+    expect(await deletedIds()).toEqual([exported[0]]);
+
+    expect((await getExport(app, camera.id, id)).json()).toMatchObject({ photos: 7, bytes: 7 * PHOTO_SIZE });
+    expect((await deleteExport(app, camera.id, id)).json()).toEqual({ photos: 7, bytes: 7 * PHOTO_SIZE });
+  });
+
+  it('gives 404 for an unknown camera, an unknown or malformed export and the export of another camera', async () => {
+    const app = await start();
+    const own = await pairCamera(app);
+    const other = await pairCamera(app);
+    await labelledMatch(app, own.camera.id);
+    const id = await exportId(app, own.camera.id);
+
+    for (const [cameraId, exportIdParam] of [
+      ['fedcba9876543210', id],
+      [own.camera.id, randomUUID()],
+      [own.camera.id, 'not-a-uuid'],
+      [own.camera.id, '%E2%80%8B'],
+      [other.camera.id, id],
+    ] as const) {
+      for (const response of [await getExport(app, cameraId, exportIdParam), await deleteExport(app, cameraId, exportIdParam)]) {
+        expect(response.statusCode).toBe(404);
+        expect(errorCode(response)).toBe('not_found');
+      }
+    }
+    expect(await deletedIds()).toEqual([]);
+  });
+
+  it('keeps both export routes app-only', async () => {
+    const app = await start();
+    const { camera, token } = await pairCamera(app);
+    await labelledMatch(app, camera.id);
+    const id = await exportId(app, camera.id);
+
+    for (const response of [await getExport(app, camera.id, id, bearer(token)), await deleteExport(app, camera.id, id, bearer(token))]) {
+      expect(response.statusCode).toBe(403);
+      expect(errorCode(response)).toBe('camera_forbidden');
+    }
+    expect(await deletedIds()).toEqual([]);
+  });
+
+  it('answers 503 photos_disabled on both export routes', async () => {
+    const app = await start(null);
+    const { camera } = await pairCamera(app);
+    for (const response of [await getExport(app, camera.id, randomUUID()), await deleteExport(app, camera.id, randomUUID())]) {
+      expect(response.statusCode).toBe(503);
+      expect(errorCode(response)).toBe('photos_disabled');
+    }
   });
 });

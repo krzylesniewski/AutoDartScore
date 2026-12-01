@@ -1,22 +1,25 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   UploadCameraPhotoRequest,
   type CameraActiveMatch,
   type CameraCalibration,
   type CameraPhoto,
+  type CameraPhotoExport,
+  type CameraPhotoExportDeletion,
   type CameraPhotoSummary,
 } from '@autoscore/schema';
 import { jpegSize } from '@autoscore/vision';
 import { finishedMatchTurns } from './camera-photos/match-turns.js';
-import { photoFileName, photoSessions, type PhotoSession } from './camera-photos/pairing.js';
+import { photoFileName, photoSessions, type PhotoEvent, type PhotoSession } from './camera-photos/pairing.js';
 import { zipStream, type ZipEntry } from './camera-photos/zip.js';
 import { HttpError, invalidRequest, notFound } from './errors.js';
 import type { MatchService } from './match-service.js';
+import type { ReplayedMatch } from './replay.js';
 import type { ReplayCache } from './replay-cache.js';
 import { createSerialQueue } from './serial-queue.js';
-import type { CameraPhotoStore, StoredCameraPhoto } from './store/camera-photo-store.js';
+import type { CameraPhotoExportRecord, CameraPhotoStore, StoredCameraPhoto } from './store/camera-photo-store.js';
 import type { CameraStore } from './store/camera-store.js';
 import type { Store } from './store/store.js';
 
@@ -29,8 +32,10 @@ export interface CameraPhotoService {
   activeMatch(cameraId: string): Promise<CameraActiveMatch>;
   upload(cameraId: string, body: unknown): Promise<{ statusCode: 200 | 201; photo: CameraPhoto }>;
   summary(cameraId: string): Promise<CameraPhotoSummary>;
-  // Strumień ZIP. Błędy (nieznana kamera, wyłączone zdjęcia, odtworzenie gry) wychodzą przed pierwszym bajtem.
-  export(cameraId: string): Promise<AsyncGenerator<Uint8Array>>;
+  // Strumień ZIP i id zapisu eksportu. Błędy (nieznana kamera, wyłączone zdjęcia, odtworzenie gry) wychodzą przed pierwszym bajtem.
+  export(cameraId: string): Promise<{ exportId: string; zip: AsyncGenerator<Uint8Array> }>;
+  findExport(cameraId: string, exportId: string): Promise<CameraPhotoExport>;
+  deleteExport(cameraId: string, exportId: string): Promise<CameraPhotoExportDeletion>;
 }
 
 interface Dependencies {
@@ -41,10 +46,16 @@ interface Dependencies {
   readonly cache: ReplayCache;
   readonly options: PhotoOptions | null;
   readonly now: () => number;
+  readonly matchLockMs: number; // jak w MatchService: tyle po rzutce kończącej grę da się jeszcze cofać
 }
 
-// Jeden klucz dla wszystkich zapisów, bo limit miejsca i sprawdzenie powtórki dotyczą całego katalogu.
+// Jeden klucz dla wszystkich operacji na zdjęciach, bo limit miejsca, sprzątanie i usuwanie dotyczą całego katalogu.
 const UPLOAD_KEY = 'camera-photos';
+
+interface ExportedSession {
+  readonly session: PhotoSession<StoredCameraPhoto>;
+  readonly events: readonly PhotoEvent<StoredCameraPhoto>[];
+}
 
 function photosDisabled(): HttpError {
   return new HttpError(503, 'photos_disabled', 'Photo storage is not configured');
@@ -62,6 +73,10 @@ function isMissingFile(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT';
 }
 
+function sumBytes(list: readonly StoredCameraPhoto[]): number {
+  return list.reduce((sum, photo) => sum + photo.bytes, 0);
+}
+
 // Ten sam format co calibrationJson we froncie (packages/web/src/camera/calibration-file.ts): punkty do 0,1 px.
 export function calibrationJson(calibration: CameraCalibration): string {
   const round = ({ x, y }: { x: number; y: number }) => ({ x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 });
@@ -74,7 +89,16 @@ export function calibrationJson(calibration: CameraCalibration): string {
   return `${JSON.stringify(rounded, null, 2)}\n`;
 }
 
-export function createCameraPhotoService({ photos, cameras, matches, store, cache, options, now }: Dependencies): CameraPhotoService {
+export function createCameraPhotoService({
+  photos,
+  cameras,
+  matches,
+  store,
+  cache,
+  options,
+  now,
+  matchLockMs,
+}: Dependencies): CameraPhotoService {
   const queue = createSerialQueue();
 
   async function activeCamera(cameraId: string) {
@@ -104,67 +128,138 @@ export function createCameraPhotoService({ photos, cameras, matches, store, cach
     return sessions;
   }
 
+  async function removePhoto(dir: string, photo: StoredCameraPhoto): Promise<void> {
+    await rm(path.join(dir, photo.file), { force: true });
+    await photos.markDeleted(photo.id, new Date(now()).toISOString());
+  }
+
   async function prune(maxBytes: number, dir: string): Promise<void> {
     while ((await photos.totalBytes()) > maxBytes) {
       const oldest = await photos.oldest();
       if (oldest === null) {
         return;
       }
-      await rm(path.join(dir, oldest.file), { force: true });
-      await photos.markDeleted(oldest.id, new Date(now()).toISOString());
+      await removePhoto(dir, oldest);
     }
   }
 
-  async function readPhoto(dir: string, photo: StoredCameraPhoto): Promise<Uint8Array | null> {
+  // Zakończonej gry nie ruszamy przed blokadą, bo cofnięcie rzutki może jeszcze zmienić łączenie zdjęć z turami.
+  function resolved(replayed: ReplayedMatch): boolean {
+    if (replayed.abandonment !== null || replayed.endedAt !== null) {
+      return true;
+    }
+    return replayed.finishedAt !== null && now() >= Date.parse(replayed.finishedAt) + matchLockMs;
+  }
+
+  // Zdjęcia, których już nigdy nie da się połączyć z rzutkami. null, gdy grę trzeba zostawić w spokoju.
+  async function unpairedPhotos(cameraId: string, matchId: string): Promise<StoredCameraPhoto[] | null> {
+    const list = await photos.list(cameraId, matchId);
+    const match = await store.findMatch(matchId);
+    if (match === null) {
+      return list;
+    }
+    const replayed = await cache.one(match);
+    if (!resolved(replayed)) {
+      return null;
+    }
+    return photoSessions(match, finishedMatchTurns(replayed), list).length === 0 ? list : null;
+  }
+
+  // Wywoływane tylko w kolejce UPLOAD_KEY.
+  async function sweepUnpaired(): Promise<void> {
+    if (options === null) {
+      return;
+    }
+    for (const { cameraId, matchId } of await photos.liveGroups()) {
+      let unpaired: StoredCameraPhoto[] | null;
+      try {
+        unpaired = await unpairedPhotos(cameraId, matchId);
+      } catch {
+        // Jedna zepsuta gra nie może blokować zdjęć ani ustawień. Jej zdjęcia zostają.
+        continue;
+      }
+      for (const photo of unpaired ?? []) {
+        await removePhoto(options.dir, photo);
+      }
+    }
+  }
+
+  async function fileExists(dir: string, photo: StoredCameraPhoto): Promise<boolean> {
     try {
-      return await readFile(path.join(dir, photo.file));
+      await stat(path.join(dir, photo.file));
+      return true;
     } catch (error) {
       if (isMissingFile(error)) {
-        return null;
+        return false;
       }
       throw error;
     }
   }
 
-  async function* sessionEntries(dir: string, session: PhotoSession<StoredCameraPhoto>, camera: string): AsyncGenerator<ZipEntry> {
+  // Zdarzenia, których oba pliki są na dysku. Ta sama lista idzie do zapisu eksportu i do ZIP.
+  async function exportedSessions(dir: string, cameraId: string): Promise<ExportedSession[]> {
+    const present = new Map<string, boolean>();
+    async function isPresent(photo: StoredCameraPhoto): Promise<boolean> {
+      let known = present.get(photo.id);
+      if (known === undefined) {
+        known = await fileExists(dir, photo);
+        present.set(photo.id, known);
+      }
+      return known;
+    }
+    const result: ExportedSession[] = [];
+    for (const session of await sessionsOf(cameraId)) {
+      const events: PhotoEvent<StoredCameraPhoto>[] = [];
+      for (const event of session.events) {
+        if ((await isPresent(event.before)) && (await isPresent(event.after))) {
+          events.push(event);
+        }
+      }
+      if (events.length > 0) {
+        result.push({ session, events });
+      }
+    }
+    return result;
+  }
+
+  async function* sessionEntries(dir: string, { session, events }: ExportedSession, camera: string): AsyncGenerator<ZipEntry> {
+    // Zdjęcie „przed” to zwykle „po” poprzedniej lotki, więc każde zapisujemy raz.
     const written = new Set<string>();
-    const missing = new Set<string>();
-    const events = [];
-    for (const event of session.events) {
+    const labels = [];
+    for (const event of events) {
       const before = `${photoFileName(event.turn, event.dart - 1)}.jpg`;
       const after = `${event.id}.jpg`;
-      // Zdjęcie „przed” to zwykle „po” poprzedniej lotki, więc każde czytamy najwyżej raz.
-      const files: { photo: StoredCameraPhoto; name: string; data: Uint8Array }[] = [];
       for (const [photo, name] of [
         [event.before, before],
         [event.after, after],
       ] as const) {
-        if (written.has(photo.id) || missing.has(photo.id)) {
+        if (written.has(photo.id)) {
           continue;
         }
-        const data = await readPhoto(dir, photo);
-        if (data === null) {
-          missing.add(photo.id);
-        } else {
-          files.push({ photo, name, data });
-        }
-      }
-      if (missing.has(event.before.id) || missing.has(event.after.id)) {
-        continue;
-      }
-      for (const { photo, name, data } of files) {
         written.add(photo.id);
+        const data = await readFile(path.join(dir, photo.file));
         yield { name: `${session.name}/${name}`, modifiedAt: new Date(photo.receivedAt), data };
       }
-      events.push({ id: event.id, before, after, expected: event.expected });
-    }
-    if (events.length === 0) {
-      return;
+      labels.push({ id: event.id, before, after, expected: event.expected });
     }
     const modifiedAt = new Date(now());
-    const labels = { session: session.name, recordedAt: session.firstPhoto.takenAt, camera, events };
-    yield { name: `${session.name}/labels.json`, modifiedAt, data: Buffer.from(`${JSON.stringify(labels, null, 2)}\n`) };
+    const file = { session: session.name, recordedAt: session.firstPhoto.takenAt, camera, events: labels };
+    yield { name: `${session.name}/labels.json`, modifiedAt, data: Buffer.from(`${JSON.stringify(file, null, 2)}\n`) };
     yield { name: `${session.name}/calibration.json`, modifiedAt, data: Buffer.from(calibrationJson(session.calibration)) };
+  }
+
+  // Wspólne sprawdzenia tras eksportu. Id spoza bazy, także o złym formacie, i eksport innej kamery dają 404.
+  async function ownExport(cameraId: string, exportId: string): Promise<{ dir: string; record: CameraPhotoExportRecord }> {
+    await activeCamera(cameraId);
+    if (options === null) {
+      throw photosDisabled();
+    }
+    await sweepUnpaired();
+    const record = await photos.findExport(exportId);
+    if (record === null || record.cameraId !== cameraId) {
+      throw notFound(`Photo export ${exportId}`);
+    }
+    return { dir: options.dir, record };
   }
 
   return {
@@ -187,6 +282,7 @@ export function createCameraPhotoService({ photos, cameras, matches, store, cach
         if (options === null) {
           throw photosDisabled();
         }
+        await sweepUnpaired();
         const parsed = UploadCameraPhotoRequest.safeParse(body);
         if (!parsed.success) {
           throw invalidRequest(parsed.error.issues);
@@ -254,31 +350,59 @@ export function createCameraPhotoService({ photos, cameras, matches, store, cach
       });
     },
 
-    async summary(cameraId) {
-      await activeCamera(cameraId);
-      const list = await photos.list(cameraId);
-      const sessions = await sessionsOf(cameraId);
-      return {
-        photos: list.length,
-        labelled: sessions.reduce((sum, session) => sum + session.events.length, 0),
-        bytes: list.reduce((sum, photo) => sum + photo.bytes, 0),
-      };
+    summary(cameraId) {
+      return queue(UPLOAD_KEY, async () => {
+        await activeCamera(cameraId);
+        await sweepUnpaired();
+        const list = await photos.list(cameraId);
+        const sessions = await sessionsOf(cameraId);
+        return {
+          photos: list.length,
+          labelled: sessions.reduce((sum, session) => sum + session.events.length, 0),
+          bytes: sumBytes(list),
+        };
+      });
     },
 
     async export(cameraId) {
-      const camera = await activeCamera(cameraId);
-      if (options === null) {
-        throw photosDisabled();
-      }
-      const { dir } = options;
-      const sessions = await sessionsOf(cameraId);
-      const name = camera.name ?? camera.id;
+      const { exportId, dir, name, sessions } = await queue(UPLOAD_KEY, async () => {
+        const camera = await activeCamera(cameraId);
+        if (options === null) {
+          throw photosDisabled();
+        }
+        await sweepUnpaired();
+        const { dir } = options;
+        const sessions = await exportedSessions(dir, cameraId);
+        const photoIds = new Set(sessions.flatMap(({ events }) => events.flatMap((event) => [event.before.id, event.after.id])));
+        const exportId = randomUUID();
+        await photos.insertExport({ id: exportId, cameraId, createdAt: new Date(now()).toISOString() }, [...photoIds]);
+        return { exportId, dir, name: camera.name ?? camera.id, sessions };
+      });
       async function* entries(): AsyncGenerator<ZipEntry> {
         for (const session of sessions) {
           yield* sessionEntries(dir, session, name);
         }
       }
-      return zipStream(entries());
+      return { exportId, zip: zipStream(entries()) };
+    },
+
+    findExport(cameraId, exportId) {
+      return queue(UPLOAD_KEY, async () => {
+        const { record } = await ownExport(cameraId, exportId);
+        const list = await photos.exportPhotos(record.id);
+        return { ...record, photos: list.length, bytes: sumBytes(list) };
+      });
+    },
+
+    deleteExport(cameraId, exportId) {
+      return queue(UPLOAD_KEY, async () => {
+        const { dir, record } = await ownExport(cameraId, exportId);
+        const list = await photos.exportPhotos(record.id);
+        for (const photo of list) {
+          await removePhoto(dir, photo);
+        }
+        return { photos: list.length, bytes: sumBytes(list) };
+      });
     },
   };
 }

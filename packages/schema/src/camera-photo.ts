@@ -50,3 +50,23 @@ export const CameraPhotoSummary = z.object({
   bytes: z.int().min(0),
 });
 export type CameraPhotoSummary = z.infer<typeof CameraPhotoSummary>;
+
+// Nagłówek odpowiedzi eksportu ZIP z id zapisu eksportu. Po nim front usuwa dokładnie pobrane zdjęcia.
+export const CAMERA_PHOTO_EXPORT_HEADER = 'x-autoscore-export-id';
+
+// photos i bytes liczą zdjęcia eksportu, które są jeszcze na serwerze, czyli to, co zwolni usunięcie.
+export const CameraPhotoExport = z.object({
+  id: z.uuid(),
+  cameraId: z.string().min(1),
+  createdAt: z.iso.datetime(),
+  photos: z.int().min(0),
+  bytes: z.int().min(0),
+});
+export type CameraPhotoExport = z.infer<typeof CameraPhotoExport>;
+
+// Ile zdjęć i bajtów zwolniło to jedno wywołanie.
+export const CameraPhotoExportDeletion = z.object({
+  photos: z.int().min(0),
+  bytes: z.int().min(0),
+});
+export type CameraPhotoExportDeletion = z.infer<typeof CameraPhotoExportDeletion>;

@@ -144,7 +144,7 @@ export interface CameraCalibrationsTable {
   created_at: string;
 }
 
-// Wiersz dopisujemy raz. Jedyna zmiana to deleted_at, gdy limit miejsca usunie plik. file jest względny do katalogu zdjęć.
+// Wiersz dopisujemy raz. Jedyna zmiana to deleted_at, gdy limit miejsca, sprzątanie albo usunięcie eksportu usunie plik. file jest względny do katalogu zdjęć.
 // image_width, image_height i p1-p4 to kalibracja w pikselach wycinka, jak w camera_calibrations.
 // series to numer serii zdjęć w grze według telefonu, a nie numer tury.
 export interface CameraPhotosTable {
@@ -170,6 +170,18 @@ export interface CameraPhotosTable {
   deleted_at: string | null;
 }
 
+// Zapis jednego eksportu ZIP. Pozycje to zdjęcia, które trafiły do pliku, żeby dało się potem usunąć dokładnie je.
+export interface CameraPhotoExportsTable {
+  id: string;
+  camera_id: string;
+  created_at: string;
+}
+
+export interface CameraPhotoExportItemsTable {
+  export_id: string;
+  photo_id: string;
+}
+
 export interface Database {
   players: PlayersTable;
   player_changes: PlayerChangesTable;
@@ -183,6 +195,8 @@ export interface Database {
   cameras: CamerasTable;
   camera_calibrations: CameraCalibrationsTable;
   camera_photos: CameraPhotosTable;
+  camera_photo_exports: CameraPhotoExportsTable;
+  camera_photo_export_items: CameraPhotoExportItemsTable;
 }
 
 export function openDatabase(path: string): Kysely<Database> {

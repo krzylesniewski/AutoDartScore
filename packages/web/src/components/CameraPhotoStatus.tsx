@@ -1,7 +1,9 @@
 import type { CameraPhotoSummary } from '@autoscore/schema';
 import { useEffect, useState } from 'react';
 import { downloadCameraPhotos, getCameraPhotoSummary } from '../api/client';
+import { formatMegabytes } from '../game/format-stat';
 import { pl } from '../i18n/pl';
+import { DeleteCameraPhotosDialog } from './DeleteCameraPhotosDialog';
 import { CameraIcon, WarningIcon } from './icons';
 import { Notice } from './Notice';
 
@@ -24,11 +26,15 @@ function saveBlob(blob: Blob, fileName: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-// Licznik zdjęć jednego telefonu i pobranie oznaczonego zestawu. Błąd licznika nie blokuje pobrania ani odłączenia.
+// Licznik zdjęć jednego telefonu, pobranie oznaczonego zestawu i usunięcie pobranych zdjęć z serwera. Błąd licznika
+// nie blokuje pobrania ani odłączenia. Id eksportu jest tylko w stanie, więc po wyjściu z ekranu przycisk usuwania znika.
 export function CameraPhotoStatus({ cameraId, name }: CameraPhotoStatusProps) {
   const [state, setState] = useState<SummaryState>({ status: 'loading' });
+  const [reloads, setReloads] = useState(0);
   const [downloading, setDownloading] = useState(false);
   const [downloadFailed, setDownloadFailed] = useState(false);
+  const [exportId, setExportId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -47,14 +53,15 @@ export function CameraPhotoStatus({ cameraId, name }: CameraPhotoStatusProps) {
     return () => {
       active = false;
     };
-  }, [cameraId]);
+  }, [cameraId, reloads]);
 
   function download(): void {
     setDownloading(true);
     setDownloadFailed(false);
     downloadCameraPhotos(cameraId).then(
-      (blob) => {
+      ({ blob, exportId: downloaded }) => {
         saveBlob(blob, `autoscore-photos-${cameraId}.zip`);
+        setExportId(downloaded);
         setDownloading(false);
       },
       () => {
@@ -64,15 +71,24 @@ export function CameraPhotoStatus({ cameraId, name }: CameraPhotoStatusProps) {
     );
   }
 
+  function deleted(): void {
+    setDeleting(false);
+    setExportId(null);
+    setReloads((count) => count + 1);
+  }
+
   const nothingLabelled = state.status === 'loading' || (state.status === 'ready' && state.summary.labelled === 0);
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
         {state.status === 'ready' && (
-          <span className="flex items-center gap-2 text-[15px] text-(--color-text-sub)">
-            <CameraIcon className="shrink-0" />
-            {pl.cameraPhotoCount(state.summary.photos, state.summary.labelled)}
-          </span>
+          <>
+            <span className="flex items-center gap-2 text-[15px] text-(--color-text-sub)">
+              <CameraIcon className="shrink-0" />
+              {pl.cameraPhotoCount(state.summary.photos, state.summary.labelled)}
+            </span>
+            <span className="text-[15px] text-(--color-text-sub)">{pl.cameraPhotoSpace(formatMegabytes(state.summary.bytes))}</span>
+          </>
         )}
         {state.status === 'error' && (
           <span className="flex items-center gap-2 text-[15px] text-(--color-text-sub)">
@@ -89,8 +105,21 @@ export function CameraPhotoStatus({ cameraId, name }: CameraPhotoStatusProps) {
         >
           {downloading ? pl.cameraPhotoDownloading : pl.cameraPhotoDownload}
         </button>
+        {exportId !== null && (
+          <button
+            type="button"
+            aria-label={pl.cameraPhotoDeleteNamed(name)}
+            onClick={() => setDeleting(true)}
+            className="sc-btn sc-btn--outline min-h-11 px-4"
+          >
+            {pl.cameraPhotoDelete}
+          </button>
+        )}
       </div>
       {downloadFailed && <Notice text={pl.cameraPhotoDownloadFailed} />}
+      {deleting && exportId !== null && (
+        <DeleteCameraPhotosDialog cameraId={cameraId} exportId={exportId} onDeleted={deleted} onCancel={() => setDeleting(false)} />
+      )}
     </div>
   );
 }

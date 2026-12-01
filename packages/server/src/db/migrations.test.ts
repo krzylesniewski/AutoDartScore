@@ -15,6 +15,8 @@ describe('migrateToLatest', () => {
     const tables = await db.introspection.getTables();
     expect(tables.map((table) => table.name).sort()).toEqual([
       'camera_calibrations',
+      'camera_photo_export_items',
+      'camera_photo_exports',
       'camera_photos',
       'cameras',
       'match_events',
@@ -673,6 +675,102 @@ describe('migrateToLatest', () => {
       const summary = await app.inject({ method: 'GET', url: '/cameras/0123456789abcdef/photos' });
       expect(summary.statusCode).toBe(200);
       expect(summary.json()).toEqual({ photos: 0, labelled: 0, bytes: 0 });
+    } finally {
+      await app.close();
+      await db.destroy();
+    }
+  });
+
+  it('adds the export tables under 0012_camera_photo_exports and keeps a photo saved under 0011_camera_photos', async () => {
+    const db = openDatabase(':memory:');
+    await migrateTo(db, '0011_camera_photos');
+    const at = '2026-12-01T18:00:00.000Z';
+    await db
+      .insertInto('cameras')
+      .values({
+        id: '0123456789abcdef',
+        name: 'iPhone',
+        token_hash: 'h'.repeat(64),
+        paired_at: at,
+        last_seen_at: at,
+        disconnected_at: null,
+      })
+      .execute();
+    await db
+      .insertInto('matches')
+      .values({
+        id: 'm1',
+        type: 'match',
+        practice_mode: null,
+        starting_score: 301,
+        legs_to_win: 1,
+        first_player_index: 0,
+        counts_to_stats: 1,
+        checkout_range: null,
+        checkout_seed: null,
+        checkout_rule: null,
+        created_at: at,
+      })
+      .execute();
+    await db
+      .insertInto('players')
+      .values([
+        { id: 'p1', name: 'Anna', avatar: null, color: 1, guest: 0, created_at: at },
+        { id: 'p2', name: 'Bartek', avatar: null, color: 2, guest: 0, created_at: at },
+      ])
+      .execute();
+    await db
+      .insertInto('match_players')
+      .values([
+        { match_id: 'm1', player_id: 'p1', position: 0 },
+        { match_id: 'm1', player_id: 'p2', position: 1 },
+      ])
+      .execute();
+    const photo = {
+      id: '0b8f7a52-6d55-4c1e-9d2a-1f0e3c4b5a69',
+      camera_id: '0123456789abcdef',
+      match_id: 'm1',
+      series: 1,
+      dart: 0,
+      taken_at: at,
+      received_at: at,
+      image_width: 400,
+      image_height: 300,
+      p1_x: 180,
+      p1_y: 20,
+      p2_x: 370,
+      p2_y: 140,
+      p3_x: 210,
+      p3_y: 280,
+      p4_x: 30,
+      p4_y: 160,
+      bytes: 900,
+      file: '0123456789abcdef/0b8f7a52-6d55-4c1e-9d2a-1f0e3c4b5a69.jpg',
+      deleted_at: null,
+    };
+    await db.insertInto('camera_photos').values(photo).execute();
+
+    await migrateToLatest(db);
+    const tables = await db.introspection.getTables();
+    const columns = (name: string) =>
+      tables.find((table) => table.name === name)?.columns.map((column) => [column.name, column.dataType.toLowerCase(), column.isNullable]);
+    expect(columns('camera_photo_exports')).toEqual([
+      ['id', 'text', false],
+      ['camera_id', 'text', false],
+      ['created_at', 'text', false],
+    ]);
+    expect(columns('camera_photo_export_items')).toEqual([
+      ['export_id', 'text', false],
+      ['photo_id', 'text', false],
+    ]);
+    expect(await db.selectFrom('camera_photos').selectAll().execute()).toEqual([photo]);
+    expect(await db.selectFrom('camera_photo_exports').selectAll().execute()).toEqual([]);
+
+    const app = await buildApp({ db, auth: null, random: () => 0 });
+    try {
+      const summary = await app.inject({ method: 'GET', url: '/cameras/0123456789abcdef/photos' });
+      expect(summary.statusCode).toBe(200);
+      expect(summary.json()).toEqual({ photos: 1, labelled: 0, bytes: 900 });
     } finally {
       await app.close();
       await db.destroy();

@@ -2,11 +2,18 @@ import type { CameraCalibration, CameraPhoto } from '@autoscore/schema';
 import type { Kysely, Selectable } from 'kysely';
 import type { CameraPhotosTable, Database } from '../db/database.js';
 
-// Wiersze tylko dopisujemy. Jedyna aktualizacja to deleted_at, gdy limit miejsca usunie plik zdjęcia.
+// Wiersze zdjęć i eksportów tylko dopisujemy. Jedyna aktualizacja to deleted_at zdjęcia, gdy jego plik usunie limit miejsca,
+// sprzątanie zdjęć bez etykiet albo usunięcie pobranego eksportu.
 
 export interface StoredCameraPhoto extends CameraPhoto {
   readonly calibration: CameraCalibration; // kalibracja w pikselach wycinka
   readonly file: string; // względem katalogu zdjęć
+}
+
+export interface CameraPhotoExportRecord {
+  readonly id: string;
+  readonly cameraId: string;
+  readonly createdAt: string;
 }
 
 export interface CameraPhotoStore {
@@ -18,7 +25,15 @@ export interface CameraPhotoStore {
   oldest(): Promise<StoredCameraPhoto | null>;
   totalBytes(): Promise<number>;
   markDeleted(id: string, at: string): Promise<void>;
+  // Pary kamera i gra z co najmniej jednym nieusuniętym zdjęciem.
+  liveGroups(): Promise<{ cameraId: string; matchId: string }[]>;
+  insertExport(record: CameraPhotoExportRecord, photoIds: readonly string[]): Promise<void>;
+  findExport(id: string): Promise<CameraPhotoExportRecord | null>;
+  // Nieusunięte zdjęcia eksportu, w kolejności received_at, id.
+  exportPhotos(exportId: string): Promise<StoredCameraPhoto[]>;
 }
+
+const EXPORT_ITEMS_BATCH = 500;
 
 function toPhoto(row: Selectable<CameraPhotosTable>): StoredCameraPhoto {
   return {
@@ -112,6 +127,53 @@ export function createCameraPhotoStore(db: Kysely<Database>): CameraPhotoStore {
 
     async markDeleted(id, at) {
       await db.updateTable('camera_photos').set({ deleted_at: at }).where('id', '=', id).where('deleted_at', 'is', null).execute();
+    },
+
+    async liveGroups() {
+      const rows = await db
+        .selectFrom('camera_photos')
+        .select(['camera_id', 'match_id'])
+        .where('deleted_at', 'is', null)
+        .distinct()
+        .orderBy('camera_id')
+        .orderBy('match_id')
+        .execute();
+      return rows.map((row) => ({ cameraId: row.camera_id, matchId: row.match_id }));
+    },
+
+    async insertExport(record, photoIds) {
+      await db.transaction().execute(async (trx) => {
+        await trx
+          .insertInto('camera_photo_exports')
+          .values({ id: record.id, camera_id: record.cameraId, created_at: record.createdAt })
+          .execute();
+        // Paczkami, bo jedno zapytanie ma ograniczoną liczbę parametrów.
+        for (let start = 0; start < photoIds.length; start += EXPORT_ITEMS_BATCH) {
+          const batch = photoIds.slice(start, start + EXPORT_ITEMS_BATCH);
+          await trx
+            .insertInto('camera_photo_export_items')
+            .values(batch.map((photoId) => ({ export_id: record.id, photo_id: photoId })))
+            .execute();
+        }
+      });
+    },
+
+    async findExport(id) {
+      const row = await db.selectFrom('camera_photo_exports').selectAll().where('id', '=', id).executeTakeFirst();
+      return row === undefined ? null : { id: row.id, cameraId: row.camera_id, createdAt: row.created_at };
+    },
+
+    async exportPhotos(exportId) {
+      const rows = await db
+        .selectFrom('camera_photo_export_items')
+        .innerJoin('camera_photos', 'camera_photos.id', 'camera_photo_export_items.photo_id')
+        .selectAll('camera_photos')
+        .where('camera_photo_export_items.export_id', '=', exportId)
+        .where('camera_photos.deleted_at', 'is', null)
+        .orderBy('camera_photos.received_at')
+        .orderBy('camera_photos.id')
+        .execute();
+      return rows.map(toPhoto);
     },
   };
 }
