@@ -106,7 +106,7 @@ Przeniesienie C4 z `feat/camera` (status `pending`, pole `review`, `flag`, `veri
 
 ### F9: okno niepewnej lotki na laptopie (web)
 
-Przeniesienie C5 (slot `pending`, potwierdzenie, poprawka, „Do weryfikacji”) i okno z sekcji „Ekrany” na ekranie gry: kadr ze zdjęcia z F6 z zaznaczonym grotem, kandydaci, „Pudło lub odbita”, „Inne pole”. Zrzuty w trzech rozmiarach.
+Przeniesienie C5 (slot `pending`, potwierdzenie, poprawka, „Do weryfikacji”) i okno z sekcji „Ekrany” na ekranie gry: kandydaci, „Pudło lub odbita”, „Inne pole”. Bez kadru ze zdjęcia i bez zaślepki na niego: w trakcie gry zdjęcie nie jest jeszcze połączone z rzutką, a grot poda dopiero detektor, więc kadr dochodzi w F12 (decyzja autora 2026-12-01). Zrzuty w trzech rozmiarach.
 
 ### F10: okno niepewnej lotki na telefonie (web, server)
 
@@ -116,9 +116,9 @@ To samo okno w trybie pracy telefonu; telefon dostaje `throw_flagged` i `throw_v
 
 **Warunek startu:** zestaw z F6 ma co najmniej 50 oznaczonych lotek, także double, triple, Outer Bull, Bull i lotki przy drucie. Lokalizacja grotu (nie środka lotki) na różnicy zdjęć przed/po, przejście przez homografię, trafienie, `confidence`, do trzech kandydatów i `review.reason` (`near_wire`, `low_confidence`, `occlusion`). Implementacja interfejsu `Detector` z F1, uruchamiana w Web Workerze. Wynik ewaluacji na całym zestawie w opisie PR-a: poprawne / do potwierdzenia / błędne. Kryterium: zero błędnych z wysoką `confidence` ważniejsze niż mało „do potwierdzenia”.
 
-### F12: trafienia z telefonu na żywo (web, vision)
+### F12: trafienia z telefonu na żywo (web, vision, server)
 
-Telefon w trybie pracy uruchamia detektor na każdym zdjęciu z F6 i wysyła `HitEvent` do aktywnego meczu (`source: phone-<cameraId>`, `eventId` UUID, ponowienie bez dublowania). Ręczna korekta na laptopie wygrywa (zasada 5). „Sprawdź lotkę” w kreatorze: wbij lotkę, telefon pokazuje, co odczytał. Przełącznik na laptopie „Rzuty z kamery” (włączony, gdy telefon jest sparowany i skalibrowany) pozwala wrócić do samego ręcznego wpisu.
+Telefon w trybie pracy uruchamia detektor na każdym zdjęciu z F6 i wysyła `HitEvent` do aktywnego meczu (`source: phone-<cameraId>`, `eventId` UUID, ponowienie bez dublowania). Ręczna korekta na laptopie wygrywa (zasada 5). „Sprawdź lotkę” w kreatorze: wbij lotkę, telefon pokazuje, co odczytał. Przełącznik na laptopie „Rzuty z kamery” (włączony, gdy telefon jest sparowany i skalibrowany) pozwala wrócić do samego ręcznego wpisu. Kadr w oknie niepewnej lotki (decyzja autora 2026-12-01, przeniesiony z F9): trafienie z telefonu niesie zdjęcie z F6, serwer udostępnia zdjęcie rzutki w trakcie gry (endpoint tylko dla zalogowanej aplikacji i tokenu `camera` tego meczu), a okno na laptopie i na telefonie pokazuje wycinek zdjęcia z zaznaczonym grotem (`review.tip`).
 
 ### F13: testy e2e i dokumentacja (e2e, docs)
 
