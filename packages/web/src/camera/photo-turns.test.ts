@@ -246,6 +246,25 @@ describe('photo series turns', () => {
     expect(game.turns()).toEqual([null, 2, null, 4]);
   });
 
+  // Znane ograniczenie, które czeka na decyzję. Test pokazuje dzisiejsze zachowanie, a nie pożądane.
+  it('numbers every later series one turn too low when each score comes after the next turn’s last dart', () => {
+    const game = started();
+    game.pullBeforeScore();
+    game.pullBeforeScore();
+    // Od tury 3 wynik każdej tury trafia na serwer po trzeciej lotce następnej tury, przed jej wyjęciem.
+    for (let turn = 3; turn <= 8; turn += 1) {
+      game.dart();
+      game.dart();
+      game.dart();
+      if (turn >= 4) {
+        game.enter();
+      }
+      game.wait(1000);
+      game.removal();
+    }
+    expect(game.turns()).toEqual([null, 2, 3, null, 4, 5, 6, 7]);
+  });
+
   it('leaves a series unnumbered without a fresh answer before a dart or after the removal', () => {
     const stale = started();
     stale.scoreBeforePull();

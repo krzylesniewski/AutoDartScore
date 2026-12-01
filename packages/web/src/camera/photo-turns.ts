@@ -121,6 +121,9 @@ export function withRemoval(
 // albo po nim, więc przy wyjęciu otwarta tura to R albo R + 1. Za niski numer daje tylko odpowiedź sprzed ostatniej
 // lotki bez wyniku poprzedniej tury. Wtedy numer nie jest większy niż otwarta tura sprzed lotek wcześniejszej serii,
 // gdy ta seria to lotki poprzedniej tury z jej numerem. Dlatego pierwsza seria bez wcześniejszej nie dostaje numeru.
+// Gdy wynik co turę trafia na serwer dopiero po ostatniej lotce następnej tury, odpowiedzi serwera wyglądają jak przy
+// wpisie przed wyjęciem, tylko przesunięte o turę. Ta reguła odrzuca wtedy najwyżej pierwszą taką serię, a dalsze
+// dostają numer o jeden za niski.
 function seriesTurn(series: PhotoSeries, endTurn: number | null, seen: number | null, checked: boolean): number | null {
   const { darts, firstTurn, lastTurn } = series;
   if (darts === 0 || firstTurn === null || lastTurn === null || endTurn === null || firstTurn !== lastTurn) {
