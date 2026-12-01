@@ -155,7 +155,7 @@ export function CalibrationStep({ stream, cameraId, token, screenMayDim }: Calib
     <div className="flex min-w-0 flex-col gap-4">
       {still && result && <CalibrationEditor image={still} draft={draft} result={result} onDraftChange={changeDraft} />}
       {result?.status === 'valid' && <CalibrationChecklist angle={result.angle} framePercent={result.framePercent} />}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <button type="button" onClick={() => setRetaking(true)} className="sc-btn sc-btn--outline min-h-11">
           <CameraIcon />
           {pl.calibrationRetake}
