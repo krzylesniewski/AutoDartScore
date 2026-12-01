@@ -111,6 +111,23 @@ describe('usePhotoCollector', () => {
     expect(result.current.lastPhoto).toEqual({ url: 'blob:photo', series: 2, dart: 1 });
   });
 
+  it('sends the series opened at the watch start without the empty board, because darts may still be in the board', async () => {
+    renderCollector();
+    await step(0);
+    events.push({ kind: 'start', frame });
+    await step(1000);
+    await dart(1);
+    await dart(2);
+    await removal();
+    await dart(1);
+    expect(sent()).toEqual([
+      ['c1', 'cam', 'm1', 1, 1],
+      ['c1', 'cam', 'm1', 1, 2],
+      ['c1', 'cam', 'm1', 2, 0],
+      ['c1', 'cam', 'm1', 2, 1],
+    ]);
+  });
+
   it('does not send a series without darts', async () => {
     renderCollector();
     await step(0);

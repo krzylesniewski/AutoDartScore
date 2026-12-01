@@ -22,9 +22,12 @@ export interface DartWatcherOptions {
   readonly removalMs?: number; // tyle ms ruchu (ręka przed tarczą) oznacza wyjmowanie lotek
 }
 
-// frame to stała klatka, po której przyszło zdarzenie.
+// frame to stała klatka, po której przyszło zdarzenie. start to pierwsze odniesienie po utworzeniu albo reset(),
+// bez widzianego wyjęcia, więc w tarczy mogą jeszcze tkwić lotki.
 export type WatchEvent =
-  { readonly kind: 'cleared'; readonly frame: Frame } | { readonly kind: 'dart'; readonly dart: 1 | 2 | 3; readonly frame: Frame };
+  | { readonly kind: 'start'; readonly frame: Frame }
+  | { readonly kind: 'cleared'; readonly frame: Frame }
+  | { readonly kind: 'dart'; readonly dart: 1 | 2 | 3; readonly frame: Frame };
 
 export interface DartWatcher {
   push(frame: Frame): WatchEvent | null;
@@ -65,7 +68,11 @@ export function createDartWatcher(options: DartWatcherOptions = {}): DartWatcher
     settled = true;
     const lastEpisode = episode;
     episode = null;
-    if (reference === null || (lastEpisode !== null && lastEpisode.end - lastEpisode.start >= removalMs)) {
+    if (reference === null) {
+      reference = frame;
+      return { kind: 'start', frame };
+    }
+    if (lastEpisode !== null && lastEpisode.end - lastEpisode.start >= removalMs) {
       reference = frame;
       darts = 0;
       return { kind: 'cleared', frame };

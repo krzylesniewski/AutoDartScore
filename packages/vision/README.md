@@ -94,7 +94,7 @@ Progi baseline (`ANALYSIS_WIDTH`, `ANALYSIS_HEIGHT`, `MIN_EVENT_CHANGE`, `LARGE_
 `createDartWatcher(options?)` (`dart-watcher.ts`) dostaje kolejne klatki analizy wycinka tarczy (`WATCH_FRAME_WIDTH` × `WATCH_FRAME_HEIGHT`, czyli 320×180) i zwraca zdarzenie albo `null`. Czas płynie tylko z `frame.timestamp`.
 
 - Ruch to zmiana między kolejnymi klatkami co najmniej `MIN_EVENT_CHANGE`. Obraz jest stały po `stillMs` (domyślnie 600 ms) bez ruchu. Epizod ruchu trwa od pierwszej do ostatniej klatki z ruchem.
-- Pierwsza stała klatka (na starcie i po `reset()`) staje się odniesieniem i daje `cleared`.
+- Pierwsza stała klatka (na starcie i po `reset()`) staje się odniesieniem i daje `start`. Obserwator nie widział wtedy wyjęcia, więc w tarczy mogą tkwić lotki, a ich szybkie wyjęcie (krócej niż `removalMs`) da `dart`.
 - Epizod ruchu trwający co najmniej `removalMs` (domyślnie 1500 ms, ręka przed tarczą) daje `cleared` i zeruje licznik lotek.
 - Inaczej stała klatka jest porównana z odniesieniem regułami baseline. Zmiana w jednym miejscu to lotka: `dart` z kolejnym numerem 1-3, a klatka staje się odniesieniem. Czwarta i dalsza lotka przed `cleared` nie daje zdarzenia, ale też przesuwa odniesienie. Zmiana całego kadru (ekspozycja, autofocus) po cichu staje się odniesieniem. Brak zmiany i zmiana w mniej niż `MIN_ACTIVE_CELLS` kratkach nie dają niczego i nie przesuwają odniesienia.
 - Zmiana rozmiaru klatki bez `reset()` daje błąd.

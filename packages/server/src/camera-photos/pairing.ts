@@ -63,6 +63,11 @@ export function photoSessions<P extends PairablePhoto>(
   }
 
   for (const { turn, hits, photos: byDart } of turns === null ? [] : (matchPairs(turns, photos) ?? [])) {
+    // Telefon pomija pustą tarczę w serii po starcie obserwacji, bo nie widział wyjęcia, a szybkie wyjęcie starych
+    // lotek wygląda wtedy jak lotka 1. Taka seria liczy się do porównania, ale jej zdjęcia nie mają pewnych etykiet.
+    if (!byDart.has(0)) {
+      continue;
+    }
     hits.forEach((hit, index) => {
       const dart = index + 1;
       const after = byDart.get(dart);

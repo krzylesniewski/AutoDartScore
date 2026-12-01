@@ -162,6 +162,13 @@ export function usePhotoCollector({ video, live, cameraId, token, calibration }:
       const photo = capture(element, area);
       // Zdarzenia idą po kolei, żeby zdjęcia trafiły do serii, w której powstały, także gdy odpowiedź serwera się spóźnia.
       steps.current = steps.current.then(() => {
+        // Po starcie obserwacji w tarczy mogą tkwić lotki, których wyjęcie wyglądałoby jak lotka 1. Seria idzie bez
+        // zdjęcia pustej tarczy, więc serwer liczy ją do porównania, ale nie daje jej etykiet.
+        if (event.kind === 'start') {
+          series.current = withRemoval(series.current);
+          emptyBoard.current = null;
+          return;
+        }
         if (event.kind === 'cleared') {
           series.current = withRemoval(series.current);
           emptyBoard.current = photo;

@@ -147,8 +147,9 @@ describe('photoSessions', () => {
     expect(photoSessions(MATCH, matchTurns, photos())).toEqual([]);
   });
 
-  it('skips an event without its before photo but keeps the rest of the match', () => {
-    expect(ids(photoSessions(MATCH, LEG_301, [...series(1, 3).slice(1), ...series(2, 3)]))).toEqual(LEG_301_IDS.slice(1));
+  // Tak wysyła telefon serię po starcie obserwacji. Jej lotka 1 mogła być szybkim wyjęciem starych lotek.
+  it('counts a series without the empty board but gives it no labels and keeps the rest of the match', () => {
+    expect(ids(photoSessions(MATCH, LEG_301, [...series(1, 3).slice(1), ...series(2, 3)]))).toEqual(LEG_301_IDS.slice(3));
   });
 
   it('skips an event whose before photo has another crop calibration and splits sessions by calibration', () => {

@@ -632,6 +632,22 @@ describe('GET /cameras/:cameraId/photos/export', () => {
     expect((await summary(app, camera.id)).json()).toMatchObject({ labelled: 6 });
   });
 
+  // Telefon zaczął obserwować z lotkami w tarczy, a ich szybkie wyjęcie wyszło jako lotka 1 serii 1.
+  // Seria po starcie obserwacji przychodzi bez pustej tarczy.
+  it('gives no labels to the series opened at the watch start but still counts it', async () => {
+    const app = await start();
+    const { camera } = await pairCamera(app);
+    const matchId = await newMatch(app);
+    for (const dart of [1, 2, 3]) {
+      await uploadOk(app, camera.id, photoBody(matchId, 1, dart));
+    }
+    await series(app, camera.id, matchId, 2, 3);
+    await throwDarts(app, matchId, LEG_301);
+
+    expect(await exportedIds(app, camera.id)).toEqual(LEG_301_IDS.slice(3));
+    expect((await summary(app, camera.id)).json()).toMatchObject({ photos: 7, labelled: 3 });
+  });
+
   it('leaves an abandoned match unlabelled and exports only labelled matches', async () => {
     const app = await start();
     const { camera } = await pairCamera(app);

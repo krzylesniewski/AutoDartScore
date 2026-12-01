@@ -86,14 +86,14 @@ class Scene {
   }
 
   kinds(): string[] {
-    return this.events.map((event) => (event.kind === 'dart' ? `dart ${event.dart}` : 'cleared'));
+    return this.events.map((event) => (event.kind === 'dart' ? `dart ${event.dart}` : event.kind));
   }
 }
 
 function started(): Scene {
   const scene = new Scene();
   scene.wait(1000);
-  expect(scene.kinds()).toEqual(['cleared']);
+  expect(scene.kinds()).toEqual(['start']);
   return scene;
 }
 
@@ -102,16 +102,16 @@ describe('createDartWatcher', () => {
     expect([WATCH_FRAME_WIDTH, WATCH_FRAME_HEIGHT]).toEqual([320, 180]);
   });
 
-  it('makes the first still frame the reference and emits cleared after stillMs', () => {
+  it('makes the first still frame the reference and emits start after stillMs', () => {
     const scene = new Scene();
     expect(scene.tick()).toBeNull();
     expect(scene.tick()).toBeNull();
     expect(scene.tick()).toBeNull();
     const event = scene.tick();
-    expect(event?.kind).toBe('cleared');
+    expect(event?.kind).toBe('start');
     expect(event?.frame.timestamp).toBe(750);
     scene.wait(2000);
-    expect(scene.kinds()).toEqual(['cleared']);
+    expect(scene.kinds()).toEqual(['start']);
   });
 
   it('numbers darts 1, 2 and 3, each once the image is still for stillMs', () => {
@@ -122,7 +122,7 @@ describe('createDartWatcher', () => {
       scene.wait(2000);
       expect(scene.events.at(-1)?.at).toBe(landed + 750);
     }
-    expect(scene.kinds()).toEqual(['cleared', 'dart 1', 'dart 2', 'dart 3']);
+    expect(scene.kinds()).toEqual(['start', 'dart 1', 'dart 2', 'dart 3']);
   });
 
   it('emits nothing before stillMs and nothing while the motion continues', () => {
@@ -130,19 +130,29 @@ describe('createDartWatcher', () => {
     scene.rects.push(DART_1);
     scene.tick();
     scene.tick();
-    expect(scene.kinds()).toEqual(['cleared']);
+    expect(scene.kinds()).toEqual(['start']);
     // Epizod ruchu od wbicia lotki do odejścia ręki trwa 1000 ms, mniej niż removalMs.
     scene.hand(500);
-    expect(scene.kinds()).toEqual(['cleared']);
+    expect(scene.kinds()).toEqual(['start']);
     scene.wait(1000);
-    expect(scene.kinds()).toEqual(['cleared', 'dart 1']);
+    expect(scene.kinds()).toEqual(['start', 'dart 1']);
+  });
+
+  it('reads a quick pull of darts that were in the board at the start as a dart, not as a removal', () => {
+    const scene = new Scene();
+    scene.rects.push(DART_1, DART_2);
+    scene.wait(1000);
+    scene.hand(500);
+    scene.rects = [];
+    scene.wait(1000);
+    expect(scene.kinds()).toEqual(['start', 'dart 1']);
   });
 
   it('ignores a short hand pass that leaves the board unchanged', () => {
     const scene = started();
     scene.hand(750);
     scene.wait(2000);
-    expect(scene.kinds()).toEqual(['cleared']);
+    expect(scene.kinds()).toEqual(['start']);
   });
 
   it('ignores a 4th dart but still moves the reference', () => {
@@ -151,10 +161,10 @@ describe('createDartWatcher', () => {
       scene.rects.push(dart);
       scene.wait(1000);
     }
-    expect(scene.kinds()).toEqual(['cleared', 'dart 1', 'dart 2', 'dart 3']);
+    expect(scene.kinds()).toEqual(['start', 'dart 1', 'dart 2', 'dart 3']);
     scene.hand(500);
     scene.wait(1000);
-    expect(scene.kinds()).toEqual(['cleared', 'dart 1', 'dart 2', 'dart 3']);
+    expect(scene.kinds()).toEqual(['start', 'dart 1', 'dart 2', 'dart 3']);
   });
 
   it('treats a hand in front of the board for at least removalMs as a removal and restarts the count', () => {
@@ -166,39 +176,39 @@ describe('createDartWatcher', () => {
     scene.hand(1750);
     scene.rects = [];
     scene.wait(1000);
-    expect(scene.kinds()).toEqual(['cleared', 'dart 1', 'dart 2', 'cleared']);
+    expect(scene.kinds()).toEqual(['start', 'dart 1', 'dart 2', 'cleared']);
     scene.rects.push(DART_3);
     scene.wait(1000);
-    expect(scene.kinds()).toEqual(['cleared', 'dart 1', 'dart 2', 'cleared', 'dart 1']);
+    expect(scene.kinds()).toEqual(['start', 'dart 1', 'dart 2', 'cleared', 'dart 1']);
   });
 
   it('turns an exposure shift silently into the reference and detects the next dart against it', () => {
     const scene = started();
     scene.base = BOARD + 40;
     scene.wait(1000);
-    expect(scene.kinds()).toEqual(['cleared']);
+    expect(scene.kinds()).toEqual(['start']);
     scene.rects.push(DART_1);
     scene.wait(1000);
-    expect(scene.kinds()).toEqual(['cleared', 'dart 1']);
+    expect(scene.kinds()).toEqual(['start', 'dart 1']);
   });
 
   it('ignores a change too small to cover two analysis cells', () => {
     const scene = started();
     scene.rects.push({ x: 102, y: 42, width: 8, height: 8, value: 20 });
     scene.wait(1000);
-    expect(scene.kinds()).toEqual(['cleared']);
+    expect(scene.kinds()).toEqual(['start']);
   });
 
   it('takes the thresholds and times from the options', () => {
     const scene = new Scene(createDartWatcher({ stillMs: 250, removalMs: 500 }));
     scene.tick();
-    expect(scene.tick()?.kind).toBe('cleared');
+    expect(scene.tick()?.kind).toBe('start');
     scene.rects.push(DART_1);
     scene.wait(500);
     scene.hand(750);
     scene.rects = [];
     scene.wait(500);
-    expect(scene.kinds()).toEqual(['cleared', 'dart 1', 'cleared']);
+    expect(scene.kinds()).toEqual(['start', 'dart 1', 'cleared']);
   });
 
   it('starts over after reset', () => {
@@ -209,7 +219,7 @@ describe('createDartWatcher', () => {
     scene.wait(1000);
     scene.rects.push(DART_2);
     scene.wait(1000);
-    expect(scene.kinds()).toEqual(['cleared', 'dart 1', 'cleared', 'dart 1']);
+    expect(scene.kinds()).toEqual(['start', 'dart 1', 'start', 'dart 1']);
   });
 
   it('throws on a frame size change without reset and accepts it after reset', () => {
