@@ -22,7 +22,8 @@ const calibration = {
 const valid = {
   photoId: '4b8e7a61-2c0f-4f5e-9d1a-6c3b2a1f0e9d',
   matchId: 'm1',
-  turn: 7,
+  legIndex: 1,
+  series: 7,
   dart: 2,
   takenAt: '2026-12-01T18:30:12.345Z',
   calibration,
@@ -34,15 +35,19 @@ describe('UploadCameraPhotoRequest', () => {
     expect(UploadCameraPhotoRequest.parse(valid)).toEqual(valid);
   });
 
-  it('accepts dart 0 for the empty board and dart 3', () => {
+  it('accepts dart 0 for the empty board, dart 3, leg 0 and series 1', () => {
     expect(UploadCameraPhotoRequest.safeParse({ ...valid, dart: 0 }).success).toBe(true);
     expect(UploadCameraPhotoRequest.safeParse({ ...valid, dart: 3 }).success).toBe(true);
+    expect(UploadCameraPhotoRequest.safeParse({ ...valid, legIndex: 0, series: 1 }).success).toBe(true);
   });
 
   it.each([
     ['dart 4', { dart: 4 }],
     ['dart -1', { dart: -1 }],
-    ['turn 0', { turn: 0 }],
+    ['leg -1', { legIndex: -1 }],
+    ['a fractional leg', { legIndex: 0.5 }],
+    ['series 0', { series: 0 }],
+    ['a body without the series', { series: undefined }],
     ['an empty match id', { matchId: '' }],
     ['a photo id that is not a UUID', { photoId: 'p1' }],
     ['a non-base64 image', { image: 'not base64!' }],
@@ -77,7 +82,8 @@ describe('camera photo responses', () => {
       id: valid.photoId,
       cameraId: '0123456789abcdef',
       matchId: 'm1',
-      turn: 7,
+      legIndex: 1,
+      series: 7,
       dart: 2,
       takenAt: valid.takenAt,
       receivedAt: '2026-12-01T18:30:13.000Z',
@@ -87,13 +93,11 @@ describe('camera photo responses', () => {
   });
 
   it('parses an active match and no active match', () => {
-    const active = { match: { id: 'm1', turn: 2, photographedTurn: 1 } };
+    const active = { match: { id: 'm1', legIndex: 2 } };
     expect(CameraActiveMatch.parse(active)).toEqual(active);
-    expect(CameraActiveMatch.parse({ match: { id: 'm1', turn: 1, photographedTurn: null } }).match?.photographedTurn).toBeNull();
     expect(CameraActiveMatch.parse({ match: null })).toEqual({ match: null });
-    expect(CameraActiveMatch.safeParse({ match: { id: 'm1', turn: 0, photographedTurn: null } }).success).toBe(false);
-    expect(CameraActiveMatch.safeParse({ match: { id: 'm1', turn: 2, photographedTurn: 0 } }).success).toBe(false);
-    expect(CameraActiveMatch.safeParse({ match: { id: 'm1', turn: 2 } }).success).toBe(false);
+    expect(CameraActiveMatch.safeParse({ match: { id: 'm1', legIndex: -1 } }).success).toBe(false);
+    expect(CameraActiveMatch.safeParse({ match: { id: 'm1' } }).success).toBe(false);
   });
 
   it('parses a summary', () => {

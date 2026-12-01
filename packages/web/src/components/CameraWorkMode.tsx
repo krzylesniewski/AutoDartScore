@@ -1,6 +1,6 @@
 import type { CameraCalibration } from '@autoscore/schema';
 import { useEffect, useRef, type ReactNode } from 'react';
-import { usePhotoCollector, type LastPhoto } from '../camera/use-photo-collector';
+import { usePhotoCollector } from '../camera/use-photo-collector';
 import { pl } from '../i18n/pl';
 import { CameraIcon, CheckIcon, ClockIcon, TargetIcon, WarningIcon } from './icons';
 import { Notice } from './Notice';
@@ -16,16 +16,6 @@ export interface CameraWorkModeProps {
 
 const note = 'text-[17px] leading-snug text-(--color-text-sub)';
 
-function caption({ turn, dart }: LastPhoto): string {
-  if (turn === 'pending') {
-    return dart === 0 ? pl.photoCaptionPendingEmpty : pl.photoCaptionPendingDart(dart);
-  }
-  if (turn === null) {
-    return dart === 0 ? pl.photoCaptionUnlabelledEmpty : pl.photoCaptionUnlabelledDart(dart);
-  }
-  return dart === 0 ? pl.photoCaptionEmpty(turn) : pl.photoCaptionDart(turn, dart);
-}
-
 function StatusLine({ icon, text }: { icon: ReactNode; text: string }) {
   return (
     <li className="flex min-w-0 items-start gap-2 text-[17px] leading-snug">
@@ -38,7 +28,7 @@ function StatusLine({ icon, text }: { icon: ReactNode; text: string }) {
 // Tryb pracy telefonu: podgląd, stan zbierania i ostatnie zdjęcie. Strumień i blokada wygaszania należą do kreatora.
 export function CameraWorkMode({ stream, cameraId, token, calibration, screenMayDim, onBack }: CameraWorkModeProps) {
   const video = useRef<HTMLVideoElement>(null);
-  const { match, sizeMismatch, lastPhoto, sent, pending, failed, unlabelled } = usePhotoCollector({
+  const { match, sizeMismatch, lastPhoto, sent, pending, failed } = usePhotoCollector({
     video,
     live: stream !== null,
     cameraId,
@@ -75,14 +65,13 @@ export function CameraWorkMode({ stream, cameraId, token, calibration, screenMay
       )}
       <ul className="flex flex-col gap-2">
         {match ? (
-          <StatusLine icon={<TargetIcon className="text-(--color-accent)" />} text={pl.photoMatchActive(match.turn)} />
+          <StatusLine icon={<TargetIcon className="text-(--color-accent)" />} text={pl.photoMatchActive(match.legIndex + 1)} />
         ) : (
           <StatusLine icon={<ClockIcon className="text-(--color-text-muted)" />} text={pl.photoNoMatch} />
         )}
         <StatusLine icon={<CheckIcon className="text-(--color-status-ok)" />} text={pl.photoSent(sent)} />
         {pending > 0 && <StatusLine icon={<ClockIcon className="text-(--color-text-muted)" />} text={pl.photoPending(pending)} />}
         {failed > 0 && <StatusLine icon={<WarningIcon className="text-(--color-accent)" />} text={pl.photoFailed(failed)} />}
-        {unlabelled > 0 && <StatusLine icon={<WarningIcon className="text-(--color-accent)" />} text={pl.photoUnlabelled(unlabelled)} />}
       </ul>
       {sizeMismatch && <Notice text={pl.photoSizeMismatch} />}
       {screenMayDim && (
@@ -101,7 +90,7 @@ export function CameraWorkMode({ stream, cameraId, token, calibration, screenMay
             />
             <figcaption className="flex items-center gap-2 font-display text-xl">
               <CameraIcon className="shrink-0 text-(--color-text-sub)" />
-              {caption(lastPhoto)}
+              {pl.photoCaption(lastPhoto.legIndex + 1, lastPhoto.series, lastPhoto.dart)}
             </figcaption>
           </figure>
         ) : (

@@ -16,8 +16,6 @@ export interface CameraPhotoStore {
   list(cameraId: string, matchId?: string): Promise<StoredCameraPhoto[]>;
   // Najstarsze nieusunięte zdjęcie ze wszystkich kamer, kandydat do usunięcia przez limit.
   oldest(): Promise<StoredCameraPhoto | null>;
-  // Najwyższa tura ze zdjęciem lotki (dart ≥ 1) tej kamery w tej grze, także usuniętym przez limit, albo null.
-  maxDartTurn(cameraId: string, matchId: string): Promise<number | null>;
   totalBytes(): Promise<number>;
   markDeleted(id: string, at: string): Promise<void>;
 }
@@ -27,7 +25,8 @@ function toPhoto(row: Selectable<CameraPhotosTable>): StoredCameraPhoto {
     id: row.id,
     cameraId: row.camera_id,
     matchId: row.match_id,
-    turn: row.turn,
+    legIndex: row.leg_index,
+    series: row.series,
     dart: row.dart,
     takenAt: row.taken_at,
     receivedAt: row.received_at,
@@ -56,7 +55,8 @@ export function createCameraPhotoStore(db: Kysely<Database>): CameraPhotoStore {
           id: photo.id,
           camera_id: photo.cameraId,
           match_id: photo.matchId,
-          turn: photo.turn,
+          leg_index: photo.legIndex,
+          series: photo.series,
           dart: photo.dart,
           taken_at: photo.takenAt,
           received_at: photo.receivedAt,
@@ -101,17 +101,6 @@ export function createCameraPhotoStore(db: Kysely<Database>): CameraPhotoStore {
         .limit(1)
         .executeTakeFirst();
       return row === undefined ? null : toPhoto(row);
-    },
-
-    async maxDartTurn(cameraId, matchId) {
-      const row = await db
-        .selectFrom('camera_photos')
-        .select((eb) => eb.fn.max('turn').as('turn'))
-        .where('camera_id', '=', cameraId)
-        .where('match_id', '=', matchId)
-        .where('dart', '>=', 1)
-        .executeTakeFirst();
-      return row?.turn === null || row?.turn === undefined ? null : Number(row.turn);
     },
 
     async totalBytes() {

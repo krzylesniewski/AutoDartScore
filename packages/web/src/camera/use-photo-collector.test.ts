@@ -40,15 +40,15 @@ const calibration: CameraCalibration = {
 
 const frame = { width: 320, height: 180, data: new Uint8Array(0), timestamp: 0 };
 
-let server: number;
+let leg: number;
 let events: WatchEvent[];
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'] });
-  server = 1;
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+  leg = 0;
   events = [];
   vi.mocked(createDartWatcher).mockReturnValue({ push: () => events.shift() ?? null, reset: () => undefined });
-  vi.mocked(getCameraActiveMatch).mockImplementation(() => Promise.resolve({ match: { id: 'm1', turn: server, photographedTurn: null } }));
+  vi.mocked(getCameraActiveMatch).mockImplementation(() => Promise.resolve({ match: { id: 'm1', legIndex: leg } }));
   vi.mocked(uploadCameraPhoto).mockImplementation((cameraId, body) =>
     Promise.resolve({ ...body, id: body.photoId, cameraId, receivedAt: body.takenAt, bytes: 4 }),
   );
@@ -80,68 +80,78 @@ async function removal(): Promise<void> {
 }
 
 async function dart(n: 1 | 2 | 3): Promise<void> {
-  events.push({ kind: 'dart', dart: n, frame, landedAfter: performance.now() });
-  await step(3000);
+  events.push({ kind: 'dart', dart: n, frame });
+  await step(1000);
 }
 
-async function turn(): Promise<void> {
-  await dart(1);
-  await dart(2);
-  await dart(3);
+// Wysłane zdjęcia jako [kamera, token, gra, leg, seria, lotka].
+function sent() {
+  return vi
+    .mocked(uploadCameraPhoto)
+    .mock.calls.map(([cameraId, body, token]) => [cameraId, token, body.matchId, body.legIndex, body.series, body.dart]);
 }
 
 describe('usePhotoCollector', () => {
-  it('holds a series until the removal and sends it with the turn from the server, the first series stays unsent', async () => {
+  it('sends each photo with its leg and series, the empty board together with the first dart', async () => {
     const { result } = renderCollector();
-    await step(1000);
-    expect(result.current.match).toEqual({ id: 'm1', turn: 1, photographedTurn: null });
-    await removal();
-
-    await turn();
-    expect(result.current.lastPhoto).toEqual({ url: 'blob:photo', turn: 'pending', dart: 3 });
-    server = 2;
-    await removal();
-    expect(uploadCameraPhoto).not.toHaveBeenCalled();
-    expect(result.current.unlabelled).toBe(4);
-
-    await turn();
-    await removal();
     await step(0);
-    const sent = vi
-      .mocked(uploadCameraPhoto)
-      .mock.calls.map(([cameraId, body, token]) => [cameraId, token, body.matchId, body.turn, body.dart]);
-    expect(sent).toEqual([
-      ['c1', 'cam', 'm1', 2, 0],
-      ['c1', 'cam', 'm1', 2, 1],
-      ['c1', 'cam', 'm1', 2, 2],
-      ['c1', 'cam', 'm1', 2, 3],
-    ]);
-    expect(result.current.sent).toBe(4);
-    expect(result.current.lastPhoto).toEqual({ url: 'blob:photo', turn: 'pending', dart: 0 });
-  });
-
-  it('keeps a series unsent without a server answer after its removal and counts its photos', async () => {
-    const { result } = renderCollector();
-    await step(1000);
+    expect(result.current.match).toEqual({ id: 'm1', legIndex: 0 });
     await removal();
-    await turn();
-    server = 2;
+    expect(sent()).toEqual([]);
+    await dart(1);
+    await dart(2);
+    await dart(3);
     await removal();
     await dart(1);
-    vi.mocked(getCameraActiveMatch).mockImplementation(() => Promise.reject(new TypeError('Failed to fetch')));
-    await removal();
-    expect(result.current.unlabelled).toBe(6);
-    expect(uploadCameraPhoto).not.toHaveBeenCalled();
+    expect(sent()).toEqual([
+      ['c1', 'cam', 'm1', 0, 1, 0],
+      ['c1', 'cam', 'm1', 0, 1, 1],
+      ['c1', 'cam', 'm1', 0, 1, 2],
+      ['c1', 'cam', 'm1', 0, 1, 3],
+      ['c1', 'cam', 'm1', 0, 2, 0],
+      ['c1', 'cam', 'm1', 0, 2, 1],
+    ]);
+    expect(result.current.sent).toBe(6);
+    expect(result.current.lastPhoto).toEqual({ url: 'blob:photo', legIndex: 0, series: 2, dart: 1 });
   });
 
-  it('drops the open series when the match ends', async () => {
-    const { result } = renderCollector();
-    await step(1000);
+  it('does not send a series without darts', async () => {
+    renderCollector();
+    await step(0);
     await removal();
-    await turn();
+    await removal();
+    await dart(1);
+    expect(sent()).toEqual([
+      ['c1', 'cam', 'm1', 0, 1, 0],
+      ['c1', 'cam', 'm1', 0, 1, 1],
+    ]);
+  });
+
+  it('takes the leg of a series from the server answer at its first dart', async () => {
+    renderCollector();
+    await step(0);
+    await removal();
+    await dart(1);
+    await removal();
+    // Wynik kończący leg 0 trafia na serwer po wyjęciu lotek, ale przed pierwszą lotką następnego lega.
+    leg = 1;
+    await dart(1);
+    expect(sent().map(([, , , legIndex, series, number]) => [legIndex, series, number])).toEqual([
+      [0, 1, 0],
+      [0, 1, 1],
+      [1, 1, 0],
+      [1, 1, 1],
+    ]);
+  });
+
+  it('drops the empty board of an open series when the match ends', async () => {
+    const { result } = renderCollector();
+    await step(0);
+    await removal();
     vi.mocked(getCameraActiveMatch).mockImplementation(() => Promise.resolve({ match: null }));
-    await step(1000);
+    await step(5000);
     expect(result.current.match).toBeNull();
-    expect(result.current.unlabelled).toBe(4);
+    await dart(1);
+    expect(sent()).toEqual([]);
   });
 });

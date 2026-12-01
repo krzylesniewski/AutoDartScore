@@ -9,8 +9,8 @@ import {
   type CameraPhotoSummary,
 } from '@autoscore/schema';
 import { jpegSize } from '@autoscore/vision';
-import { photoName, photoSessions, type PhotoSession } from './camera-photos/pairing.js';
-import { throwTurns } from './camera-photos/throw-turns.js';
+import { currentLegIndex, wonLegs } from './camera-photos/legs.js';
+import { photoFileName, photoSessions, type PhotoSession } from './camera-photos/pairing.js';
 import { zipStream, type ZipEntry } from './camera-photos/zip.js';
 import { HttpError, invalidRequest, notFound } from './errors.js';
 import type { MatchService } from './match-service.js';
@@ -54,8 +54,8 @@ function invalidPhoto(message: string): HttpError {
   return new HttpError(400, 'invalid_photo', message);
 }
 
-function toPhoto({ id, cameraId, matchId, turn, dart, takenAt, receivedAt, bytes }: StoredCameraPhoto): CameraPhoto {
-  return { id, cameraId, matchId, turn, dart, takenAt, receivedAt, bytes };
+function toPhoto({ id, cameraId, matchId, legIndex, series, dart, takenAt, receivedAt, bytes }: StoredCameraPhoto): CameraPhoto {
+  return { id, cameraId, matchId, legIndex, series, dart, takenAt, receivedAt, bytes };
 }
 
 function isMissingFile(error: unknown): boolean {
@@ -99,7 +99,7 @@ export function createCameraPhotoService({ photos, cameras, matches, store, cach
       if (match === null) {
         continue;
       }
-      sessions.push(...photoSessions(match, throwTurns(await cache.one(match)), matchPhotos));
+      sessions.push(...photoSessions(match, wonLegs(await cache.one(match)), matchPhotos));
     }
     return sessions;
   }
@@ -131,9 +131,14 @@ export function createCameraPhotoService({ photos, cameras, matches, store, cach
     const missing = new Set<string>();
     const events = [];
     for (const event of session.events) {
+      const before = `${photoFileName(event.turn, event.dart - 1)}.jpg`;
+      const after = `${event.id}.jpg`;
       // Zdjęcie „przed” to zwykle „po” poprzedniej lotki, więc każde czytamy najwyżej raz.
-      const files: { photo: StoredCameraPhoto; data: Uint8Array }[] = [];
-      for (const photo of [event.before, event.after]) {
+      const files: { photo: StoredCameraPhoto; name: string; data: Uint8Array }[] = [];
+      for (const [photo, name] of [
+        [event.before, before],
+        [event.after, after],
+      ] as const) {
         if (written.has(photo.id) || missing.has(photo.id)) {
           continue;
         }
@@ -141,22 +146,17 @@ export function createCameraPhotoService({ photos, cameras, matches, store, cach
         if (data === null) {
           missing.add(photo.id);
         } else {
-          files.push({ photo, data });
+          files.push({ photo, name, data });
         }
       }
       if (missing.has(event.before.id) || missing.has(event.after.id)) {
         continue;
       }
-      for (const { photo, data } of files) {
+      for (const { photo, name, data } of files) {
         written.add(photo.id);
-        yield { name: `${session.name}/${photoName(photo)}.jpg`, modifiedAt: new Date(photo.receivedAt), data };
+        yield { name: `${session.name}/${name}`, modifiedAt: new Date(photo.receivedAt), data };
       }
-      events.push({
-        id: event.id,
-        before: `${photoName(event.before)}.jpg`,
-        after: `${photoName(event.after)}.jpg`,
-        expected: event.expected,
-      });
+      events.push({ id: event.id, before, after, expected: event.expected });
     }
     if (events.length === 0) {
       return;
@@ -168,22 +168,17 @@ export function createCameraPhotoService({ photos, cameras, matches, store, cach
   }
 
   return {
+    // Trening checkoutów nie przyjmuje rzutek, a Free run nie ma legu, który można wygrać, więc ich zdjęć nie da się oznaczyć.
     async activeMatch(cameraId) {
       await activeCamera(cameraId);
       const active = (await matches.list({ status: 'unfinished' })).find(
-        (item) => item.status === 'in_progress' && item.practiceMode !== 'checkouts',
+        (item) => item.status === 'in_progress' && item.practiceMode !== 'checkouts' && item.practiceMode !== 'free_run',
       );
       const match = active === undefined ? null : await store.findMatch(active.id);
       if (match === null) {
         return { match: null };
       }
-      return {
-        match: {
-          id: match.id,
-          turn: throwTurns(await cache.one(match)).openTurn,
-          photographedTurn: await photos.maxDartTurn(cameraId, match.id),
-        },
-      };
+      return { match: { id: match.id, legIndex: currentLegIndex((await cache.one(match)).game) } };
     },
 
     upload(cameraId, body) {
@@ -240,7 +235,8 @@ export function createCameraPhotoService({ photos, cameras, matches, store, cach
           id: request.photoId,
           cameraId,
           matchId: match.id,
-          turn: request.turn,
+          legIndex: request.legIndex,
+          series: request.series,
           dart: request.dart,
           takenAt: request.takenAt,
           receivedAt: new Date(now()).toISOString(),

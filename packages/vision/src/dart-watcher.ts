@@ -22,11 +22,9 @@ export interface DartWatcherOptions {
   readonly removalMs?: number; // tyle ms ruchu (ręka przed tarczą) oznacza wyjmowanie lotek
 }
 
-// frame to stała klatka, po której przyszło zdarzenie. landedAfter to czas ostatniej klatki przed ruchem,
-// czyli lotka wbiła się później.
+// frame to stała klatka, po której przyszło zdarzenie.
 export type WatchEvent =
-  | { readonly kind: 'cleared'; readonly frame: Frame }
-  | { readonly kind: 'dart'; readonly dart: 1 | 2 | 3; readonly frame: Frame; readonly landedAfter: number };
+  { readonly kind: 'cleared'; readonly frame: Frame } | { readonly kind: 'dart'; readonly dart: 1 | 2 | 3; readonly frame: Frame };
 
 export interface DartWatcher {
   push(frame: Frame): WatchEvent | null;
@@ -34,7 +32,6 @@ export interface DartWatcher {
 }
 
 interface Episode {
-  readonly quietAt: number; // ostatnia klatka bez ruchu przed epizodem
   readonly start: number;
   end: number;
 }
@@ -88,7 +85,7 @@ export function createDartWatcher(options: DartWatcherOptions = {}): DartWatcher
     reference = frame;
     darts += 1;
     // Czwarta i dalsze lotki przed wyjęciem nie mają numeru w turze, ale odniesienie i tak się przesuwa.
-    return darts <= 3 ? { kind: 'dart', dart: darts as 1 | 2 | 3, frame, landedAfter: lastEpisode?.quietAt ?? frame.timestamp } : null;
+    return darts <= 3 ? { kind: 'dart', dart: darts as 1 | 2 | 3, frame } : null;
   }
 
   return {
@@ -105,7 +102,7 @@ export function createDartWatcher(options: DartWatcherOptions = {}): DartWatcher
       }
       if (measureChange(last, frame).changedFraction >= minEventChange) {
         if (episode === null) {
-          episode = { quietAt: last.timestamp, start: frame.timestamp, end: frame.timestamp };
+          episode = { start: frame.timestamp, end: frame.timestamp };
         } else {
           episode.end = frame.timestamp;
         }

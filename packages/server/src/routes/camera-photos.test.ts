@@ -15,7 +15,22 @@ import { loadFixtureSessions } from '@autoscore/vision/node';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { PhotoOptions } from '../camera-photo-service.js';
 import { unzip } from '../camera-photos/test-unzip.js';
-import { createGame, createPlayer, D, LEG_301, MISS, S, setup, T, throwDarts, undo, type Dart, type TestApp } from '../test-helpers.js';
+import {
+  abandon,
+  createGame,
+  createPlayer,
+  D,
+  getMatch,
+  LEG_301,
+  MISS,
+  S,
+  setup,
+  T,
+  throwDarts,
+  undo,
+  type Dart,
+  type TestApp,
+} from '../test-helpers.js';
 
 type App = TestApp['app'];
 
@@ -98,18 +113,20 @@ function jpeg(width: number, height: number, padding = 0): Buffer {
 interface PhotoBody {
   photoId: string;
   matchId: string;
-  turn: number;
+  legIndex: number;
+  series: number;
   dart: number;
   takenAt: string;
   calibration: CameraCalibration;
   image: string;
 }
 
-function photoBody(matchId: string, turn: number, dart: number, overrides: Partial<PhotoBody> = {}): PhotoBody {
+function photoBody(matchId: string, series: number, dart: number, overrides: Partial<PhotoBody> = {}): PhotoBody {
   return {
     photoId: randomUUID(),
     matchId,
-    turn,
+    legIndex: 0,
+    series,
     dart,
     takenAt: new Date(clock.now).toISOString(),
     calibration: CROP,
@@ -130,10 +147,11 @@ async function uploadOk(app: App, cameraId: string, payload: PhotoBody): Promise
   return CameraPhoto.parse(response.json());
 }
 
-async function series(app: App, cameraId: string, matchId: string, turn: number, darts: readonly number[], calibration = CROP) {
+// Seria jak z telefonu: pusta tarcza i lotki od 1 do darts.
+async function series(app: App, cameraId: string, matchId: string, legIndex: number, number: number, darts: number, calibration = CROP) {
   const ids: string[] = [];
-  for (const dart of darts) {
-    ids.push((await uploadOk(app, cameraId, photoBody(matchId, turn, dart, { calibration }))).id);
+  for (let dart = 0; dart <= darts; dart += 1) {
+    ids.push((await uploadOk(app, cameraId, photoBody(matchId, number, dart, { legIndex, calibration }))).id);
   }
   return ids;
 }
@@ -233,57 +251,39 @@ describe('GET /cameras/:cameraId/active-match', () => {
     expect(CameraActiveMatch.parse(response.json())).toEqual({ match: null });
   });
 
-  it('picks the game changed last and skips a checkout practice', async () => {
+  it('picks the game changed last and skips a checkout practice and free run', async () => {
     const app = await start();
     const { camera, token } = await pairCamera(app);
     const first = await newMatch(app);
     clock.now += 1000;
     const second = await newMatch(app);
-    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: second, turn: 1, photographedTurn: null } });
+    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: second, legIndex: 0 } });
 
     clock.now += 1000;
     await throwDarts(app, first, [S(1)]);
-    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: first, turn: 1, photographedTurn: null } });
+    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: first, legIndex: 0 } });
 
     clock.now += 1000;
     await checkoutPractice(app);
-    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: first, turn: 1, photographedTurn: null } });
+    players += 1;
+    const solo = await createPlayer(app, `Darek ${players}`);
+    await createGame(app, { type: 'practice', practiceMode: 'free_run', playerIds: [solo.id] });
+    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: first, legIndex: 0 } });
   });
 
-  it('gives turn 2 after 4 throws in 1v1 and nothing once the match is finished', async () => {
+  it('gives the current leg of a 1v1 match and nothing once the match is finished', async () => {
     const app = await start();
     const { camera, token } = await pairCamera(app);
-    const matchId = await newMatch(app);
-    await throwDarts(app, matchId, [T(20), T(20), T(20), MISS]);
-    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: matchId, turn: 2, photographedTurn: null } });
+    const bestOf3 = await newMatch(app, (ids) => ({ type: 'match', playerIds: ids, startingScore: 301, bestOf: 3 }));
+    await throwDarts(app, bestOf3, LEG_301);
+    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: bestOf3, legIndex: 1 } });
 
-    await throwDarts(app, matchId, LEG_301.slice(4));
-    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: null });
-  });
-
-  it('reports the highest turn with a dart photo of this camera in this match, also after the limit removed it', async () => {
-    const size = jpeg(CROP.imageWidth, CROP.imageHeight).length;
-    const app = await start({ maxBytes: 2 * size });
-    const own = await pairCamera(app);
-    const other = await pairCamera(app);
-    const older = await newMatch(app);
-    await uploadOk(app, own.camera.id, photoBody(older, 9, 1));
     clock.now += 1000;
-    const matchId = await newMatch(app);
-
-    await uploadOk(app, own.camera.id, photoBody(matchId, 3, 0));
-    await uploadOk(app, other.camera.id, photoBody(matchId, 5, 1));
-    expect((await activeMatch(app, own.camera.id, bearer(own.token))).json()).toEqual({
-      match: { id: matchId, turn: 1, photographedTurn: null },
-    });
-
-    const highest = await uploadOk(app, own.camera.id, photoBody(matchId, 2, 2));
-    await uploadOk(app, own.camera.id, photoBody(matchId, 1, 1));
-    await uploadOk(app, own.camera.id, photoBody(matchId, 1, 0));
-    expect((await photoRows()).find((row) => row.id === highest.id)?.deleted_at).not.toBeNull();
-    expect((await activeMatch(app, own.camera.id, bearer(own.token))).json()).toEqual({
-      match: { id: matchId, turn: 1, photographedTurn: 2 },
-    });
+    const bestOf1 = await newMatch(app);
+    await throwDarts(app, bestOf1, LEG_301.slice(0, 4));
+    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: bestOf1, legIndex: 0 } });
+    await throwDarts(app, bestOf1, LEG_301.slice(4));
+    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: bestOf3, legIndex: 1 } });
   });
 });
 
@@ -302,7 +302,8 @@ describe('POST /cameras/:cameraId/photos', () => {
       id: body.photoId,
       cameraId: camera.id,
       matchId,
-      turn: 3,
+      legIndex: 0,
+      series: 3,
       dart: 2,
       takenAt: body.takenAt,
       receivedAt: new Date(clock.now).toISOString(),
@@ -312,6 +313,8 @@ describe('POST /cameras/:cameraId/photos', () => {
     const [row] = await photoRows();
     expect(row).toMatchObject({
       file: join(camera.id, `${body.photoId}.jpg`),
+      leg_index: 0,
+      series: 3,
       bytes: size,
       image_width: 400,
       p1_x: 180.04,
@@ -448,7 +451,7 @@ describe('photos disabled', () => {
       expect(response.statusCode).toBe(503);
       expect(errorCode(response)).toBe('photos_disabled');
     }
-    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: matchId, turn: 1, photographedTurn: null } });
+    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: matchId, legIndex: 0 } });
     expect((await summary(app, camera.id)).json()).toEqual({ photos: 0, labelled: 0, bytes: 0 });
   });
 });
@@ -478,40 +481,52 @@ describe('GET /cameras/:cameraId/photos/export', () => {
     expect(unzip(response.rawPayload)).toEqual([]);
   });
 
-  it('round-trips through loadFixtureSessions with the entered throws as labels, also after an undo', async () => {
+  // LEG_301: tura 1 to trzy lotki w tarczy, tura 2 same pudła (bez serii z lotkami), tura 3 zamyka leg.
+  async function leg301Photos(app: App, cameraId: string, matchId: string, legIndex: number) {
+    const first = await series(app, cameraId, matchId, legIndex, 1, 3);
+    const second = await series(app, cameraId, matchId, legIndex, 2, 3);
+    return [first, second];
+  }
+
+  async function exportedIds(app: App, cameraId: string): Promise<string[]> {
+    const sessions = await loadFixtureSessions(await extract((await exportZip(app, cameraId)).rawPayload));
+    return sessions.flatMap((session) => session.events.map((event) => event.id));
+  }
+
+  const LEG_301_IDS = ['t001-d1', 't001-d2', 't001-d3', 't003-d1', 't003-d2', 't003-d3'];
+
+  it('round-trips a won leg through loadFixtureSessions with the entered throws as labels, also after an undo', async () => {
     const app = await start();
     const { camera } = await pairCamera(app, 'iPhone przy tarczy');
     const matchId = await newMatch(app);
+    const size = jpeg(400, 300).length;
 
-    // Tura 1: trzy lotki w tarczy. Tura 2: same pudła, tylko pusta tarcza. Tura 3: pudło w środku tury.
-    await series(app, camera.id, matchId, 1, [0, 1, 2, 3]);
-    await throwDarts(app, matchId, [T(20), S(5), D(1)]);
-    await throwDarts(app, matchId, [MISS, MISS, MISS]);
-    await series(app, camera.id, matchId, 2, [0]);
-    await series(app, camera.id, matchId, 3, [0, 1, 2]);
-    await throwDarts(app, matchId, [T(19), MISS, S(3)]);
-    // Cofnięcie i ponowny wpis ostatniej rzutki tury 3 zmienia jej etykietę.
+    await series(app, camera.id, matchId, 0, 1, 3);
+    await throwDarts(app, matchId, [T(20), T(20), T(20), MISS, MISS, MISS]);
+    // Seria bez lotek (sama pusta tarcza) nie bierze udziału w porównaniu.
+    await series(app, camera.id, matchId, 0, 2, 0);
+    await series(app, camera.id, matchId, 0, 3, 3);
+    await throwDarts(app, matchId, [T(20), T(17), S(5)]);
+    expect((await summary(app, camera.id)).json()).toEqual({ photos: 9, labelled: 0, bytes: 9 * size });
+    // Pomyłka w ostatniej rzutce, cofnięta przed końcem lega, a potem lotka kończąca leg.
     expect((await undo(app, matchId)).statusCode).toBe(200);
-    await throwDarts(app, matchId, [S(7)]);
-    // Tura 4 jest otwarta, więc zostaje bez etykiet.
-    await series(app, camera.id, matchId, 4, [0, 1]);
-    await throwDarts(app, matchId, [S(1)]);
-
-    expect((await summary(app, camera.id)).json()).toEqual({ photos: 10, labelled: 5, bytes: 10 * jpeg(400, 300).length });
+    await throwDarts(app, matchId, [D(5)]);
+    expect((await summary(app, camera.id)).json()).toEqual({ photos: 9, labelled: 6, bytes: 9 * size });
 
     const response = await exportZip(app, camera.id);
     expect(response.statusCode).toBe(200);
     const sessions = await loadFixtureSessions(await extract(response.rawPayload));
     expect(sessions.map((session) => session.name)).toEqual([`phone-${matchId}`]);
     const [session] = sessions;
-    expect(session?.events.map((event) => event.id)).toEqual(['t001-d1', 't001-d2', 't001-d3', 't003-d1', 't003-d2']);
+    expect(session?.events.map((event) => event.id)).toEqual(LEG_301_IDS);
     expect(session?.events.map((event) => event.expected)).toEqual(
       expected([
         [1, T(20)],
-        [1, S(5)],
-        [1, D(1)],
-        [3, T(19)],
-        [3, S(7)],
+        [1, T(20)],
+        [1, T(20)],
+        [3, T(20)],
+        [3, T(17)],
+        [3, D(5)],
       ]),
     );
     expect(session?.events.map((event) => [event.beforePath.slice(-11), event.afterPath.slice(-11)])).toEqual([
@@ -520,6 +535,7 @@ describe('GET /cameras/:cameraId/photos/export', () => {
       ['t001-d2.jpg', 't001-d3.jpg'],
       ['t003-d0.jpg', 't003-d1.jpg'],
       ['t003-d1.jpg', 't003-d2.jpg'],
+      ['t003-d2.jpg', 't003-d3.jpg'],
     ]);
     expect(session?.calibration).toEqual({
       ...CROP,
@@ -533,7 +549,9 @@ describe('GET /cameras/:cameraId/photos/export', () => {
 
     const names = unzip(response.rawPayload).map((entry) => entry.name);
     expect(names).toEqual([
-      ...['t001-d0', 't001-d1', 't001-d2', 't001-d3', 't003-d0', 't003-d1', 't003-d2'].map((name) => `phone-${matchId}/${name}.jpg`),
+      ...['t001-d0', 't001-d1', 't001-d2', 't001-d3', 't003-d0', 't003-d1', 't003-d2', 't003-d3'].map(
+        (name) => `phone-${matchId}/${name}.jpg`,
+      ),
       `phone-${matchId}/labels.json`,
       `phone-${matchId}/calibration.json`,
     ]);
@@ -545,18 +563,90 @@ describe('GET /cameras/:cameraId/photos/export', () => {
     });
   });
 
+  it.each([
+    ['score entered right after each turn', 'each'],
+    ['score entered one turn late', 'late'],
+    ['scores entered only after all photos', 'last'],
+  ])('labels a won leg the same way with the %s', async (_label, habit) => {
+    const app = await start();
+    const { camera } = await pairCamera(app);
+    const matchId = await newMatch(app);
+    const [turn1, turn2, turn3] = [LEG_301.slice(0, 3), LEG_301.slice(3, 6), LEG_301.slice(6)];
+    await series(app, camera.id, matchId, 0, 1, 3);
+    if (habit === 'each') {
+      await throwDarts(app, matchId, [...turn1, ...turn2]);
+      await series(app, camera.id, matchId, 0, 2, 3);
+      await throwDarts(app, matchId, turn3);
+    } else if (habit === 'late') {
+      await throwDarts(app, matchId, turn1);
+      await series(app, camera.id, matchId, 0, 2, 3);
+      await throwDarts(app, matchId, [...turn2, ...turn3]);
+    } else {
+      await series(app, camera.id, matchId, 0, 2, 3);
+      await throwDarts(app, matchId, LEG_301);
+    }
+    expect(await exportedIds(app, camera.id)).toEqual(LEG_301_IDS);
+  });
+
+  it.each([
+    // Fałszywe wyjęcie dzieli turę 1 na dwie serie.
+    ['a false removal', [2, 1, 3]],
+    // Przeoczone wyjęcie łączy tury 1 i 3 w jedną serię.
+    ['a missed removal', [3]],
+  ] as const)('leaves a leg with %s unlabelled and labels the next leg', async (_label, leg0Series) => {
+    const app = await start();
+    const { camera } = await pairCamera(app);
+    const matchId = await newMatch(app, (ids) => ({ type: 'match', playerIds: ids, startingScore: 301, bestOf: 3 }));
+    for (const [index, darts] of leg0Series.entries()) {
+      await series(app, camera.id, matchId, 0, index + 1, darts);
+    }
+    await throwDarts(app, matchId, LEG_301);
+    await leg301Photos(app, camera.id, matchId, 1);
+    await throwDarts(app, matchId, LEG_301);
+
+    expect(await exportedIds(app, camera.id)).toEqual(['t004-d1', 't004-d2', 't004-d3', 't006-d1', 't006-d2', 't006-d3']);
+    expect((await summary(app, camera.id)).json()).toMatchObject({ labelled: 6 });
+  });
+
+  it('leaves the leg of an abandoned match unlabelled and exports only labelled legs', async () => {
+    const app = await start();
+    const { camera } = await pairCamera(app);
+    const matchId = await newMatch(app, (ids) => ({ type: 'match', playerIds: ids, startingScore: 301, bestOf: 3 }));
+    await leg301Photos(app, camera.id, matchId, 0);
+    await throwDarts(app, matchId, LEG_301);
+    await series(app, camera.id, matchId, 1, 1, 3);
+    await throwDarts(app, matchId, [T(20), T(20), T(20)]);
+    const [player] = (await getMatch(app, matchId)).players;
+    expect((await abandon(app, matchId, { playerId: player?.id })).statusCode).toBe(200);
+
+    const response = await exportZip(app, camera.id);
+    expect(await exportedIds(app, camera.id)).toEqual(LEG_301_IDS);
+    expect(unzip(response.rawPayload).map((entry) => entry.name.split('/')[1])).toEqual([
+      't001-d0.jpg',
+      't001-d1.jpg',
+      't001-d2.jpg',
+      't001-d3.jpg',
+      't003-d0.jpg',
+      't003-d1.jpg',
+      't003-d2.jpg',
+      't003-d3.jpg',
+      'labels.json',
+      'calibration.json',
+    ]);
+  });
+
   it('splits a calibration change into two sessions and names the camera by id without a name', async () => {
     const app = await start();
     const { camera } = await pairCamera(app);
     const matchId = await newMatch(app);
-    await series(app, camera.id, matchId, 1, [0, 1]);
-    await series(app, camera.id, matchId, 2, [0, 1], OTHER_CROP);
-    await throwDarts(app, matchId, [S(1), MISS, MISS, S(2), MISS, MISS]);
+    await series(app, camera.id, matchId, 0, 1, 3);
+    await series(app, camera.id, matchId, 0, 2, 3, OTHER_CROP);
+    await throwDarts(app, matchId, LEG_301);
 
     const sessions = await loadFixtureSessions(await extract((await exportZip(app, camera.id)).rawPayload));
     expect(sessions.map((session) => [session.name, session.events.map((event) => event.id), session.calibration?.points[0]])).toEqual([
-      [`phone-${matchId}`, ['t001-d1'], { x: 180, y: 20.3 }],
-      [`phone-${matchId}-2`, ['t002-d1'], { x: 182, y: 22 }],
+      [`phone-${matchId}`, ['t001-d1', 't001-d2', 't001-d3'], { x: 180, y: 20.3 }],
+      [`phone-${matchId}-2`, ['t003-d1', 't003-d2', 't003-d3'], { x: 182, y: 22 }],
     ]);
     const labels = JSON.parse(await readFile(join(sessions[0]!.dir, 'labels.json'), 'utf8')) as Record<string, unknown>;
     expect(labels.camera).toBe(camera.id);
@@ -566,16 +656,20 @@ describe('GET /cameras/:cameraId/photos/export', () => {
     const app = await start();
     const { camera } = await pairCamera(app);
     const matchId = await newMatch(app);
-    const ids = await series(app, camera.id, matchId, 1, [0, 1, 2, 3]);
-    await throwDarts(app, matchId, [S(1), S(2), S(3)]);
-    await rm(join(dir, camera.id, `${ids[2]}.jpg`));
+    const [first] = await leg301Photos(app, camera.id, matchId, 0);
+    await throwDarts(app, matchId, LEG_301);
+    await rm(join(dir, camera.id, `${first?.[2]}.jpg`));
 
     const response = await exportZip(app, camera.id);
     const sessions = await loadFixtureSessions(await extract(response.rawPayload));
-    expect(sessions[0]?.events.map((event) => event.id)).toEqual(['t001-d1']);
+    expect(sessions[0]?.events.map((event) => event.id)).toEqual(['t001-d1', 't003-d1', 't003-d2', 't003-d3']);
     expect(unzip(response.rawPayload).map((entry) => entry.name.split('/')[1])).toEqual([
       't001-d0.jpg',
       't001-d1.jpg',
+      't003-d0.jpg',
+      't003-d1.jpg',
+      't003-d2.jpg',
+      't003-d3.jpg',
       'labels.json',
       'calibration.json',
     ]);

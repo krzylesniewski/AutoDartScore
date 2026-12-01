@@ -1,10 +1,8 @@
-import type { CameraCalibration, ThrowRecord } from '@autoscore/schema';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createReplayCache } from '../replay-cache.js';
-import { createStore } from '../store/store.js';
-import { createGame, createPlayer, D, MISS, S, setup, T, throwDarts, undo, type Dart, type TestApp } from '../test-helpers.js';
-import { photoName, photoSessions, type PairablePhoto, type PhotoSession } from './pairing.js';
-import { throwTurns, type ThrowTurn, type ThrowTurns } from './throw-turns.js';
+import { Hit, type CameraCalibration } from '@autoscore/schema';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { D, MISS, S, T, type Dart } from '../test-helpers.js';
+import type { WonLeg } from './legs.js';
+import { photoFileName, photoSessions, type PairablePhoto, type PhotoSession } from './pairing.js';
 
 const CAL_A: CameraCalibration = {
   imageWidth: 748,
@@ -21,40 +19,28 @@ const CAL_B: CameraCalibration = { ...CAL_A, points: [{ x: 320, y: 40 }, CAL_A.p
 const MATCH = { id: 'm1' };
 
 let clock = 0;
-function photo(turn: number, dart: number, calibration: CameraCalibration = CAL_A): PairablePhoto {
+function photo(legIndex: number, series: number, dart: number, calibration: CameraCalibration = CAL_A): PairablePhoto {
   clock += 1;
   const at = new Date(Date.UTC(2026, 11, 1, 18, 0, clock)).toISOString();
-  return { id: `p${clock}`, turn, dart, takenAt: at, receivedAt: at, calibration };
+  return { id: `p${clock}`, legIndex, series, dart, takenAt: at, receivedAt: at, calibration };
 }
 
-function series(turn: number, darts: readonly number[], calibration?: CameraCalibration): PairablePhoto[] {
-  return darts.map((dart) => photo(turn, dart, calibration));
+// Seria jak z telefonu: pusta tarcza i kolejne lotki.
+function series(legIndex: number, number: number, darts: number, calibration?: CameraCalibration): PairablePhoto[] {
+  return Array.from({ length: darts + 1 }, (_, dart) => photo(legIndex, number, dart, calibration));
 }
 
-function record([segment, multiplier]: Dart, index: number): ThrowRecord {
+function leg(legIndex: number, firstTurn: number, turns: readonly (readonly Dart[])[]): WonLeg {
   return {
-    id: `r${index}`,
-    matchId: MATCH.id,
-    eventId: '4b8e7a61-2c0f-4f5e-9d1a-6c3b2a1f0e9d',
-    source: 'keypad',
-    sequence: 0,
-    segment,
-    multiplier,
-    confidence: 1,
-    detectedAt: '2026-12-01T18:00:00.000Z',
-    receivedAt: '2026-12-01T18:00:00.000Z',
-  } as ThrowRecord;
+    legIndex,
+    turns: turns.map((darts, index) => ({
+      turn: firstTurn + index,
+      darts: darts.map(([segment, multiplier]) => Hit.parse({ segment, multiplier })),
+    })),
+  };
 }
 
-function turn(number: number, darts: readonly Dart[], closed = true): ThrowTurn {
-  return { turn: number, throws: darts.map(record), closed };
-}
-
-function turns(...list: ThrowTurn[]): ThrowTurns {
-  return { turns: list, openTurn: list.filter((item) => item.closed).length + 1 };
-}
-
-// Zdarzenia jako [id, przed, po, segment, mnożnik, tura], żeby porównania były krótkie.
+// Zdarzenia jako [sesja, id, przed, po, segment, mnożnik, tura].
 function events(sessions: readonly PhotoSession<PairablePhoto>[]) {
   return sessions.flatMap((session) =>
     session.events.map((event) => [
@@ -69,162 +55,154 @@ function events(sessions: readonly PhotoSession<PairablePhoto>[]) {
   );
 }
 
+function ids(sessions: readonly PhotoSession<PairablePhoto>[]): string[] {
+  return events(sessions).map(([, id]) => String(id));
+}
+
 beforeEach(() => {
   clock = 0;
 });
 
-describe('photoName', () => {
+const LEG_0 = leg(0, 1, [
+  [T(20), T(20), T(20)],
+  [MISS, MISS, MISS],
+  [T(20), T(17), D(5)],
+]);
+const LEG_1 = leg(1, 4, [
+  [S(20), S(5), S(1)],
+  [S(19), S(7), S(3)],
+]);
+
+describe('photoFileName', () => {
   it('pads the turn to at least 3 digits', () => {
-    expect(photoName({ turn: 7, dart: 2 })).toBe('t007-d2');
-    expect(photoName({ turn: 1234, dart: 0 })).toBe('t1234-d0');
+    expect(photoFileName(7, 2)).toBe('t007-d2');
+    expect(photoFileName(1234, 0)).toBe('t1234-d0');
   });
 });
 
 describe('photoSessions', () => {
-  it('labels each dart of a closed turn with the photo before it', () => {
-    const photos = series(1, [0, 1, 2, 3]);
-    const [session] = photoSessions(MATCH, turns(turn(1, [T(20), S(5), D(1)])), photos);
-    expect(session?.name).toBe('phone-m1');
-    expect(session?.calibration).toEqual(CAL_A);
-    expect(session?.firstPhoto.id).toBe('p1');
-    expect(session?.events.map((event) => event.expected)).toEqual([
-      { kind: 'dart', segment: 20, multiplier: 3, turn: 1 },
-      { kind: 'dart', segment: 5, multiplier: 1, turn: 1 },
-      { kind: 'dart', segment: 1, multiplier: 2, turn: 1 },
+  it('labels the series of a won leg in order, skipping a turn of misses that leaves no darts', () => {
+    const photos = [...series(0, 1, 3), ...series(0, 2, 3)];
+    const sessions = photoSessions(MATCH, [LEG_0], photos);
+    expect(sessions.map((session) => [session.name, session.calibration, session.firstPhoto.id])).toEqual([['phone-m1', CAL_A, 'p1']]);
+    expect(events(sessions)).toEqual([
+      ['phone-m1', 't001-d1', 'p1', 'p2', 20, 3, 1],
+      ['phone-m1', 't001-d2', 'p2', 'p3', 20, 3, 1],
+      ['phone-m1', 't001-d3', 'p3', 'p4', 20, 3, 1],
+      ['phone-m1', 't003-d1', 'p5', 'p6', 20, 3, 3],
+      ['phone-m1', 't003-d2', 'p6', 'p7', 17, 3, 3],
+      ['phone-m1', 't003-d3', 'p7', 'p8', 5, 2, 3],
     ]);
-    expect(events([session!]).map(([, id, before, after]) => [id, before, after])).toEqual([
-      ['t001-d1', 'p1', 'p2'],
-      ['t001-d2', 'p2', 'p3'],
-      ['t001-d3', 'p3', 'p4'],
+    expect(sessions[0]?.events.map((event) => [event.turn, event.dart])).toEqual([
+      [1, 1],
+      [1, 2],
+      [1, 3],
+      [3, 1],
+      [3, 2],
+      [3, 3],
     ]);
   });
 
-  it('shifts the labels past a miss to the next dart that is not a miss', () => {
-    const sessions = photoSessions(MATCH, turns(turn(1, [S(5), MISS, T(20)])), series(1, [0, 1, 2]));
-    expect(events(sessions)).toEqual([
+  it('gives the same labels whatever order the photos arrived in', () => {
+    const photos = [...series(0, 1, 3), ...series(0, 2, 3)];
+    expect(events(photoSessions(MATCH, [LEG_0], [...photos].reverse()))).toEqual(events(photoSessions(MATCH, [LEG_0], photos)));
+  });
+
+  it('labels each dart with the next throw that is not a miss', () => {
+    const won = leg(0, 1, [[S(5), MISS, T(20)]]);
+    expect(events(photoSessions(MATCH, [won], series(0, 1, 2)))).toEqual([
       ['phone-m1', 't001-d1', 'p1', 'p2', 5, 1, 1],
       ['phone-m1', 't001-d2', 'p2', 'p3', 20, 3, 1],
     ]);
   });
 
-  it('skips a turn with more dart photos than darts that are not a miss', () => {
-    expect(photoSessions(MATCH, turns(turn(1, [S(5), MISS, T(20)])), series(1, [0, 1, 2, 3]))).toEqual([]);
+  it('ignores a series without darts and gaps in the series numbers', () => {
+    const photos = [...series(0, 1, 3), ...series(0, 2, 0), ...series(0, 4, 3)];
+    expect(ids(photoSessions(MATCH, [LEG_0], photos))).toEqual(['t001-d1', 't001-d2', 't001-d3', 't003-d1', 't003-d2', 't003-d3']);
   });
 
-  it('skips a turn with fewer dart photos than darts that are not a miss', () => {
-    expect(photoSessions(MATCH, turns(turn(1, [S(5), S(6), S(7)])), series(1, [0, 1, 2]))).toEqual([]);
+  it('leaves a leg with a false removal unlabelled and still labels the next leg', () => {
+    // Fałszywe wyjęcie dzieli turę 1 na dwie serie, więc leg 0 ma trzy serie z lotkami na dwie tury z trafieniami.
+    const photos = [...series(0, 1, 2), ...series(0, 2, 1), ...series(0, 3, 3), ...series(1, 1, 3), ...series(1, 2, 3)];
+    expect(ids(photoSessions(MATCH, [LEG_0, LEG_1], photos))).toEqual(['t004-d1', 't004-d2', 't004-d3', 't005-d1', 't005-d2', 't005-d3']);
   });
 
-  it('skips a turn whose dart photos are not exactly 1..N', () => {
-    expect(photoSessions(MATCH, turns(turn(1, [S(5), S(6)])), series(1, [0, 1, 3]))).toEqual([]);
+  it('leaves a leg with a missed removal unlabelled and still labels the next leg', () => {
+    // Przeoczone wyjęcie łączy tury 1 i 3 w jedną serię, a lotki tury 3 są już czwartą i dalszą.
+    const photos = [...series(0, 1, 3), ...series(1, 1, 3), ...series(1, 2, 3)];
+    expect(ids(photoSessions(MATCH, [LEG_0, LEG_1], photos))).toEqual(['t004-d1', 't004-d2', 't004-d3', 't005-d1', 't005-d2', 't005-d3']);
   });
 
-  it('keeps the latest empty-board photo when dart 0 comes twice', () => {
-    const photos = [...series(1, [0, 0]), ...series(1, [1])];
-    expect(events(photoSessions(MATCH, turns(turn(1, [S(5), MISS, MISS])), photos))).toEqual([
-      ['phone-m1', 't001-d1', 'p2', 'p3', 5, 1, 1],
-    ]);
+  it.each([
+    [
+      'more dart photos than throws that are not a miss',
+      [...series(0, 1, 3), ...series(0, 2, 3)],
+      [
+        [S(1), MISS, S(2)],
+        [S(3), S(4), S(5)],
+      ],
+    ],
+    [
+      'fewer dart photos than throws that are not a miss',
+      [...series(0, 1, 2), ...series(0, 2, 3)],
+      [
+        [S(1), S(2), S(3)],
+        [S(3), S(4), S(5)],
+      ],
+    ],
+    [
+      'dart photos that are not exactly 1..N',
+      [...series(0, 1, 1), photo(0, 1, 3), ...series(0, 2, 3)],
+      [
+        [S(1), S(2)],
+        [S(3), S(4), S(5)],
+      ],
+    ],
+    [
+      'two photos of the same dart in one series',
+      [...series(0, 1, 3), photo(0, 1, 2), ...series(0, 2, 3)],
+      [
+        [S(1), S(2), S(3)],
+        [S(3), S(4), S(5)],
+      ],
+    ],
+    [
+      'a phone that numbered the leg from 1 again',
+      [...series(0, 1, 3), ...series(0, 1, 3)],
+      [
+        [S(1), S(2), S(3)],
+        [S(3), S(4), S(5)],
+      ],
+    ],
+  ] as const)('leaves a leg unlabelled for %s', (_label, photos, turns) => {
+    clock = 0;
+    expect(photoSessions(MATCH, [leg(0, 1, turns)], photos)).toEqual([]);
   });
 
-  it('skips the whole turn when a dart photo comes twice', () => {
-    const photos = [...series(1, [0, 1, 2, 2]), ...series(2, [0, 1])];
-    const sessions = photoSessions(MATCH, turns(turn(1, [S(5), S(6), MISS]), turn(2, [S(7), MISS, MISS])), photos);
-    expect(events(sessions)).toEqual([['phone-m1', 't002-d1', 'p5', 'p6', 7, 1, 2]]);
+  it('labels only won legs, so a leg in progress or of an abandoned match stays unlabelled', () => {
+    const photos = [...series(0, 1, 3), ...series(0, 2, 3), ...series(1, 1, 3)];
+    expect(ids(photoSessions(MATCH, [LEG_0], photos))).toEqual(['t001-d1', 't001-d2', 't001-d3', 't003-d1', 't003-d2', 't003-d3']);
+    expect(photoSessions(MATCH, [], photos)).toEqual([]);
   });
 
-  it('does not label the open turn', () => {
-    const sessions = photoSessions(MATCH, turns(turn(1, [S(5)]), turn(2, [S(6)], false)), [...series(1, [0, 1]), ...series(2, [0, 1])]);
-    expect(events(sessions)).toEqual([['phone-m1', 't001-d1', 'p1', 'p2', 5, 1, 1]]);
+  it('skips an event without its before photo but keeps the rest of the leg', () => {
+    const photos = [...series(0, 1, 3).slice(1), ...series(0, 2, 3)];
+    expect(ids(photoSessions(MATCH, [LEG_0], photos))).toEqual(['t001-d2', 't001-d3', 't003-d1', 't003-d2', 't003-d3']);
   });
 
-  it('skips an event without its before photo', () => {
-    const sessions = photoSessions(MATCH, turns(turn(1, [S(5), S(6), S(7)])), series(1, [1, 2, 3]));
-    expect(events(sessions).map(([, id]) => id)).toEqual(['t001-d2', 't001-d3']);
-  });
-
-  it('skips an event whose before photo has a different crop calibration', () => {
-    const photos = [photo(1, 0, CAL_A), photo(1, 1, CAL_B), photo(1, 2, CAL_B)];
-    const sessions = photoSessions(MATCH, turns(turn(1, [S(5), S(6), MISS])), photos);
-    expect(events(sessions)).toEqual([['phone-m1-2', 't001-d2', 'p2', 'p3', 6, 1, 1]]);
-  });
-
-  it('splits the sessions by crop calibration in order of the first photo', () => {
-    const photos = [...series(1, [0, 1]), ...series(2, [0, 1], CAL_B), ...series(3, [0, 1])];
-    const sessions = photoSessions(MATCH, turns(turn(1, [S(1)]), turn(2, [S(2)]), turn(3, [S(3)])), photos);
+  it('skips an event whose before photo has another crop calibration and splits sessions by calibration', () => {
+    const photos = [photo(0, 1, 0, CAL_A), photo(0, 1, 1, CAL_B), photo(0, 1, 2, CAL_B), photo(0, 1, 3, CAL_B), ...series(0, 2, 3, CAL_A)];
+    const sessions = photoSessions(MATCH, [LEG_0], photos);
     expect(sessions.map((session) => [session.name, session.calibration, session.firstPhoto.id])).toEqual([
       ['phone-m1', CAL_A, 'p1'],
-      ['phone-m1-2', CAL_B, 'p3'],
+      ['phone-m1-2', CAL_B, 'p2'],
     ]);
     expect(events(sessions).map(([name, id]) => [name, id])).toEqual([
-      ['phone-m1', 't001-d1'],
       ['phone-m1', 't003-d1'],
-      ['phone-m1-2', 't002-d1'],
-    ]);
-  });
-
-  it('leaves out sessions without events and handles a turn of misses only', () => {
-    const photos = [...series(1, [0]), ...series(2, [0, 1], CAL_B)];
-    expect(photoSessions(MATCH, turns(turn(1, [MISS, MISS, MISS]), turn(2, [S(2)], false)), photos)).toEqual([]);
-  });
-});
-
-describe('photoSessions on a replayed match', () => {
-  let t: TestApp;
-  beforeEach(async () => {
-    t = await setup();
-  });
-  afterEach(async () => {
-    await t.close();
-  });
-
-  let matches = 0;
-  async function newMatch(): Promise<string> {
-    matches += 1;
-    const players = [(await createPlayer(t.app, `Anna ${matches}`)).id, (await createPlayer(t.app, `Bartek ${matches}`)).id];
-    return (await createGame(t.app, { type: 'match', playerIds: players, startingScore: 301, bestOf: 1 })).id;
-  }
-
-  async function labels(matchId: string, photos: readonly PairablePhoto[]) {
-    const store = createStore(t.db);
-    const match = await store.findMatch(matchId);
-    const replay = await createReplayCache({ store, log: { warn: () => undefined }, maxEntries: 0 }).one(match!);
-    return events(photoSessions({ id: matchId }, throwTurns(replay), photos)).map(
-      ([, id, before, after, segment, multiplier, turnNumber]) => [id, before, after, segment, multiplier, turnNumber],
-    );
-  }
-
-  it('gives the same labels whether the photos come before or after the throws', async () => {
-    const photosFirst = series(1, [0, 1, 2, 3]);
-    const early = await newMatch();
-    await throwDarts(t.app, early, [T(20), S(5), D(1)]);
-    clock = 0;
-    const late = await newMatch();
-    await throwDarts(t.app, late, [T(20), S(5), D(1)]);
-    const photosLater = series(1, [0, 1, 2, 3]).map((item) => ({ ...item, receivedAt: '2099-01-01T00:00:00.000Z' }));
-
-    const expected = [
-      ['t001-d1', 'p1', 'p2', 20, 3, 1],
-      ['t001-d2', 'p2', 'p3', 5, 1, 1],
-      ['t001-d3', 'p3', 'p4', 1, 2, 1],
-    ];
-    expect(await labels(early, photosFirst)).toEqual(expected);
-    expect(await labels(late, photosLater)).toEqual(expected);
-  });
-
-  it('drops the labels of a turn when its dart is undone and pairs the re-entered dart', async () => {
-    const id = await newMatch();
-    const photos = series(1, [0, 1, 2, 3]);
-    await throwDarts(t.app, id, [T(20), S(5), D(1)]);
-    expect(await labels(id, photos)).toHaveLength(3);
-
-    expect((await undo(t.app, id)).statusCode).toBe(200);
-    expect(await labels(id, photos)).toEqual([]);
-
-    await throwDarts(t.app, id, [S(19)]);
-    expect(await labels(id, photos)).toEqual([
-      ['t001-d1', 'p1', 'p2', 20, 3, 1],
-      ['t001-d2', 'p2', 'p3', 5, 1, 1],
-      ['t001-d3', 'p3', 'p4', 19, 1, 1],
+      ['phone-m1', 't003-d2'],
+      ['phone-m1', 't003-d3'],
+      ['phone-m1-2', 't001-d2'],
+      ['phone-m1-2', 't001-d3'],
     ]);
   });
 });

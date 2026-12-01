@@ -17,7 +17,7 @@ const calibration: CameraCalibration = {
   ],
 };
 
-const IDLE: PhotoCollector = { match: null, sizeMismatch: false, lastPhoto: null, sent: 0, pending: 0, failed: 0, unlabelled: 0 };
+const IDLE: PhotoCollector = { match: null, sizeMismatch: false, lastPhoto: null, sent: 0, pending: 0, failed: 0 };
 
 function collector(state: Partial<PhotoCollector>): void {
   vi.mocked(usePhotoCollector).mockReturnValue({ ...IDLE, ...state });
@@ -78,41 +78,27 @@ describe('CameraWorkMode', () => {
     expect(screen.getByText('Jeszcze nie ma zdjęcia.')).toBeTruthy();
   });
 
-  it('shows the match turn, the counts with icons and the last dart photo with its caption', () => {
+  it('shows the match leg, the counts with icons and the last dart photo with its leg, series and dart', () => {
     collector({
-      match: { id: 'm1', turn: 7, photographedTurn: 6 },
+      match: { id: 'm1', legIndex: 1 },
       sent: 12,
       pending: 2,
       failed: 1,
-      unlabelled: 4,
-      lastPhoto: { url: 'blob:photo/1', turn: 7, dart: 2 },
+      lastPhoto: { url: 'blob:photo/1', legIndex: 1, series: 7, dart: 2 },
     });
     renderWorkMode();
     const items = within(screen.getByRole('list')).getAllByRole('listitem');
     expect(items.map((item) => item.textContent)).toEqual([
-      'Mecz w trakcie · tura 7',
+      'Mecz w trakcie · leg 2',
       'Wysłane zdjęcia: 12',
       'Czeka na wysłanie: 2',
       'Nie wysłano: 1',
-      'Bez pewnego numeru tury, niewysłane: 4',
     ]);
     for (const item of items) {
       expect(item.querySelector('svg')).not.toBeNull();
     }
     expect(screen.getByRole('img', { name: 'Ostatnie zdjęcie' }).getAttribute('src')).toBe('blob:photo/1');
-    expect(screen.getByText('Tura 7 · lotka 2')).toBeTruthy();
-  });
-
-  it.each([
-    [3, 0, 'Tura 3 · pusta tarcza'],
-    ['pending', 0, 'Pusta tarcza · tura po wyjęciu lotek'],
-    ['pending', 2, 'Lotka 2 · tura po wyjęciu lotek'],
-    [null, 0, 'Pusta tarcza · bez numeru tury'],
-    [null, 3, 'Lotka 3 · bez numeru tury'],
-  ] as const)('captions a photo with turn %s and dart %i as %s', (turn, dart, text) => {
-    collector({ match: { id: 'm1', turn: 3, photographedTurn: null }, lastPhoto: { url: 'blob:photo/2', turn, dart } });
-    renderWorkMode();
-    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.getByText('Leg 2 · seria 7 · lotka 2')).toBeTruthy();
   });
 
   it('warns about a size mismatch and a screen that may dim', () => {
