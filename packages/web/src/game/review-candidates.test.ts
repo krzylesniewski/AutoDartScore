@@ -1,7 +1,7 @@
 import type { ReviewCandidate } from '@autoscore/schema';
 import { describe, expect, it } from 'vitest';
 import { reviewedThrow } from '../test/snapshots';
-import { reviewCandidates } from './review-candidates';
+import { isNoRead, reviewCandidates } from './review-candidates';
 
 function withCandidates(candidates: ReviewCandidate[]) {
   return reviewedThrow('t1', {
@@ -10,6 +10,29 @@ function withCandidates(candidates: ReviewCandidate[]) {
     review: { reason: 'near_wire', flaggedBy: 'system', candidates, resolved: null },
   });
 }
+
+describe('isNoRead', () => {
+  const noRead = reviewedThrow('t1', {
+    source: 'phone-0123456789abcdef',
+    confidence: 0,
+    status: 'pending',
+    scoring: 'waiting',
+    review: { reason: 'low_confidence', flaggedBy: 'system', candidates: [], resolved: null },
+  });
+
+  it('is true for a system flag with confidence 0 and no candidates', () => {
+    expect(isNoRead(noRead)).toBe(true);
+  });
+
+  it.each([
+    ['a read with candidates', { review: { ...noRead.review!, candidates: [{ segment: 5, multiplier: 1 as const, probability: 0.4 }] } }],
+    ['a confidence above 0', { confidence: 0.3 }],
+    ['a player flag', { review: { ...noRead.review!, flaggedBy: 'player' as const, reason: 'manual' as const } }],
+    ['a throw never flagged', { review: null }],
+  ])('is false for %s', (_name, overrides) => {
+    expect(isNoRead({ ...noRead, ...overrides })).toBe(false);
+  });
+});
 
 describe('reviewCandidates', () => {
   it('sorts by probability, highest first, and keeps at most 3', () => {

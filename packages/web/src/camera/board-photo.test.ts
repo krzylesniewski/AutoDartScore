@@ -1,6 +1,6 @@
 import type { BoardCrop } from '@autoscore/vision';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BOARD_PHOTO_QUALITY, captureBoardPhoto, sampleWatchFrame } from './board-photo';
+import { BOARD_PHOTO_QUALITY, captureBoardShot, sampleWatchFrame } from './board-photo';
 
 const crop: BoardCrop = {
   x: 586,
@@ -45,8 +45,8 @@ afterEach(() => {
   HTMLCanvasElement.prototype.toBlob = toBlob;
 });
 
-describe('captureBoardPhoto', () => {
-  it('draws the crop of the full frame at the output size and returns JPEG base64 without a data URL prefix', async () => {
+describe('captureBoardShot', () => {
+  it('draws the crop once and returns its RGBA frame and JPEG base64 without a data URL prefix', async () => {
     let size: number[] = [];
     let type: string | undefined;
     let quality: unknown;
@@ -58,24 +58,42 @@ describe('captureBoardPhoto', () => {
     };
     const video = document.createElement('video');
 
-    expect(await captureBoardPhoto(video, crop)).toBe('/9j/2Q==');
+    const shot = await captureBoardShot(video, crop, 900);
+    expect(shot.image).toBe('/9j/2Q==');
+    expect(drawImage).toHaveBeenCalledTimes(1);
     expect(drawImage).toHaveBeenCalledWith(video, 586, 166, 748, 748, 0, 0, 748, 748);
+    expect(getImageData).toHaveBeenCalledWith(0, 0, 748, 748);
+    expect(shot.frame).toMatchObject({ width: 748, height: 748, timestamp: 900 });
+    expect(shot.frame?.data).toBeInstanceOf(Uint8Array);
+    expect(shot.frame?.data.length).toBe(748 * 748 * 4);
     expect(size).toEqual([748, 748]);
     expect(type).toBe('image/jpeg');
     expect(quality).toBe(BOARD_PHOTO_QUALITY);
     expect(BOARD_PHOTO_QUALITY).toBe(0.9);
   });
 
-  it('rejects when the browser cannot encode the photo', async () => {
+  it('keeps the frame when the browser cannot encode the photo', async () => {
     HTMLCanvasElement.prototype.toBlob = function (callback: BlobCallback) {
       callback(null);
     };
-    await expect(captureBoardPhoto(document.createElement('video'), crop)).rejects.toThrow('The photo could not be encoded');
+    const shot = await captureBoardShot(document.createElement('video'), crop, 0);
+    expect(shot.image).toBeNull();
+    expect(shot.frame?.width).toBe(748);
   });
 
-  it('rejects without a 2D context', async () => {
+  it('keeps the photo when the pixels cannot be read', async () => {
+    getImageData.mockImplementation(() => {
+      throw new DOMException('Tainted canvas', 'SecurityError');
+    });
+    HTMLCanvasElement.prototype.toBlob = function (callback: BlobCallback) {
+      callback(new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' }));
+    };
+    expect(await captureBoardShot(document.createElement('video'), crop, 0)).toEqual({ frame: null, image: '/9j/2Q==' });
+  });
+
+  it('gives neither without a 2D context', async () => {
     HTMLCanvasElement.prototype.getContext = (() => null) as typeof getContext;
-    await expect(captureBoardPhoto(document.createElement('video'), crop)).rejects.toThrow('No 2D canvas context');
+    expect(await captureBoardShot(document.createElement('video'), crop, 0)).toEqual({ frame: null, image: null });
   });
 });
 

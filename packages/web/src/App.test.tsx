@@ -14,7 +14,7 @@ function stageLight(): string | null | undefined {
 }
 
 const createdAt = '2026-10-15T18:30:00.000Z';
-const phoneCamera = { id: '0123456789abcdef', name: null, pairedAt: createdAt, lastSeenAt: createdAt };
+const phoneCamera = { id: '0123456789abcdef', name: null, pairedAt: createdAt, lastSeenAt: createdAt, liveHits: true };
 let urls: string[];
 
 // Pierwszy import ekranu z React.lazy przekształca jego moduły w trakcie testu. Na obciążonym CI trwa to dłużej niż

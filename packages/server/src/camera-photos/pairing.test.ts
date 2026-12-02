@@ -31,7 +31,10 @@ function series(number: number, darts: number, calibration?: CameraCalibration):
 }
 
 function turns(list: readonly (readonly Dart[])[]): MatchTurn[] {
-  return list.map((darts, index) => ({ turn: index + 1, darts: darts.map(([segment, multiplier]) => Hit.parse({ segment, multiplier })) }));
+  return list.map((darts, index) => ({
+    turn: index + 1,
+    darts: darts.map(([segment, multiplier]) => ({ hit: Hit.parse({ segment, multiplier }), source: 'manual', verified: true })),
+  }));
 }
 
 // Zdarzenia jako [sesja, id, przed, po, segment, mnożnik, tura].
@@ -96,6 +99,29 @@ describe('photoSessions', () => {
         .filter(([, id]) => String(id).endsWith('-d3'))
         .map(([, id, , , segment, multiplier, turn]) => [id, segment, multiplier, turn]),
     ).toEqual(Array.from({ length: 9 }, (_, index) => [photoFileName(index + 1, 3), index + 1, 2, index + 1]));
+  });
+
+  it('carries the source and verification of every dart into its event', () => {
+    const phone = 'phone-0123456789abcdef';
+    const darts = [
+      { hit: Hit.parse({ segment: 20, multiplier: 3 }), source: 'manual', verified: true },
+      { hit: Hit.parse({ segment: 0, multiplier: 0 }), source: phone, verified: false },
+      { hit: Hit.parse({ segment: 5, multiplier: 1 }), source: phone, verified: false },
+      { hit: Hit.parse({ segment: 1, multiplier: 1 }), source: phone, verified: true },
+    ];
+    const sessions = photoSessions(
+      MATCH,
+      [
+        { turn: 1, darts: darts.slice(0, 3) },
+        { turn: 2, darts: darts.slice(3) },
+      ],
+      [...series(1, 2), ...series(2, 1)],
+    );
+    expect(sessions.flatMap((session) => session.events.map(({ id, source, verified }) => [id, source, verified]))).toEqual([
+      ['t001-d1', 'manual', true],
+      ['t001-d2', phone, false],
+      ['t002-d1', phone, true],
+    ]);
   });
 
   it('gives the same labels whatever order the photos arrived in', () => {

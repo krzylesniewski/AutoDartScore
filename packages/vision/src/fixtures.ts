@@ -42,6 +42,9 @@ export const FixtureLabels = z.object({
         after: FrameFileName,
         expected: ExpectedEvent,
         comment: z.string().optional(),
+        // Eksport z telefonu: manual albo phone-<id kamery>, oraz czy gracz wpisał, potwierdził lub poprawił tę lotkę.
+        source: z.string().min(1).optional(),
+        verified: z.boolean().optional(),
       }),
     )
     .min(1)
@@ -63,6 +66,8 @@ export interface FixtureEvent {
   readonly beforePath: string;
   readonly afterPath: string;
   readonly afterTime?: number;
+  readonly source?: string;
+  readonly verified?: boolean;
 }
 
 export interface FixtureSession {
@@ -95,6 +100,8 @@ export async function loadFixtureSession(dir: string): Promise<FixtureSession> {
       beforePath,
       afterPath,
       ...(event.afterTime === undefined ? {} : { afterTime: event.afterTime }),
+      ...(event.source === undefined ? {} : { source: event.source }),
+      ...(event.verified === undefined ? {} : { verified: event.verified }),
     });
   }
 

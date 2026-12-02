@@ -13,6 +13,8 @@ const DOM_TESTS = [
   'src/camera/use-photo-collector.test.ts',
   'src/camera/use-camera-review.test.ts',
   'src/camera/use-auto-calibration.test.ts',
+  'src/camera/use-throw-photo.test.ts',
+  'src/camera/use-dart-check.test.ts',
   'src/api/use-match.test.ts',
   'src/components/shortcut-target.test.ts',
   'src/game/checkout-hints.test.ts',

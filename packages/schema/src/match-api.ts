@@ -76,6 +76,7 @@ export const ThrowRecord = z
     detectedAt: z.iso.datetime(),
     receivedAt: z.iso.datetime(),
     review: HitReview.optional(), // tylko gdy trafienie je miało
+    photoId: z.uuid().optional(), // tylko gdy trafienie je miało
   })
   .refine((record) => Hit.safeParse(record).success, {
     message: 'Invalid segment and multiplier combination',

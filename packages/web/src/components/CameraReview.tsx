@@ -1,5 +1,6 @@
 import type { Hit, ReviewedThrow } from '@autoscore/schema';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
+import { getThrowPhotoAsCamera } from '../api/client';
 import { useCameraReview } from '../camera/use-camera-review';
 import { resolvedNoticeText } from '../game/resolved-notice';
 import { reviewTurn } from '../game/review-turn';
@@ -7,7 +8,7 @@ import { pl } from '../i18n/pl';
 import { CheckIcon, WarningIcon } from './icons';
 import { Keypad } from './Keypad';
 import { Notice } from './Notice';
-import { UncertainDartDialog } from './UncertainDartDialog';
+import { UncertainDartWithPhoto } from './UncertainDartWithPhoto';
 
 export interface CameraReviewProps {
   matchId: string | null;
@@ -41,6 +42,7 @@ export function CameraReview({ matchId, token }: CameraReviewProps) {
     correctingId !== null
       ? null
       : (pending.find((entry) => entry.id === openedId) ?? pending.find((entry) => !dismissed.has(entry.id)) ?? null);
+  const loadPhoto = useCallback((match: string, throwId: string) => getThrowPhotoAsCamera(match, throwId, token), [token]);
 
   if (!state) {
     return null;
@@ -108,9 +110,11 @@ export function CameraReview({ matchId, token }: CameraReviewProps) {
           <Keypad onHit={enterCorrection} disabled={disabled} checkout={null} />
         </>
       )}
-      {reviewTarget && (
-        <UncertainDartDialog
+      {reviewTarget && matchId !== null && (
+        <UncertainDartWithPhoto
           key={reviewTarget.id}
+          matchId={matchId}
+          loadPhoto={loadPhoto}
           entry={reviewTarget}
           dartNumber={dartNumber(reviewTarget.id)}
           disabled={disabled}

@@ -303,6 +303,14 @@ describe('ThrowRecord', () => {
   it('rejects a stored review with the manual reason', () => {
     expect(ThrowRecord.safeParse({ ...throwRecord, review: { reason: 'manual', candidates: [] } }).success).toBe(false);
   });
+
+  it('accepts a stored throw with a photo id and rejects an invalid one', () => {
+    const withPhoto = { ...throwRecord, photoId: '9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d' };
+    expect(ThrowRecord.parse(withPhoto)).toEqual(withPhoto);
+    expect(ThrowRecord.parse(throwRecord)).not.toHaveProperty('photoId');
+    expect(ThrowRecord.safeParse({ ...throwRecord, photoId: 'zdjecie' }).success).toBe(false);
+    expect(ThrowRecord.safeParse({ ...throwRecord, photoId: null }).success).toBe(false);
+  });
 });
 
 const legTurn = {

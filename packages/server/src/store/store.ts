@@ -244,6 +244,7 @@ function toThrow(row: Selectable<ThrowsTable>): ThrowRecord {
     detectedAt: row.detected_at,
     receivedAt: row.received_at,
     ...(review === null ? {} : { review }),
+    ...(row.photo_id === null ? {} : { photoId: row.photo_id }),
   } as ThrowRecord; // segment i mnożnik zapisał serwer po walidacji HitEvent
 }
 
@@ -620,6 +621,7 @@ export function createStore(db: Kysely<Database>): Store {
       detected_at: hit.detectedAt,
       received_at: receivedAt,
       review: hit.review === undefined ? null : JSON.stringify(hit.review),
+      photo_id: hit.photoId ?? null,
     }));
     const { seqs, lastSeq } = await db.transaction().execute(async (trx) => {
       const seqs: number[] = [];

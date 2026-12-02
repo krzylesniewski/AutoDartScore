@@ -28,6 +28,13 @@ export type Hit = z.infer<typeof Hit>;
 export const HitSource = z.string().min(1); // np. "keypad", "simulator", "camera-1"
 export type HitSource = z.infer<typeof HitSource>;
 
+// Źródło trafień z telefonu. Token kamery może wysłać trafienie tylko z własnym źródłem.
+export const PHONE_HIT_SOURCE_PREFIX = 'phone-';
+
+export function phoneHitSource(cameraId: string): HitSource {
+  return `${PHONE_HIT_SOURCE_PREFIX}${cameraId}`;
+}
+
 export const ReviewReason = z.enum(['low_confidence', 'near_wire', 'detector_disagreement', 'occlusion', 'manual']);
 export type ReviewReason = z.infer<typeof ReviewReason>;
 
@@ -81,6 +88,7 @@ export const HitEvent = z
     confidence: z.number().min(0).max(1),
     detectedAt: z.iso.datetime(),
     review: HitReview.optional(), // tylko od detektora. O weryfikacji decyduje confidence wobec progu serwera
+    photoId: z.uuid().optional(), // zdjęcie tej lotki z telefonu. Może dotrzeć na serwer później niż trafienie
   })
   .refine((event) => Hit.safeParse(event).success, {
     message: 'Invalid segment and multiplier combination',

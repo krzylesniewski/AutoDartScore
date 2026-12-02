@@ -266,7 +266,13 @@ describe('SettingsScreen', () => {
   });
 
   it('lists phones with the fallback name and disconnects one', async () => {
-    const phone = { id: 'aaaaaaaaaaaaaaaa', name: null, pairedAt: '2026-10-15T18:30:00.000Z', lastSeenAt: '2026-10-15T18:30:00.000Z' };
+    const phone = {
+      id: 'aaaaaaaaaaaaaaaa',
+      name: null,
+      pairedAt: '2026-10-15T18:30:00.000Z',
+      lastSeenAt: '2026-10-15T18:30:00.000Z',
+      liveHits: true,
+    };
     cameraLists = [[phone], []];
     render(<SettingsScreen />);
     const section = screen.getByRole('region', { name: 'Kamera' });

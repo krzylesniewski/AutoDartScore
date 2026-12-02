@@ -1,11 +1,16 @@
 import type { MatchSnapshot, ReviewedThrow } from '@autoscore/schema';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getThrowPhotoAsCamera } from '../api/client';
 import { useCameraReview, type CameraReview as CameraReviewState } from '../camera/use-camera-review';
 import { reviewedThrow, snapshot } from '../test/snapshots';
 import { CameraReview } from './CameraReview';
 
 vi.mock('../camera/use-camera-review', () => ({ useCameraReview: vi.fn() }));
+vi.mock('../api/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../api/client')>()),
+  getThrowPhotoAsCamera: vi.fn(),
+}));
 
 const T20 = { segment: 20, multiplier: 3 } as const;
 const S5 = { segment: 5, multiplier: 1 } as const;
@@ -86,6 +91,33 @@ afterEach(() => {
 });
 
 describe('CameraReview', () => {
+  it('shows the dart photo loaded with the camera token', async () => {
+    class LoadedImage {
+      naturalWidth = 748;
+      naturalHeight = 748;
+      onload: (() => void) | null = null;
+      set src(_value: string) {
+        queueMicrotask(() => this.onload?.());
+      }
+    }
+    vi.stubGlobal('Image', LoadedImage);
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:dart/2') });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
+    vi.mocked(getThrowPhotoAsCamera).mockResolvedValue(new Blob([new Uint8Array([0xff, 0xd8])]));
+    const photoId = '0b8f7a52-6d55-4c1e-9d2a-1f0e3c4b5a69';
+    const withPhoto = { ...uncertain, photoId, review: { ...uncertain.review!, tip: { x: 374, y: 374 } } };
+    try {
+      renderReview({ state: { ...awaiting, lastTurnThrows: [counted, withPhoto] } });
+      const photo = await within(uncertainWindow()).findByRole('img', { name: 'Zdjęcie lotki 2 z kamery' });
+      expect(photo.querySelector('image')?.getAttribute('href')).toBe('blob:dart/2');
+      expect(vi.mocked(getThrowPhotoAsCamera)).toHaveBeenCalledWith('m_42', 't_2', 'cam-1');
+    } finally {
+      vi.unstubAllGlobals();
+      Reflect.deleteProperty(URL, 'createObjectURL');
+      Reflect.deleteProperty(URL, 'revokeObjectURL');
+    }
+  });
+
   it('passes the match and the camera token to the hook', () => {
     renderReview();
     expect(vi.mocked(useCameraReview).mock.lastCall?.[0]).toEqual({ matchId: 'm_42', token: 'cam-1' });

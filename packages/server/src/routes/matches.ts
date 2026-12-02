@@ -2,13 +2,15 @@ import {
   AbandonMatchRequest,
   CheckoutAttemptRequest,
   CreateMatchRequest,
+  HitEvent,
   MatchListQuery,
+  phoneHitSource,
   RestMissRequest,
   VerifyThrowRequest,
 } from '@autoscore/schema';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { cameraForbidden } from '../auth/camera-scope.js';
-import { invalidRequest } from '../errors.js';
+import { HttpError, invalidRequest } from '../errors.js';
 import type { MatchService } from '../match-service.js';
 import { commandSeq, lenientCommands } from './command-body.js';
 
@@ -25,13 +27,38 @@ export interface MatchRouteOptions {
   cameraMatchId(cameraId: string): Promise<string | null>;
 }
 
-export async function matchRoutes(app: FastifyInstance, service: MatchService, { cameraMatchId }: MatchRouteOptions): Promise<void> {
-  // Token kamery widzi tylko grę, którą telefon fotografuje.
-  async function ownCameraMatch(request: FastifyRequest<{ Params: { id: string } }>): Promise<void> {
+// Token kamery widzi tylko grę, którą telefon fotografuje.
+export function ownCameraMatchCheck({
+  cameraMatchId,
+}: MatchRouteOptions): (request: FastifyRequest<{ Params: { id: string } }>) => Promise<void> {
+  return async (request) => {
     if (request.camera !== null && (await cameraMatchId(request.camera.id)) !== request.params.id) {
       throw cameraForbidden();
     }
+  };
+}
+
+// Telefon wysyła trafienia tylko z własnym źródłem i tylko przy włączonym przełączniku. Kamerę z bazy czyta hak dostępu
+// przy każdym żądaniu, więc wyłączenie działa od razu. Żaden z tych błędów niczego nie zapisuje.
+function checkCameraHit(request: FastifyRequest): void {
+  const { camera } = request;
+  if (camera === null) {
+    return;
   }
+  const parsed = HitEvent.safeParse(request.body);
+  if (!parsed.success) {
+    throw invalidRequest(parsed.error.issues);
+  }
+  if (parsed.data.source !== phoneHitSource(camera.id)) {
+    throw new HttpError(400, 'source_mismatch', `Camera ${camera.id} sends hits only as ${phoneHitSource(camera.id)}`);
+  }
+  if (!camera.liveHits) {
+    throw new HttpError(409, 'camera_hits_off', `Hits from camera ${camera.id} are turned off`);
+  }
+}
+
+export async function matchRoutes(app: FastifyInstance, service: MatchService, options: MatchRouteOptions): Promise<void> {
+  const ownCameraMatch = ownCameraMatchCheck(options);
 
   app.post('/matches', async (request, reply) => {
     const parsed = CreateMatchRequest.safeParse(request.body);
@@ -51,7 +78,8 @@ export async function matchRoutes(app: FastifyInstance, service: MatchService, {
 
   app.get<MatchParams>('/matches/:id', { preHandler: ownCameraMatch }, async (request) => service.get(request.params.id));
 
-  app.post<MatchParams>('/matches/:id/throws', async (request, reply) => {
+  app.post<MatchParams>('/matches/:id/throws', { preHandler: ownCameraMatch }, async (request, reply) => {
+    checkCameraHit(request);
     const { statusCode, result } = await service.registerThrow(request.params.id, request.body);
     return reply.code(statusCode).send(result);
   });

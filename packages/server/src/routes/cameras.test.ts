@@ -103,6 +103,7 @@ describe('pairing code', () => {
       name: 'iPhone',
       pairedAt: new Date(startMs).toISOString(),
       lastSeenAt: new Date(startMs).toISOString(),
+      liveHits: true,
     });
 
     const second = await pair(app, { code });
@@ -175,6 +176,7 @@ describe('camera token scope', () => {
     ['GET /cameras', 'GET', '/cameras', undefined],
     ['POST /cameras/pairing', 'POST', '/cameras/pairing', undefined],
     ['DELETE /cameras/:cameraId', 'DELETE', '/cameras/0123456789abcdef', undefined],
+    ['PATCH /cameras/:cameraId', 'PATCH', '/cameras/0123456789abcdef', { liveHits: false }],
     ['an unknown route', 'GET', '/nie-ma-takiej-trasy', undefined],
   ] as const)('gets 403 camera_forbidden on %s', async (_name, method, url, payload) => {
     const app = await start();
@@ -182,6 +184,20 @@ describe('camera token scope', () => {
     const response = await app.inject({ method, url, headers: bearer(token), ...(payload === undefined ? {} : { payload }) });
     expect(response.statusCode).toBe(403);
     expect(errorCode(response)).toBe('camera_forbidden');
+  });
+
+  it('gets 403 on PATCH of its own camera and keeps the switch', async () => {
+    const app = await start();
+    const { token, camera } = await pairCamera(app);
+    const response = await app.inject({
+      method: 'PATCH',
+      url: `/cameras/${camera.id}`,
+      headers: bearer(token),
+      payload: { liveHits: false },
+    });
+    expect(response.statusCode).toBe(403);
+    expect(errorCode(response)).toBe('camera_forbidden');
+    expect(await listCameras(app)).toEqual([camera]);
   });
 
   it('gets 403 on DELETE of its own camera', async () => {
@@ -364,6 +380,49 @@ describe('camera list and disconnect', () => {
   });
 });
 
+describe('PATCH /cameras/:cameraId', () => {
+  function update(app: App, cameraId: string, payload: unknown) {
+    return app.inject({ method: 'PATCH', url: `/cameras/${cameraId}`, headers: asApp, payload: payload as object });
+  }
+
+  it('turns live hits off and on and returns the camera', async () => {
+    const app = await start();
+    const { camera } = await pairCamera(app, asApp, 'iPhone');
+    const off = await update(app, camera.id, { liveHits: false });
+    expect(off.statusCode).toBe(200);
+    expect(Camera.parse(off.json())).toEqual({ ...camera, liveHits: false });
+    expect(await listCameras(app)).toEqual([{ ...camera, liveHits: false }]);
+    const on = await update(app, camera.id, { liveHits: true });
+    expect(on.json()).toEqual(camera);
+    expect(await listCameras(app)).toEqual([camera]);
+  });
+
+  it.each([
+    ['a missing liveHits', {}],
+    ['a string liveHits', { liveHits: 'false' }],
+    ['a null liveHits', { liveHits: null }],
+  ])('rejects %s with 400 invalid_request and keeps the switch', async (_name, payload) => {
+    const app = await start();
+    const { camera } = await pairCamera(app);
+    const response = await update(app, camera.id, payload);
+    expect(response.statusCode).toBe(400);
+    expect(errorCode(response)).toBe('invalid_request');
+    expect(await listCameras(app)).toEqual([camera]);
+  });
+
+  it('gives 404 not_found for an unknown and a disconnected camera', async () => {
+    const app = await start();
+    const { camera } = await pairCamera(app);
+    const unknown = await update(app, 'fedcba9876543210', { liveHits: false });
+    expect(unknown.statusCode).toBe(404);
+    expect(errorCode(unknown)).toBe('not_found');
+    expect((await disconnect(app, camera.id)).statusCode).toBe(204);
+    const disconnected = await update(app, camera.id, { liveHits: false });
+    expect(disconnected.statusCode).toBe(404);
+    expect(errorCode(disconnected)).toBe('not_found');
+  });
+});
+
 describe('last contact', () => {
   it('rewrites lastSeenAt at most once a minute', async () => {
     const app = await start();
@@ -421,6 +480,7 @@ describe('token storage', () => {
         paired_at: camera.pairedAt,
         last_seen_at: camera.lastSeenAt,
         disconnected_at: null,
+        live_hits: 1,
       },
     ]);
     expect(JSON.stringify(rows)).not.toContain(token.slice('cam.'.length));
@@ -459,6 +519,7 @@ describe('with a password', () => {
       ['POST', '/cameras/pairing'],
       ['GET', '/cameras'],
       ['DELETE', '/cameras/0123456789abcdef'],
+      ['PATCH', '/cameras/0123456789abcdef'],
     ] as const) {
       const response = await app.inject({ method, url });
       expect(response.statusCode).toBe(401);

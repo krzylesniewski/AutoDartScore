@@ -387,6 +387,7 @@ export function createMatchService({
       stored.multiplier === hit.multiplier &&
       stored.confidence === hit.confidence &&
       stored.detectedAt === hit.detectedAt &&
+      stored.photoId === hit.photoId &&
       isDeepStrictEqual(stored.review, hit.review);
     const repeated = await idempotentReply(id, hit.eventId, same);
     return repeated ? { statusCode: 200 as const, result: { throw: repeated.stored, events: [], state: repeated.state } } : null;

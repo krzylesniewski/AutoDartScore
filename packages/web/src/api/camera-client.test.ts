@@ -1,4 +1,4 @@
-import type { CameraCalibration, UploadCameraPhotoRequest } from '@autoscore/schema';
+import type { CameraCalibration, HitEvent, UploadCameraPhotoRequest } from '@autoscore/schema';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ApiRequestError,
@@ -11,11 +11,15 @@ import {
   getCameraPhotoSummary,
   getMatchAsCamera,
   getOwnCamera,
+  getThrowPhoto,
+  getThrowPhotoAsCamera,
   listCameras,
   pairCamera,
+  postThrowAsCamera,
   requestPairingCode,
   PHOTO_EXPORT_TIMEOUT_MS,
   saveCameraCalibration,
+  updateCamera,
   uploadCameraPhoto,
   verifyThrowAsCamera,
 } from './client';
@@ -31,6 +35,7 @@ const camera = {
   name: null,
   pairedAt: '2026-11-30T18:00:00.000Z',
   lastSeenAt: '2026-11-30T18:05:00.000Z',
+  liveHits: true,
 };
 
 const EXPORT_ID = '0b8f7a52-6d55-4c1e-9d2a-1f0e3c4b5a69';
@@ -93,6 +98,41 @@ describe('laptop camera requests', () => {
     const caught: unknown = await disconnectCamera('c1').catch((error: unknown) => error);
     expect(caught).toBeInstanceOf(ApiRequestError);
     expect(caught).toMatchObject({ status: 404, code: 'not_found' });
+  });
+
+  it('switches live hits with a JSON PATCH and the app token', async () => {
+    saveToken('app');
+    const fetch = stub(() => json(200, { ...camera, liveHits: false }));
+    expect(await updateCamera('a/b', { liveHits: false })).toEqual({ ...camera, liveHits: false });
+    expect(fetch.mock.calls[0]?.[0]).toBe('/api/cameras/a%2Fb');
+    expect(fetch.mock.calls[0]?.[1]?.method).toBe('PATCH');
+    expect(fetch.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ liveHits: false }));
+    expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get('content-type')).toBe('application/json');
+    expect(header(fetch)).toBe('Bearer app');
+  });
+
+  it('gets the photo of a throw as a blob with the app token', async () => {
+    saveToken('app');
+    const fetch = stub(
+      () => new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), { status: 200, headers: { 'content-type': 'image/jpeg' } }),
+    );
+    const blob = await getThrowPhoto('m 1', 't/1');
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]));
+    expect(fetch.mock.calls[0]?.[0]).toBe('/api/matches/m%201/throws/t%2F1/photo');
+    expect(fetch.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal);
+    expect(header(fetch)).toBe('Bearer app');
+  });
+
+  it('maps a missing throw photo to a 404 and logs out on an app 401', async () => {
+    saveToken('app');
+    stub(() => json(404, { error: 'not_found', message: 'Photo not found' }));
+    await expect(getThrowPhoto('m1', 't1')).rejects.toMatchObject({ status: 404, code: 'not_found' });
+    stub(() => new Response('Bad gateway', { status: 502 }));
+    await expect(getThrowPhoto('m1', 't1')).rejects.toMatchObject({ status: 502, code: 'http_error' });
+    stub(() => json(401, { error: 'unauthorized', message: 'Unauthorized' }));
+    await expect(getThrowPhoto('m1', 't1')).rejects.toMatchObject({ status: 401 });
+    expect(readToken()).toBeNull();
+    expect(listener).toHaveBeenCalledTimes(1);
   });
 
   it('still treats an app 401 as a logout', async () => {
@@ -227,8 +267,8 @@ describe('phone photo requests', () => {
 
   it('gets the active match with the camera token', async () => {
     saveToken('app');
-    const fetch = stub(() => json(200, { match: { id: 'm1' } }));
-    expect(await getCameraActiveMatch('a/b', 'cam')).toEqual({ match: { id: 'm1' } });
+    const fetch = stub(() => json(200, { match: { id: 'm1' }, liveHits: true }));
+    expect(await getCameraActiveMatch('a/b', 'cam')).toEqual({ match: { id: 'm1' }, liveHits: true });
     expect(fetch.mock.calls[0]?.[0]).toBe('/api/cameras/a%2Fb/active-match');
     expect(header(fetch)).toBe('Bearer cam');
   });
@@ -372,11 +412,54 @@ describe('phone review requests', () => {
     });
   });
 
+  it('posts a hit with a JSON POST and the camera token', async () => {
+    saveToken('app');
+    const hit: HitEvent = {
+      eventId: '4b8e7a61-2c0f-4f5e-9d1a-6c3b2a1f0e9d',
+      matchId: 'm 1',
+      source: 'phone-0123456789abcdef',
+      sequence: 1,
+      segment: 20,
+      multiplier: 3,
+      confidence: 0.9,
+      detectedAt: '2026-12-02T18:00:00.000Z',
+      photoId: '0b8f7a52-6d55-4c1e-9d2a-1f0e3c4b5a69',
+    };
+    const stored = reviewedThrow('t1');
+    const result = {
+      throw: { ...hit, id: 't1', matchId: 'm 1', receivedAt: '2026-12-02T18:00:01.000Z' },
+      events: [],
+      state: { ...state, lastTurnThrows: [stored] },
+    };
+    const fetch = stub(() => json(201, result));
+    expect((await postThrowAsCamera('m 1', hit, 'cam')).throw.photoId).toBe(hit.photoId);
+    expect(fetch.mock.calls[0]?.[0]).toBe('/api/matches/m%201/throws');
+    expect(fetch.mock.calls[0]?.[1]?.method).toBe('POST');
+    expect(fetch.mock.calls[0]?.[1]?.body).toBe(JSON.stringify(hit));
+    expect(header(fetch)).toBe('Bearer cam');
+  });
+
+  it('gets the photo of a throw with the camera token', async () => {
+    saveToken('app');
+    const fetch = stub(() => new Response(new Uint8Array([0xff, 0xd8]), { status: 200 }));
+    expect((await getThrowPhotoAsCamera('m1', 't1', 'cam')).size).toBe(2);
+    expect(fetch.mock.calls[0]?.[0]).toBe('/api/matches/m1/throws/t1/photo');
+    expect(header(fetch)).toBe('Bearer cam');
+  });
+
+  it('passes camera_hits_off on as ApiRequestError', async () => {
+    stub(() => json(409, { error: 'camera_hits_off', message: 'Hits are off' }));
+    const hit = { eventId: '4b8e7a61-2c0f-4f5e-9d1a-6c3b2a1f0e9d', matchId: 'm1' } as HitEvent;
+    await expect(postThrowAsCamera('m1', hit, 'cam')).rejects.toMatchObject({ status: 409, code: 'camera_hits_off' });
+  });
+
   it('rejects a camera 401 and 403 on both calls without logging out the app', async () => {
     saveToken('app');
     stub(() => json(401, { error: 'unauthorized', message: 'Unauthorized' }));
     await expect(getMatchAsCamera('m1', 'cam')).rejects.toMatchObject({ status: 401 });
     await expect(verifyThrowAsCamera('m1', 't1', { segment: 20, multiplier: 1 }, 'cam')).rejects.toMatchObject({ status: 401 });
+    await expect(postThrowAsCamera('m1', { matchId: 'm1' } as HitEvent, 'cam')).rejects.toMatchObject({ status: 401 });
+    await expect(getThrowPhotoAsCamera('m1', 't1', 'cam')).rejects.toMatchObject({ status: 401 });
     stub(() => json(403, { error: 'camera_forbidden', message: 'Camera token is not allowed here' }));
     await expect(getMatchAsCamera('m1', 'cam')).rejects.toMatchObject({ status: 403, code: 'camera_forbidden' });
     expect(readToken()).toBe('app');

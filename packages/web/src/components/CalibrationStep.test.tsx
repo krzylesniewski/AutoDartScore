@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCameraCalibration, saveCameraCalibration } from '../api/client';
 import { createBoardDetectionRunner, type AutoDetection } from '../camera/board-detection-runner';
 import { captureVideoFrame } from '../camera/capture-frame';
+import { createWorkerDetectorClient } from '../camera/detector-worker';
 import { AUTO_CALIBRATION_GIVE_UP_MS, AUTO_CALIBRATION_SAMPLE_MS } from '../camera/use-auto-calibration';
 import { fakeStream, fakeTrack } from '../test/fake-camera';
 import { CalibrationStep } from './CalibrationStep';
@@ -12,6 +13,8 @@ import { CalibrationStep } from './CalibrationStep';
 vi.mock('../api/client', () => ({ getCameraCalibration: vi.fn(), saveCameraCalibration: vi.fn() }));
 // jsdom nie ma kanwy ani klatek wideo, więc zdjęcie i wynik automatu podają atrapy.
 vi.mock('../camera/capture-frame', () => ({ captureVideoFrame: vi.fn() }));
+// Prawdziwy worker detektora to import ?worker z Vite. Testy kroku go nie uruchamiają.
+vi.mock('../camera/detector-worker', () => ({ createWorkerDetectorClient: vi.fn() }));
 vi.mock('../camera/board-detection-runner', () => ({ createBoardDetectionRunner: vi.fn() }));
 
 // Tarcza na wprost w pełnej klatce 1920×1080, 2 px na mm.
@@ -107,6 +110,24 @@ describe('CalibrationStep automatic mode', () => {
     await advance(AUTO_CALIBRATION_SAMPLE_MS);
     expect(screen.getByText('Ustawienie zapisane')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Zbieraj zdjęcia' })).toBeTruthy();
+  });
+
+  it('checks darts on the saved calibration with „Sprawdź lotkę” and goes back to the step', async () => {
+    renderStep();
+    expect(screen.queryByRole('button', { name: 'Sprawdź lotkę' })).toBeNull();
+    outcome = FOUND;
+    await advance(AUTO_CALIBRATION_SAMPLE_MS);
+    fireEvent.click(button('Zapisz ustawienie'));
+    await flush();
+
+    fireEvent.click(button('Sprawdź lotkę'));
+    expect(screen.getByRole('region', { name: 'Sprawdź lotkę' })).toBeTruthy();
+    expect(screen.getByText('Wbij lotkę w tarczę i odsuń rękę.')).toBeTruthy();
+    expect(createWorkerDetectorClient).not.toHaveBeenCalled();
+
+    fireEvent.click(button('Zakończ sprawdzanie'));
+    expect(screen.queryByRole('region', { name: 'Sprawdź lotkę' })).toBeNull();
+    expect(screen.getByText('Ustawienie zapisane')).toBeTruthy();
   });
 
   it('saves the rotated calibration after „20 nie tutaj” and clears the saved note', async () => {

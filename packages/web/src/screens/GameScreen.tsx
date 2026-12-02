@@ -1,5 +1,6 @@
 import type { Hit, ReviewedThrow } from '@autoscore/schema';
 import { useCallback, useId, useRef, useState } from 'react';
+import { getThrowPhoto } from '../api/client';
 import { useFrequentHits } from '../api/use-frequent-hits';
 import { useMatch } from '../api/use-match';
 import { useMatchLegs } from '../api/use-match-legs';
@@ -21,7 +22,7 @@ import { MatchSummaryPanel } from '../components/MatchSummaryPanel';
 import { Notice } from '../components/Notice';
 import { Scoreboard } from '../components/Scoreboard';
 import { TurnPanel } from '../components/TurnPanel';
-import { UncertainDartDialog } from '../components/UncertainDartDialog';
+import { UncertainDartWithPhoto } from '../components/UncertainDartWithPhoto';
 import { UndoButton } from '../components/UndoButton';
 import { CheckIcon, LockIcon, WarningIcon } from '../components/icons';
 import { canEndPractice } from '../game/can-end-practice';
@@ -410,8 +411,10 @@ export function GameScreen({ matchId }: { matchId: string }) {
         />
       )}
       {reviewTarget && (
-        <UncertainDartDialog
+        <UncertainDartWithPhoto
           key={reviewTarget.id}
+          matchId={matchId}
+          loadPhoto={getThrowPhoto}
           entry={reviewTarget}
           dartNumber={dartNumber(reviewTarget.id)}
           disabled={busy || connection !== 'open'}

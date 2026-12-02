@@ -93,10 +93,12 @@ describe('camera photo responses', () => {
   });
 
   it('parses an active match and no active match', () => {
-    const active = { match: { id: 'm1' } };
+    const active = { match: { id: 'm1' }, liveHits: true };
     expect(CameraActiveMatch.parse(active)).toEqual(active);
-    expect(CameraActiveMatch.parse({ match: null })).toEqual({ match: null });
-    expect(CameraActiveMatch.safeParse({ match: { id: '' } }).success).toBe(false);
+    expect(CameraActiveMatch.parse({ match: null, liveHits: false })).toEqual({ match: null, liveHits: false });
+    expect(CameraActiveMatch.safeParse({ match: { id: '' }, liveHits: true }).success).toBe(false);
+    expect(CameraActiveMatch.safeParse({ match: { id: 'm1' } }).success).toBe(false);
+    expect(CameraActiveMatch.safeParse({ match: { id: 'm1' }, liveHits: 'tak' }).success).toBe(false);
   });
 
   it('parses a summary', () => {

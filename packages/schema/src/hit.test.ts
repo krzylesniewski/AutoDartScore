@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Hit, HitEvent, HitReview } from './index.js';
+import { Hit, HitEvent, HitReview, PHONE_HIT_SOURCE_PREFIX, phoneHitSource } from './index.js';
 
 describe('Hit', () => {
   it.each([
@@ -110,5 +110,26 @@ describe('HitEvent', () => {
 
   it('accepts a frame path with dots inside a name', () => {
     expect(HitReview.safeParse({ reason: 'low_confidence', frames: { before: 'a..b.jpg', after: './c.jpg' } }).success).toBe(true);
+  });
+
+  it('accepts a photo id and leaves the key out without one', () => {
+    const photoId = '9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d';
+    expect(HitEvent.parse({ ...valid, photoId })).toEqual({ ...valid, photoId });
+    expect(HitEvent.parse(valid)).not.toHaveProperty('photoId');
+  });
+
+  it.each([
+    ['a non-UUID', 'zdjecie-1'],
+    ['an empty string', ''],
+    ['null', null],
+  ])('rejects a photo id that is %s', (_name, photoId) => {
+    expect(HitEvent.safeParse({ ...valid, photoId }).success).toBe(false);
+  });
+});
+
+describe('phoneHitSource', () => {
+  it('prefixes the camera id', () => {
+    expect(PHONE_HIT_SOURCE_PREFIX).toBe('phone-');
+    expect(phoneHitSource('0123456789abcdef')).toBe('phone-0123456789abcdef');
   });
 });

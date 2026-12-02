@@ -92,6 +92,22 @@ describe('loadFixtureSession', () => {
     expect(session.events[3]?.afterTime).toBe(12.5);
     expect(session.events[3]?.expected).toEqual({ kind: 'dart', segment: 0, multiplier: 0 });
   });
+
+  it('keeps the source and the verification of a phone export and leaves them out of older labels', async () => {
+    const { sessionDir } = await writeSession({ labels: (name) => labels(name, { source: 'phone-0123456789abcdef', verified: false }) });
+    const session = await loadFixtureSession(sessionDir);
+    expect(session.events[3]).toMatchObject({ source: 'phone-0123456789abcdef', verified: false });
+    expect(session.events[1]).not.toHaveProperty('source');
+    expect(session.events[1]).not.toHaveProperty('verified');
+  });
+
+  it.each([
+    ['an empty source', { source: '' }],
+    ['a string verified', { verified: 'true' }],
+  ])('rejects %s', async (_name, fourth) => {
+    const { sessionDir } = await writeSession({ labels: (name) => labels(name, fourth) });
+    expect(await loadError(sessionDir)).toMatch(/→ at events\[3\]\.(source|verified)$/m);
+  });
 });
 
 describe('loadFixtureSessions', () => {

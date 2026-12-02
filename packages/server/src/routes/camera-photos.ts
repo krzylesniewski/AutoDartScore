@@ -8,6 +8,7 @@ import {
 } from '@autoscore/schema';
 import type { FastifyInstance } from 'fastify';
 import type { CameraPhotoService } from '../camera-photo-service.js';
+import { ownCameraMatchCheck, type MatchRouteOptions } from './matches.js';
 
 // Zdjęcie ma najwyżej 2 MiB, czyli około 2,7 MiB w base64, plus pola JSON.
 export const CAMERA_PHOTO_BODY_LIMIT = 3 * 1024 * 1024;
@@ -20,7 +21,11 @@ interface ExportParams {
   Params: { cameraId: string; exportId: string };
 }
 
-export function cameraPhotoRoutes(app: FastifyInstance, service: CameraPhotoService): void {
+interface ThrowParams {
+  Params: { id: string; throwId: string };
+}
+
+export function cameraPhotoRoutes(app: FastifyInstance, service: CameraPhotoService, options: MatchRouteOptions): void {
   app.get<CameraIdParams>('/cameras/:cameraId/active-match', (request): Promise<CameraActiveMatch> =>
     service.activeMatch(request.params.cameraId),
   );
@@ -49,4 +54,9 @@ export function cameraPhotoRoutes(app: FastifyInstance, service: CameraPhotoServ
   app.delete<ExportParams>('/cameras/:cameraId/photos/exports/:exportId', (request): Promise<CameraPhotoExportDeletion> =>
     service.deleteExport(request.params.cameraId, request.params.exportId),
   );
+
+  app.get<ThrowParams>('/matches/:id/throws/:throwId/photo', { preHandler: ownCameraMatchCheck(options) }, async (request, reply) => {
+    const jpeg = await service.throwPhoto(request.params.id, request.params.throwId);
+    return reply.header('content-type', 'image/jpeg').header('cache-control', 'private, max-age=3600').send(jpeg);
+  });
 }

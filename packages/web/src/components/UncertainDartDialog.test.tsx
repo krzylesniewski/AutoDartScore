@@ -1,6 +1,7 @@
 import type { ReviewCandidate, ReviewedThrow, ThrowReview } from '@autoscore/schema';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import type { ThrowPhoto } from '../camera/use-throw-photo';
 import { reviewedThrow } from '../test/snapshots';
 import { UncertainDartDialog } from './UncertainDartDialog';
 
@@ -24,11 +25,13 @@ function pendingThrow(review: Partial<ThrowReview> = {}, overrides: Partial<Revi
   });
 }
 
-function renderDialog(entry: ReviewedThrow = pendingThrow(), disabled = false) {
+function renderDialog(entry: ReviewedThrow = pendingThrow(), disabled = false, photo: ThrowPhoto | null = null) {
   const handlers = { onPick: vi.fn(), onOther: vi.fn(), onClose: vi.fn() };
-  render(<UncertainDartDialog entry={entry} dartNumber={2} disabled={disabled} {...handlers} />);
+  render(<UncertainDartDialog entry={entry} dartNumber={2} disabled={disabled} {...handlers} photo={photo} />);
   return handlers;
 }
+
+const PHOTO: ThrowPhoto = { url: 'blob:dart/2', width: 748, height: 600 };
 
 function dialog(): HTMLElement {
   return screen.getByRole('dialog', { name: 'Lotka 2' });
@@ -132,8 +135,43 @@ describe('UncertainDartDialog', () => {
     expect(buttons.length).toBe(7);
   });
 
-  it('has no photo', () => {
+  it('has no photo without one', () => {
     renderDialog();
     expect(dialog().querySelector('img')).toBeNull();
+    expect(within(dialog()).queryByRole('img')).toBeNull();
+  });
+
+  it('shows the photo with the tip marked between the sentence and the candidates', () => {
+    renderDialog(pendingThrow({ tip: { x: 400, y: 300 } }), false, PHOTO);
+    const photo = within(dialog()).getByRole('img', { name: 'Zdjęcie lotki 2 z kamery' });
+    expect(photo.getAttribute('viewBox')).toBe('280 180 240 240');
+    expect(photo.querySelector('image')?.getAttribute('href')).toBe('blob:dart/2');
+    expect(photo.querySelector('circle')?.getAttribute('aria-hidden')).toBe('true');
+    const sentence = within(dialog()).getByText('Kamera widzi 5, ale nie jest pewna. Wybierz właściwe pole.');
+    const candidates = within(dialog()).getByRole('region', { name: 'Najbardziej prawdopodobne' });
+    expect(sentence.compareDocumentPosition(photo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(photo.compareDocumentPosition(candidates) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('shows the whole photo without a marker when the dart has no tip', () => {
+    renderDialog(pendingThrow(), false, PHOTO);
+    const photo = within(dialog()).getByRole('img', { name: 'Zdjęcie lotki 2 z kamery' });
+    expect(photo.getAttribute('viewBox')).toBe('0 0 748 600');
+    expect(photo.querySelector('circle')).toBeNull();
+  });
+
+  it('says that the camera saw a dart without a read field and offers no Potwierdź', () => {
+    const { onPick } = renderDialog(
+      pendingThrow(
+        { reason: 'low_confidence', candidates: [] },
+        { value: { segment: 0, multiplier: 0 }, reading: { segment: 0, multiplier: 0 }, confidence: 0, source: 'phone-0123456789abcdef' },
+      ),
+    );
+    expect(within(dialog()).getByText('Kamera zauważyła lotkę, ale nie odczytała pola. Wybierz właściwe pole.')).toBeTruthy();
+    expect(within(dialog()).queryByRole('button', { name: /^Potwierdź/ })).toBeNull();
+    expect(within(dialog()).queryByText('Najbardziej prawdopodobne')).toBeNull();
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Pudło lub odbita' }));
+    expect(onPick).toHaveBeenCalledWith({ segment: 0, multiplier: 0 });
+    expect(within(dialog()).getByRole('button', { name: 'Inne pole' })).toBeTruthy();
   });
 });

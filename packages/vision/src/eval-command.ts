@@ -4,6 +4,7 @@ import { parseArgs } from 'node:util';
 import { DEFAULT_PENDING_CONFIDENCE } from './detector.js';
 import type { Detector } from './detector.js';
 import { DETECTORS } from './detectors.js';
+import { selectEvaluatedEvents } from './event-filter.js';
 import { formatReport } from './evaluation.js';
 import type { EvaluationReport } from './evaluation.js';
 import { loadFixtureSessions } from './fixtures.js';
@@ -18,6 +19,7 @@ export interface EvalOptions {
   readonly fixturesDir: string;
   readonly threshold: number;
   readonly jsonPath: string | null;
+  readonly allSources: boolean; // także niepotwierdzone odczyty kamery z eksportu telefonu
 }
 
 // Ścieżki względne liczą się od cwd, pod pnpm --filter to packages/vision.
@@ -31,6 +33,7 @@ export function parseEvalArgs(argv: readonly string[], detectors: Readonly<Recor
       fixtures: { type: 'string' },
       threshold: { type: 'string' },
       json: { type: 'string' },
+      'all-sources': { type: 'boolean' },
     },
   });
   return {
@@ -38,6 +41,7 @@ export function parseEvalArgs(argv: readonly string[], detectors: Readonly<Recor
     fixturesDir: values.fixtures === undefined ? DEFAULT_FIXTURES_DIR : resolve(values.fixtures),
     threshold: values.threshold === undefined ? DEFAULT_PENDING_CONFIDENCE : parseThreshold(values.threshold),
     jsonPath: values.json === undefined ? null : resolve(values.json),
+    allSources: values['all-sources'] ?? false,
   };
 }
 
@@ -48,9 +52,12 @@ export async function runEvalCommand(
   detectors: Readonly<Record<string, Detector>> = DETECTORS,
 ): Promise<EvaluationReport> {
   const options = parseEvalArgs(argv, detectors);
-  const sessions = await loadFixtureSessions(options.fixturesDir);
+  const { sessions, skipped } = selectEvaluatedEvents(await loadFixtureSessions(options.fixturesDir), { allSources: options.allSources });
   const report = await runEvaluation(sessions, options.detector, { threshold: options.threshold });
   out.log(formatReport(report));
+  if (skipped > 0) {
+    out.log(`Pominięte lotki z kamery bez potwierdzenia: ${skipped} (--all-sources liczy wszystkie)`);
+  }
   if (options.jsonPath !== null) {
     await writeFile(options.jsonPath, `${JSON.stringify(report, null, 2)}\n`);
     out.log(`Raport JSON: ${options.jsonPath}`);

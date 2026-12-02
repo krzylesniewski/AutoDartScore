@@ -17,7 +17,7 @@ const LOCAL_WARNING =
   'Telefon nie otworzy adresu localhost. Otwórz aplikację na laptopie po adresie w sieci (adres IP komputera albo adres publiczny), wtedy pojawi się kod QR.';
 
 function camera(id: string) {
-  return { id, name: null, pairedAt: '2026-11-30T17:00:00.000Z', lastSeenAt: '2026-11-30T17:00:00.000Z' };
+  return { id, name: null, pairedAt: '2026-11-30T17:00:00.000Z', lastSeenAt: '2026-11-30T17:00:00.000Z', liveHits: true };
 }
 
 let calls: { url: string; method: string }[];

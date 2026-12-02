@@ -10,34 +10,43 @@ export interface PhotoUploadStats {
   readonly failed: number;
 }
 
-export interface PhotoUploads {
-  enqueue(photo: UploadCameraPhotoRequest): void;
+export interface UploadQueue<T> {
+  enqueue(item: T): void;
   stats(): PhotoUploadStats;
   dispose(): void;
 }
 
-export interface PhotoUploadOptions {
-  readonly upload: (photo: UploadCameraPhotoRequest) => Promise<unknown>;
+export interface UploadQueueOptions<T> {
+  readonly upload: (item: T) => Promise<unknown>;
   readonly onChange?: (stats: PhotoUploadStats) => void;
   readonly retryMs?: number;
   readonly maxPending?: number;
 }
 
-// Błąd sieci i 5xx mogą minąć, więc to samo zdjęcie (ten sam photoId) idzie ponownie. Serwer odpowiada na powtórkę 200
-// bez drugiego zapisu. Inne 4xx się nie poprawią, także 401, o którym telefon dowie się z kontroli połączenia.
+export type PhotoUploads = UploadQueue<UploadCameraPhotoRequest>;
+export type PhotoUploadOptions = UploadQueueOptions<UploadCameraPhotoRequest>;
+
+// Błąd sieci i 5xx mogą minąć, więc to samo zdjęcie (ten sam photoId) albo trafienie (ten sam eventId) idzie ponownie.
+// Serwer odpowiada na powtórkę 200 bez drugiego zapisu. Inne 4xx się nie poprawią, także 401, o którym telefon dowie
+// się z kontroli połączenia.
 function isRetryable(error: unknown): boolean {
   return !(error instanceof ApiRequestError) || error.status >= 500;
 }
 
 // Zdjęcia idą po jednym, w kolejności zrobienia.
-export function createPhotoUploads({
+export function createPhotoUploads(options: PhotoUploadOptions): PhotoUploads {
+  return createUploadQueue(options);
+}
+
+// Wysyłki po jednej, w kolejności dodania.
+export function createUploadQueue<T>({
   upload,
   onChange,
   retryMs = PHOTO_RETRY_MS,
   maxPending = MAX_PENDING_PHOTOS,
-}: PhotoUploadOptions): PhotoUploads {
-  const queue: UploadCameraPhotoRequest[] = [];
-  let sending: UploadCameraPhotoRequest | null = null;
+}: UploadQueueOptions<T>): UploadQueue<T> {
+  const queue: T[] = [];
+  let sending: T | null = null;
   let retry: ReturnType<typeof setTimeout> | null = null;
   let sent = 0;
   let failed = 0;
@@ -55,18 +64,18 @@ export function createPhotoUploads({
     if (disposed || sending !== null || retry !== null) {
       return;
     }
-    const photo = queue[0];
-    if (photo === undefined) {
+    const item = queue[0];
+    if (item === undefined) {
       return;
     }
-    sending = photo;
-    upload(photo).then(
-      () => finish(photo, 'sent'),
-      (error: unknown) => finish(photo, isRetryable(error) ? 'retry' : 'failed'),
+    sending = item;
+    upload(item).then(
+      () => finish(item, 'sent'),
+      (error: unknown) => finish(item, isRetryable(error) ? 'retry' : 'failed'),
     );
   }
 
-  function finish(photo: UploadCameraPhotoRequest, outcome: 'sent' | 'retry' | 'failed'): void {
+  function finish(item: T, outcome: 'sent' | 'retry' | 'failed'): void {
     sending = null;
     if (disposed) {
       return;
@@ -78,7 +87,7 @@ export function createPhotoUploads({
       }, retryMs);
       return;
     }
-    const index = queue.indexOf(photo);
+    const index = queue.indexOf(item);
     if (index !== -1) {
       queue.splice(index, 1);
     }
@@ -92,12 +101,12 @@ export function createPhotoUploads({
   }
 
   return {
-    enqueue(photo) {
+    enqueue(item) {
       if (disposed) {
         return;
       }
-      queue.push(photo);
-      // Najstarsze czekające odpada. Wysyłanego właśnie zdjęcia nie da się już cofnąć.
+      queue.push(item);
+      // Najstarsze czekające odpada. Wysyłanego właśnie nie da się już cofnąć.
       while (queue.length > maxPending) {
         const index = queue[0] === sending ? 1 : 0;
         queue.splice(index, 1);

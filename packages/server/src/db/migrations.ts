@@ -134,6 +134,14 @@ async function addThrowReview(db: Kysely<unknown>): Promise<void> {
   await db.schema.alterTable('match_events').addColumn('actor', 'text').execute();
 }
 
+async function addLiveHits(db: Kysely<unknown>): Promise<void> {
+  await db.schema
+    .alterTable('cameras')
+    .addColumn('live_hits', 'integer', (col) => col.notNull().defaultTo(1))
+    .execute();
+  await db.schema.alterTable('throws').addColumn('photo_id', 'text').execute();
+}
+
 // Tylko typy text, integer i real oraz brak funkcji JSON, żeby migracje działały też na PostgreSQL.
 const migrations: Record<string, Migration> = {
   '0001_initial': {
@@ -326,6 +334,17 @@ const migrations: Record<string, Migration> = {
         return;
       }
       await db.transaction().execute(addThrowReview);
+    },
+  },
+  // Przełącznik „Rzuty z kamery” (sparowane telefony dostają włączony) i zdjęcie lotki przy rzutce (stare rzutki bez zdjęcia).
+  '0014_live_hits': {
+    async up(db: Kysely<unknown>) {
+      // Jak w 0007_list_indexes.
+      if (db.isTransaction) {
+        await addLiveHits(db);
+        return;
+      }
+      await db.transaction().execute(addLiveHits);
     },
   },
 };

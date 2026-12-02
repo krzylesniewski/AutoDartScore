@@ -55,6 +55,7 @@ import type {
   StatsFilter,
   StatsPeriod,
   TournamentListQuery,
+  UpdateCameraRequest,
   UpdatePlayerRequest,
   UploadCameraPhotoRequest,
   VerifyThrowRequest,
@@ -274,7 +275,7 @@ export function undo(matchId: string, expectedSeq?: number): Promise<UndoResult>
   return request(`/matches/${encodeURIComponent(matchId)}/undo`, UndoResult, postCommand(expectedSeq));
 }
 
-function throwPath(matchId: string, throwId: string, action: 'flag' | 'verify'): string {
+function throwPath(matchId: string, throwId: string, action: 'flag' | 'verify' | 'photo'): string {
   return `/matches/${encodeURIComponent(matchId)}/throws/${encodeURIComponent(throwId)}/${action}`;
 }
 
@@ -363,6 +364,11 @@ export function disconnectCamera(cameraId: string): Promise<void> {
   return request(`/cameras/${encodeURIComponent(cameraId)}`, NO_CONTENT, { method: 'DELETE' });
 }
 
+export function updateCamera(cameraId: string, body: UpdateCameraRequest): Promise<Camera> {
+  const init: RequestInit = { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
+  return request(`/cameras/${encodeURIComponent(cameraId)}`, Camera, init);
+}
+
 // Telefon nie zna hasła aplikacji, więc parowanie idzie bez tokenu, a 401 nie otwiera ekranu logowania.
 export function pairCamera(body: PairCameraRequest): Promise<PairCameraResponse> {
   return send('/cameras/pair', PairCameraResponse, postJson(body), () => undefined);
@@ -406,6 +412,38 @@ export function getMatchAsCamera(matchId: string, token: string): Promise<MatchS
 export function verifyThrowAsCamera(matchId: string, throwId: string, hit: Hit, token: string): Promise<ReviewResult> {
   const body: VerifyThrowRequest = { segment: hit.segment, multiplier: hit.multiplier };
   return send(throwPath(matchId, throwId, 'verify'), ReviewResult, withToken(postJson(body), token), () => undefined);
+}
+
+// Serwer przyjmuje od tokenu kamery tylko trafienia do jej aktywnej gry, z jej własnym źródłem i przy włączonym przełączniku.
+export function postThrowAsCamera(matchId: string, hit: HitEvent, token: string): Promise<ThrowResult> {
+  return send(`/matches/${encodeURIComponent(matchId)}/throws`, ThrowResult, withToken(postJson(hit), token), () => undefined);
+}
+
+async function sendBlob(path: string, init: RequestInit, onUnauthorized: () => void): Promise<Blob> {
+  const response = await fetch(`${API_BASE}${path}`, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+  if (!response.ok) {
+    const error = ApiError.safeParse(await response.json().catch(() => null));
+    if (!error.success) {
+      throw new ApiRequestError(response.status, 'http_error', `HTTP ${response.status}`);
+    }
+    if (response.status === 401 && error.data.error === 'unauthorized') {
+      onUnauthorized();
+    }
+    throw new ApiRequestError(response.status, error.data.error, error.data.message);
+  }
+  return response.blob();
+}
+
+// JPEG wycinka tarczy z lotką. 404, dopóki zdjęcie nie dotrze na serwer.
+export function getThrowPhoto(matchId: string, throwId: string): Promise<Blob> {
+  const sentToken = readToken();
+  return sendBlob(throwPath(matchId, throwId, 'photo'), sentToken === null ? {} : withToken({}, sentToken), () =>
+    handleUnauthorized(sentToken),
+  );
+}
+
+export function getThrowPhotoAsCamera(matchId: string, throwId: string, token: string): Promise<Blob> {
+  return sendBlob(throwPath(matchId, throwId, 'photo'), withToken({}, token), () => undefined);
 }
 
 export function getCameraPhotoSummary(cameraId: string): Promise<CameraPhotoSummary> {

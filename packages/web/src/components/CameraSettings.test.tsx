@@ -8,13 +8,15 @@ function json(status: number, body: unknown): Response {
 
 const PAGE = { hostname: 'dart.example', origin: 'https://dart.example', pathname: '/', protocol: 'https:' };
 
-function camera(id: string, name: string | null) {
-  return { id, name, pairedAt: '2026-10-15T18:30:00.000Z', lastSeenAt: '2026-10-16T09:05:00.000Z' };
+function camera(id: string, name: string | null, liveHits = true) {
+  return { id, name, pairedAt: '2026-10-15T18:30:00.000Z', lastSeenAt: '2026-10-16T09:05:00.000Z', liveHits };
 }
 
 let calls: { url: string; method: string }[];
+let patches: { url: string; body: unknown }[];
 let lists: unknown[];
 let deleteReply: () => Promise<Response>;
+let patchReply: (url: string, body: { liveHits: boolean }) => Promise<Response>;
 let summaryReply: (cameraId: string) => Promise<Response>;
 let exportReply: () => Promise<Response>;
 let exportRecordReply: () => Promise<Response>;
@@ -24,6 +26,11 @@ const EXPORT_ID = '0b8f7a52-6d55-4c1e-9d2a-1f0e3c4b5a69';
 
 beforeEach(() => {
   calls = [];
+  patches = [];
+  patchReply = (url, body) => {
+    const id = url.split('/').at(-1) ?? '';
+    return Promise.resolve(json(200, { ...camera(id, id === 'bbbbbbbbbbbbbbbb' ? 'iPhone przy tarczy' : null), ...body }));
+  };
   lists = [[camera('aaaaaaaaaaaaaaaa', null), camera('bbbbbbbbbbbbbbbb', 'iPhone przy tarczy')]];
   deleteReply = () => Promise.resolve(new Response(null, { status: 204 }));
   summaryReply = (cameraId) =>
@@ -51,6 +58,11 @@ beforeEach(() => {
       }
       if (method === 'DELETE') {
         return deleteReply();
+      }
+      if (method === 'PATCH') {
+        const body = JSON.parse(init.body as string) as { liveHits: boolean };
+        patches.push({ url, body });
+        return patchReply(url, body);
       }
       if (url === '/api/cameras/pairing') {
         return Promise.resolve(json(201, { code: 'c1', expiresAt: '2099-01-01T00:00:00.000Z' }));
@@ -87,6 +99,48 @@ describe('CameraSettings', () => {
     expect(rows[1]?.textContent).toContain('iPhone przy tarczy');
     expect(within(rows[0] as HTMLElement).getByRole('button', { name: 'Odłącz: Telefon' }).textContent).toBe('Odłącz');
     expect(within(list).queryByText(/kalibr/i)).toBeNull();
+  });
+
+  it('shows the live hits switch of each phone with its state in text and one hint under the list', async () => {
+    lists = [[camera('aaaaaaaaaaaaaaaa', null), camera('bbbbbbbbbbbbbbbb', 'iPhone przy tarczy', false)]];
+    render(<CameraSettings page={PAGE} />);
+    const on = await screen.findByRole('button', { name: 'Rzuty z kamery: Telefon' });
+    const off = screen.getByRole('button', { name: 'Rzuty z kamery: iPhone przy tarczy' });
+    expect(on.getAttribute('aria-pressed')).toBe('true');
+    expect(on.textContent).toBe('Rzuty z kameryWłączone');
+    expect(off.getAttribute('aria-pressed')).toBe('false');
+    expect(off.textContent).toBe('Rzuty z kameryWyłączone');
+    expect(on.className).toContain('min-h-11');
+    expect(screen.getAllByText('Telefon wysyła rozpoznane trafienia do gry. Wyłącz, żeby wpisywać rzuty tylko na laptopie.')).toHaveLength(
+      1,
+    );
+  });
+
+  it('turns live hits off with PATCH and shows the state from the answer', async () => {
+    render(<CameraSettings page={PAGE} />);
+    const toggle = await screen.findByRole('button', { name: 'Rzuty z kamery: iPhone przy tarczy' });
+    fireEvent.click(toggle);
+    await vi.waitFor(() => expect(toggle.getAttribute('aria-pressed')).toBe('false'));
+    expect(toggle.textContent).toContain('Wyłączone');
+    expect(patches).toEqual([{ url: '/api/cameras/bbbbbbbbbbbbbbbb', body: { liveHits: false } }]);
+    expect(screen.getByRole('button', { name: 'Rzuty z kamery: Telefon' }).getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(toggle);
+    await vi.waitFor(() => expect(toggle.getAttribute('aria-pressed')).toBe('true'));
+    expect(patches.at(-1)?.body).toEqual({ liveHits: true });
+    expect(listRequests()).toBe(1);
+  });
+
+  it('keeps the old value and shows an alert when the switch fails', async () => {
+    patchReply = () => Promise.resolve(json(404, { error: 'not_found', message: 'Camera not found' }));
+    render(<CameraSettings page={PAGE} />);
+    const toggle = await screen.findByRole('button', { name: 'Rzuty z kamery: Telefon' });
+    fireEvent.click(toggle);
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('Nie udało się zmienić ustawienia rzutów z kamery. Spróbuj ponownie.');
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    expect(toggle.textContent).toContain('Włączone');
+    await vi.waitFor(() => expect((toggle as HTMLButtonElement).disabled).toBe(false));
   });
 
   it('links to the calibration of a photo from a file', async () => {
