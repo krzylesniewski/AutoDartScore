@@ -2,7 +2,7 @@ import type { CameraCalibration } from '@autoscore/schema';
 import { BOARD_RADII, BOARD_SEGMENTS } from './board.js';
 import type { Point } from './board.js';
 import { CALIBRATION_BOARD_POINTS, calibrationHomography } from './calibration.js';
-import { applyHomography, invertHomography } from './homography.js';
+import { applyHomography, invertHomography, type Homography } from './homography.js';
 
 type Quad = readonly [Point, Point, Point, Point];
 
@@ -70,6 +70,83 @@ export function boardFramePercent(calibration: CameraCalibration): number {
   const { imageWidth: width, imageHeight: height } = calibration;
   const clipped = clipToRect(outline, width, height);
   return Math.min(100, (100 * polygonArea(clipped)) / (width * height));
+}
+
+const PRECISION_SAMPLES = 72;
+
+// Największa wartość osobliwa jakobianu homografii obraz → tarcza, czyli kierunek, w którym piksel obejmuje najwięcej tarczy.
+export function readingPrecision(calibration: CameraCalibration): number {
+  const toBoard = calibrationHomography(calibration);
+  const toImage = invertHomography(toBoard);
+  let worst = 0;
+  for (const radius of [BOARD_RADII.doubleInner, BOARD_RADII.doubleOuter]) {
+    for (let k = 0; k < PRECISION_SAMPLES; k += 1) {
+      const image = applyHomography(toImage, boardPolar(radius, (360 * k) / PRECISION_SAMPLES));
+      worst = Math.max(worst, largestSingularValue(homographyJacobian(toBoard, image)));
+    }
+  }
+  return worst;
+}
+
+export interface CalibrationError {
+  readonly meanMm: number;
+  readonly maxMm: number;
+}
+
+// Środek, końce drutów 20 na zewnętrznej krawędzi double i środki pól na treble i double.
+const ERROR_BOARD_POINTS: readonly Point[] = [
+  { x: 0, y: 0 },
+  boardPolar(BOARD_RADII.doubleOuter, -SEGMENT_ANGLE / 2),
+  boardPolar(BOARD_RADII.doubleOuter, SEGMENT_ANGLE / 2),
+  ...BOARD_SEGMENTS.flatMap((_, k) => [
+    boardPolar((BOARD_RADII.trebleInner + BOARD_RADII.trebleOuter) / 2, SEGMENT_ANGLE * k),
+    boardPolar((BOARD_RADII.doubleInner + BOARD_RADII.doubleOuter) / 2, SEGMENT_ANGLE * k),
+  ]),
+];
+
+// Punkty tarczy idą na obraz przez kalibrację wzorcową i wracają przez kandydata. Błąd to odległość w mm na tarczy.
+export function calibrationErrorMm(reference: CameraCalibration, candidate: CameraCalibration): CalibrationError {
+  if (reference.imageWidth !== candidate.imageWidth || reference.imageHeight !== candidate.imageHeight) {
+    throw new Error(
+      `Calibration sizes differ: ${reference.imageWidth}x${reference.imageHeight} and ${candidate.imageWidth}x${candidate.imageHeight}`,
+    );
+  }
+  const toImage = invertHomography(calibrationHomography(reference));
+  const toBoard = calibrationHomography(candidate);
+  let sum = 0;
+  let max = 0;
+  for (const point of ERROR_BOARD_POINTS) {
+    const back = applyHomography(toBoard, applyHomography(toImage, point));
+    const distance = Math.hypot(back.x - point.x, back.y - point.y);
+    sum += distance;
+    max = Math.max(max, distance);
+  }
+  return { meanMm: sum / ERROR_BOARD_POINTS.length, maxMm: max };
+}
+
+// Kąt jak w board.ts: zgodnie z ruchem wskazówek zegara od +y.
+function boardPolar(radius: number, degrees: number): Point {
+  const radians = (degrees * Math.PI) / 180;
+  return { x: radius * Math.sin(radians), y: radius * Math.cos(radians) };
+}
+
+type Matrix2 = readonly [number, number, number, number];
+
+function homographyJacobian(h: Homography, point: Point): Matrix2 {
+  const [h11, h12, h13, h21, h22, h23, h31, h32, h33] = h;
+  const u = h11 * point.x + h12 * point.y + h13;
+  const v = h21 * point.x + h22 * point.y + h23;
+  const w = h31 * point.x + h32 * point.y + h33;
+  const w2 = w * w;
+  return [(h11 * w - u * h31) / w2, (h12 * w - u * h32) / w2, (h21 * w - v * h31) / w2, (h22 * w - v * h32) / w2];
+}
+
+// Pierwiastek z większej wartości własnej JᵀJ.
+function largestSingularValue([a, b, c, d]: Matrix2): number {
+  const p = a * a + c * c;
+  const q = a * b + c * d;
+  const r = b * b + d * d;
+  return Math.sqrt((p + r) / 2 + Math.hypot((p - r) / 2, q));
 }
 
 function quadPoint(points: Quad, index: number): Point {

@@ -4,3 +4,5 @@ export * from './fixtures.js';
 export * from './evaluation.js';
 export * from './run-evaluation.js';
 export * from './eval-command.js';
+export * from './synthetic-board.js';
+export * from './calibration-eval.js';

@@ -13,3 +13,6 @@ export * from './board-crop.js';
 export * from './dart-watcher.js';
 export * from './tip-detector.js';
 export * from './detector-worker-protocol.js';
+export * from './frame-resize.js';
+export * from './lighting.js';
+export * from './board-detection.js';
