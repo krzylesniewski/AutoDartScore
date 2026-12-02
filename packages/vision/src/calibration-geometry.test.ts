@@ -3,7 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { scorePoint } from './board.js';
 import type { Point } from './board.js';
 import { CALIBRATION_BOARD_POINTS, calibrationHomography } from './calibration.js';
-import { boardFramePercent, calibrationPointsInOrder, rotateCalibration, viewingAngle } from './calibration-geometry.js';
+import {
+  boardFramePercent,
+  calibrationErrorMm,
+  calibrationPointsInOrder,
+  readingPrecision,
+  rotateCalibration,
+  viewingAngle,
+} from './calibration-geometry.js';
 import { applyHomography, invertHomography } from './homography.js';
 
 interface Affine {
@@ -143,5 +150,44 @@ describe('boardFramePercent', () => {
     const percent = boardFramePercent(calibration({ cx: 50, cy: 50, scale: 3 }, 100, 100));
     expect(percent).toBeLessThanOrEqual(100);
     expect(percent).toBeGreaterThan(99.9);
+  });
+});
+
+describe('readingPrecision', () => {
+  it('is 0.5 mm per pixel head-on with the r = 170 mm circle at a 340 px radius', () => {
+    expect(readingPrecision(calibration({ cx: 500, cy: 500, scale: 2 }))).toBeCloseTo(0.5, 2);
+  });
+
+  it('takes the direction in which one pixel covers the most board', () => {
+    // Ściśnięcie w x o połowę: piksel w poziomie obejmuje dwa razy więcej tarczy niż w pionie.
+    expect(readingPrecision(calibration({ cx: 500, cy: 500, scale: 2, squashX: 0.5 }))).toBeCloseTo(1, 2);
+  });
+});
+
+describe('calibrationErrorMm', () => {
+  const reference = calibration({ cx: 500, cy: 500, scale: 1.5, squashX: 0.7, rotateDegrees: 4 });
+
+  it('is zero for identical calibrations', () => {
+    const error = calibrationErrorMm(reference, reference);
+    expect(error.meanMm).toBeLessThan(1e-9);
+    expect(error.maxMm).toBeLessThan(1e-9);
+  });
+
+  it('measures a shift in mm on the board', () => {
+    const shifted = { ...reference, points: reference.points.map(({ x, y }) => ({ x: x + 1.5, y })) } as CameraCalibration;
+    const error = calibrationErrorMm(reference, shifted);
+    // 1,5 px w x przy 1,5 · 0,7 px na mm to około 1,43 mm wszędzie.
+    expect(error.meanMm).toBeCloseTo(1.5 / 1.05, 1);
+    expect(error.maxMm).toBeCloseTo(1.5 / 1.05, 1);
+  });
+
+  it('gives a large error for a candidate rotated by one segment', () => {
+    const error = calibrationErrorMm(reference, rotateCalibration(reference, 1));
+    expect(error.maxMm).toBeGreaterThan(40);
+    expect(error.meanMm).toBeGreaterThan(20);
+  });
+
+  it('throws when the image sizes differ', () => {
+    expect(() => calibrationErrorMm(reference, { ...reference, imageWidth: 999 })).toThrow('Calibration sizes differ');
   });
 });

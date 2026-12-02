@@ -1,16 +1,28 @@
+import type { LightingAssessment } from '@autoscore/vision';
 import { pl } from '../i18n/pl';
 import { CalibrationChecklistItem } from './CalibrationChecklistItem';
 
 export interface CalibrationChecklistProps {
   angle: number;
   framePercent: number;
+  // mm tarczy na piksel obrazu z readingPrecision.
+  precision: number;
+  // Bez oceny światła (tryb pliku) pozycja się nie pokazuje.
+  lighting?: LightingAssessment | null;
 }
 
 const ANGLE_MIN = 40;
 const ANGLE_MAX = 50;
 const ANGLE_SCALE = 90;
-// Tymczasowy próg do sprawdzenia na zdjęciach z prawdziwej tarczy.
+// Tymczasowe progi do sprawdzenia na zdjęciach z prawdziwej tarczy.
 export const MIN_BOARD_FRAME_PERCENT = 25;
+export const MAX_MM_PER_PIXEL = 1;
+
+const LIGHT_PROBLEM: Readonly<Record<LightingAssessment['status'], string | null>> = {
+  ok: null,
+  dark: pl.calibrationTooDark,
+  overexposed: pl.calibrationOverexposed,
+};
 
 function angleProblem(degrees: number): string | null {
   if (degrees < ANGLE_MIN) {
@@ -26,11 +38,12 @@ function share(value: number): string {
   return `${(value / ANGLE_SCALE) * 100}%`;
 }
 
-// Obie pozycje tylko informują i nigdy nie blokują zapisu. Ocena idzie z zaokrąglonych wartości, tych samych co na ekranie.
-export function CalibrationChecklist({ angle, framePercent }: CalibrationChecklistProps) {
+// Wszystkie pozycje tylko informują i nigdy nie blokują zapisu. Ocena idzie z zaokrąglonych wartości, tych samych co na ekranie.
+export function CalibrationChecklist({ angle, framePercent, precision, lighting = null }: CalibrationChecklistProps) {
   const degrees = Math.round(angle);
   const percent = Math.round(framePercent);
   const marker = Math.min(Math.max(degrees, 0), ANGLE_SCALE);
+  const mmPerPixel = Math.round(precision * 10) / 10;
   return (
     <ul aria-label={pl.calibrationChecklist} className="flex flex-col gap-2.5">
       <CalibrationChecklistItem label={pl.calibrationAngle} value={pl.calibrationAngleValue(degrees)} problem={angleProblem(degrees)}>
@@ -65,6 +78,18 @@ export function CalibrationChecklist({ angle, framePercent }: CalibrationCheckli
         label={pl.calibrationFrame}
         value={pl.calibrationFrameValue(percent)}
         problem={percent >= MIN_BOARD_FRAME_PERCENT ? null : pl.calibrationZoomIn}
+      />
+      {lighting && (
+        <CalibrationChecklistItem
+          label={pl.calibrationLight}
+          value={pl.calibrationLightValue(Math.round((lighting.meanLuminance / 255) * 100))}
+          problem={LIGHT_PROBLEM[lighting.status]}
+        />
+      )}
+      <CalibrationChecklistItem
+        label={pl.calibrationPrecision}
+        value={pl.calibrationPrecisionValue(mmPerPixel.toFixed(1).replace('.', ','))}
+        problem={mmPerPixel > MAX_MM_PER_PIXEL ? pl.calibrationZoomIn : null}
       />
     </ul>
   );

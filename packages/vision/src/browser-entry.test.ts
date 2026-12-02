@@ -4,6 +4,17 @@ import { describe, expect, it } from 'vitest';
 
 const ENTRY = join(import.meta.dirname, 'index.ts');
 const ALLOWED = ['@autoscore/schema', 'zod'];
+const NODE_ONLY = [
+  'jpeg-frame.ts',
+  'fixtures.ts',
+  'eval-command.ts',
+  'evaluation.ts',
+  'run-evaluation.ts',
+  'synthetic-scene.ts',
+  'synthetic-board.ts',
+  'calibration-eval.ts',
+  'calibration-eval-cli.ts',
+];
 // Klauzula importu nie ma nawiasów okrągłych, = ani ;, więc wzorzec nie przeskoczy przez kod funkcji.
 const SPECIFIER = /\b(?:import|export)\s+(?:type\s+)?(?:[^'";()=]*?\s+from\s+)?['"]([^'"]+)['"]/g;
 
@@ -63,6 +74,7 @@ describe('browser entry', () => {
     expect(reached).toEqual([
       'baseline-detector.ts',
       'board-crop.ts',
+      'board-detection.ts',
       'board-overlay.ts',
       'board.ts',
       'calibration-geometry.ts',
@@ -72,10 +84,12 @@ describe('browser entry', () => {
       'detector-worker-protocol.ts',
       'detector.ts',
       'detectors.ts',
+      'frame-resize.ts',
       'frame.ts',
       'homography.ts',
       'index.ts',
       'jpeg-size.ts',
+      'lighting.ts',
       'tip-detector.ts',
     ]);
   });
@@ -85,8 +99,8 @@ describe('browser entry', () => {
     expect(external).toContain('@autoscore/schema');
   });
 
-  it('does not reach the Node tools or the test scene', () => {
-    for (const file of ['jpeg-frame.ts', 'fixtures.ts', 'eval-command.ts', 'evaluation.ts', 'run-evaluation.ts', 'synthetic-scene.ts']) {
+  it('does not reach the Node tools or the test scenes', () => {
+    for (const file of NODE_ONLY) {
       expect(reached).not.toContain(file);
     }
   });
@@ -101,8 +115,8 @@ describe('detector worker entry', () => {
     expect(reached).toContain('tip-detector.ts');
   });
 
-  it('does not reach the Node tools or the test scene', () => {
-    for (const file of ['jpeg-frame.ts', 'fixtures.ts', 'eval-command.ts', 'evaluation.ts', 'run-evaluation.ts', 'synthetic-scene.ts']) {
+  it('does not reach the Node tools or the test scenes', () => {
+    for (const file of NODE_ONLY) {
       expect(reached).not.toContain(file);
     }
   });

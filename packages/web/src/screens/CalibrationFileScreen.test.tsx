@@ -1,8 +1,11 @@
 import { CameraCalibration } from '@autoscore/schema';
 import { CALIBRATION_BOARD_POINTS } from '@autoscore/vision';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createBoardDetectionRunner } from '../camera/board-detection-runner';
 import { CalibrationFileScreen } from './CalibrationFileScreen';
+
+vi.mock('../camera/board-detection-runner', () => ({ createBoardDetectionRunner: vi.fn() }));
 
 // SOI i segment SOF0 z rozmiarem 1000×800. Rozmiar czyta prawdziwy jpegSize.
 function jpegFile(name: string, width = 1000, height = 800): File {
@@ -79,7 +82,11 @@ describe('CalibrationFileScreen', () => {
     expect(downloadButton().disabled).toBe(true);
 
     tapAll(target);
-    expect(screen.getByRole('list', { name: 'Lista kontrolna' })).toBeTruthy();
+    const checklist = screen.getByRole('list', { name: 'Lista kontrolna' });
+    // Tryb pliku daje wzorzec dla automatu, więc zostaje ręczny i bez oceny światła.
+    expect(within(checklist).queryByText('Światło')).toBeNull();
+    expect(within(checklist).getByText('0,5 mm/px')).toBeTruthy();
+    expect(createBoardDetectionRunner).not.toHaveBeenCalled();
     expect(downloadButton().disabled).toBe(false);
     fireEvent.click(downloadButton());
 

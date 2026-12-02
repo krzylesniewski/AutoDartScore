@@ -6,14 +6,14 @@ Geometria tarczy, interfejs detektora i ewaluacja detekcji. Pakiet ma model tarc
 
 | Import | Środowisko | Zawartość |
 |---|---|---|
-| `@autoscore/vision` (`src/index.ts`) | przeglądarka i Node | `Frame`, geometria tarczy, homografia, kalibracja (`calibrationPointsInOrder`, `rotateCalibration`, `viewingAngle`, `boardFramePercent`, `boardOverlay`), `jpegSize`, wycinek tarczy (`boardCrop`), obserwator lotek (`createDartWatcher`), `Detector`, `DEFAULT_PENDING_CONFIDENCE`, `baselineDetector`, detektor `tip` (`createTipDetector`, `tipDetector`, `NEAR_WIRE_MM`), `DETECTORS`, protokół workera detekcji (`handleDetectorRequest`, `attachDetectorWorker`) |
+| `@autoscore/vision` (`src/index.ts`) | przeglądarka i Node | `Frame`, geometria tarczy, homografia, kalibracja (`calibrationPointsInOrder`, `rotateCalibration`, `viewingAngle`, `boardFramePercent`, `readingPrecision`, `calibrationErrorMm`, `boardOverlay`), `jpegSize`, wycinek tarczy (`boardCrop`), obserwator lotek (`createDartWatcher`), `Detector`, `DEFAULT_PENDING_CONFIDENCE`, `baselineDetector`, detektor `tip` (`createTipDetector`, `tipDetector`, `NEAR_WIRE_MM`), `DETECTORS`, protokół workera detekcji (`handleDetectorRequest`, `attachDetectorWorker`), automatyczna kalibracja (`detectBoard`, `resizeFrame`, `scaleCalibration`, `assessLighting`) |
 | `@autoscore/vision/detector-worker` (`src/detector-worker.ts`) | Web Worker | wejście workera z detektorem `tip`, bez eksportów |
-| `@autoscore/vision/node` (`src/node.ts`) | tylko Node | `readJpegFrame`, wczytywanie zestawu testowego, ewaluacja i komenda `eval` |
+| `@autoscore/vision/node` (`src/node.ts`) | tylko Node | `readJpegFrame`, wczytywanie zestawu testowego, ewaluacja i komenda `eval`, tarcza syntetyczna (`renderBoardScene`, `SYNTHETIC_SCENES`), ewaluacja kalibracji i komenda `eval:calibration` |
 
 Główne wejście i wejście workera importują tylko `@autoscore/schema`, `zod` i własne moduły, bez `node:*` i bez globali Node (`process`, `Buffer`). Pilnują tego dwie rzeczy:
 
 - `pnpm typecheck` sprawdza `src/index.ts` i `src/detector-worker.ts` drugi raz z `tsconfig.browser.json` (biblioteki DOM, bez typów Node),
-- `browser-entry.test.ts` przechodzi grafy importów od `src/index.ts` i od `src/detector-worker.ts` i sprawdza listę zewnętrznych paczek. Żaden z nich nie sięga po ewaluację (`evaluation.ts`, `run-evaluation.ts`) ani po scenę testową (`synthetic-scene.ts`).
+- `browser-entry.test.ts` przechodzi grafy importów od `src/index.ts` i od `src/detector-worker.ts` i sprawdza listę zewnętrznych paczek. Żaden z nich nie sięga po ewaluację (`evaluation.ts`, `run-evaluation.ts`) ani po sceny testowe (`synthetic-scene.ts`, `synthetic-board.ts`), ani po ewaluację kalibracji (`calibration-eval.ts`).
 
 `@autoscore/vision/node` nie eksportuje ponownie głównego wejścia. Czysty kod importuje się z `@autoscore/vision`.
 
@@ -65,6 +65,8 @@ Pomoc przy ręcznej kalibracji (`calibration-geometry.ts`, `board-overlay.ts`, `
 - `rotateCalibration(calibration, segments)`: przesuwa etykietę 20 o `segments` pól zgodnie z ruchem wskazówek zegara i zwraca punkty w tym samym formacie. Nie przycina punktów do obrazu, więc wynik trzeba sprawdzić schematem `CameraCalibration`.
 - `viewingAngle(calibration)`: kąt w stopniach między linią patrzenia a płaszczyzną tarczy (90 na wprost), ze stosunku osi elipsy, którą jest na obrazie zewnętrzna krawędź double. Błąd, gdy ta krawędź nie jest elipsą.
 - `boardFramePercent(calibration)`: jaki procent kadru zajmuje tarcza (koło r = 170 mm przycięte do obrazu).
+- `readingPrecision(calibration)`: najgorsza liczba mm tarczy na jeden piksel obrazu na pierścieniu double, w kierunku, w którym piksel obejmuje najwięcej tarczy. Na wprost, z okręgiem r = 170 mm o promieniu 340 px, to 0,5.
+- `calibrationErrorMm(reference, candidate)`: `{ meanMm, maxMm }`. Środek tarczy, końce drutów 20 na zewnętrznej krawędzi double oraz środki pól na treble i double idą na obraz przez `reference` i wracają na tarczę przez `candidate`. Błąd, gdy rozmiary obrazów się różnią.
 - `boardOverlay(calibration)`: sześć okręgów, 20 drutów promieniowych i 20 etykiet segmentów w pikselach obrazu, do narysowania siatki na zdjęciu. Błąd, gdy homografia go rzuca.
 - `jpegSize(bytes)`: szerokość i wysokość z pierwszego znacznika SOF, bez dekodowania i bez obrotu z EXIF, tak jak `readJpegFrame`. Błąd dla pliku, który nie jest JPEG-iem, albo uciętego.
 
@@ -217,6 +219,61 @@ Wynik każdego zdarzenia:
 Raport JSON ma te same liczby: `totals`, `sessions`, `kinds` (rodzaj oczekiwany i wykryty), `hits` (trafienia z sesji z kalibracją, `skippedNoCalibration` i `byHit`) oraz `events` z wynikiem każdego zdarzenia. Nie ma w nim znaczników czasu ani ścieżek, więc dwa przebiegi na tym samym kodzie dają identyczny plik. Zmianę w detekcji porównujemy z raportem sprzed niej.
 
 Ewaluacja sprawdza wynik detektora schematem Zod i zatrzymuje się z nazwą sesji i zdarzenia, gdy jest niepoprawny.
+
+## Automatyczna kalibracja
+
+Czysty TypeScript bez OpenCV, w głównym wejściu. Aplikacja uruchamia go w Web Workerze.
+
+- `detectBoard(frame, options?)`: szuka tarczy i zwraca `{ status: 'found', calibration, quality }` albo `{ status: 'not_found', reason }`. `calibration` jest w pikselach `frame`, `quality` od 0 do 1. Klatki większe niż `options.maxSide` (domyślnie `BOARD_DETECT_MAX_SIDE` = 1024) zmniejsza sama. Działa dla klatek poziomych i pionowych. Wynik jest deterministyczny.
+  - Kroki: maska nasyconych kolorów, pierścienie double i treble jako spójne składowe, dopasowanie elips, środek tarczy z pęku dwóch współśrodkowych okręgów (pod perspektywą to nie środek elipsy), potem dopasowanie homografii do krawędzi pięciu okręgów (double, treble, Outer Bull) metodą Levenberga–Marquardta.
+  - Położenie pól daje naprzemienność czerwony/zielony na double i treble oraz ciemny/jasny na singlach (faza harmonicznej o okresie 36°). Spośród czerwonych pól 20 to to, które jest najbliżej góry obrazu. Cyfr nie czyta.
+  - `reason`: `no_board` (brak tarczy albo za niska jakość, próg `MIN_BOARD_QUALITY` albo `options.minQuality`), `partial` (zewnętrzna krawędź double albo jej otoczenie wychodzi poza kadr), `ambiguous` (dwa czerwone pola podobnie blisko góry obrazu). Detektor nie zgaduje: przy wątpliwości wybiera `not_found`.
+- `resizeFrame(frame, maxSide)`: zmniejsza klatkę średnią po polu, tak żeby dłuższy bok miał `maxSide`. Nigdy nie powiększa.
+- `scaleCalibration(calibration, imageWidth, imageHeight)`: te same punkty w innym rozmiarze tego samego obrazu, x i y skalowane osobno. Wynik przechodzi `CameraCalibration`.
+- `assessLighting(frame, calibration)`: `{ status: 'ok' | 'dark' | 'overexposed', meanLuminance, clippedFraction }`. Z kalibracją mierzy wnętrze zewnętrznej krawędzi double, bez niej cały kadr. Progi `MIN_MEAN_LUMINANCE` (60) i `MAX_CLIPPED_FRACTION` (0,05 pikseli z luminancją od 250) są tymczasowe, do sprawdzenia na prawdziwych zdjęciach.
+
+### Tarcza syntetyczna
+
+`renderBoardScene(scene)` (tylko `@autoscore/vision/node`) rysuje płaską tarczę w znanej perspektywie i zwraca `{ frame, calibration }`. `calibration` to `CALIBRATION_BOARD_POINTS` rzutowane na obraz, czyli wzorzec.
+
+- Kamera otworkowa w odległości 1,2 m: `viewingAngle` (90 na wprost), `side` (`left` albo `right`), `roll`, `span` (część krótszego boku na średnicę zewnętrznej krawędzi double) i rozmiar obrazu.
+- Tarcza w standardowych kolorach, bez cyfr: single ciemne i kremowe (20 ciemne), double i treble czerwone i zielone (20 czerwone), Outer Bull zielony, Bull czerwony, ciemne obramowanie do r = 225 mm i jasne druty o szerokości 1 mm.
+- Tło i zakłócenia: ściana, kształty na ścianie, szum Gaussa z ziarnem, rozmycie, gradient jasności, przyciemnienie i prześwietlenie.
+
+`SYNTHETIC_SCENES` to stała lista dla testów i ewaluacji: `clean` (32: 960×540, kąty 35–55°, obie strony, obrót −5, 0 i 5°, oraz dwie sceny pionowe 540×960), `degraded` (10), `no_board` (3) i `partial` (3).
+
+### Ewaluacja kalibracji
+
+```sh
+pnpm --filter @autoscore/vision run eval:calibration --synthetic
+pnpm --filter @autoscore/vision run eval:calibration
+pnpm --filter @autoscore/vision run eval:calibration --fixtures <katalog> --json /tmp/calibration.json
+```
+
+| Flaga | Domyślnie | Znaczenie |
+|---|---|---|
+| `--fixtures <katalog>` | `fixtures/phone-calibration/` w repo | Katalog ze zdjęciami tarczy. |
+| `--synthetic` | wyłączone | Ocenia `SYNTHETIC_SCENES` zamiast plików. |
+| `--json <plik>` | brak | Zapis raportu w JSON. |
+
+Układ katalogu: każdy katalog (na dowolnej głębokości) z plikiem `calibration.json` to grupa. Każdy `*.jpg` bezpośrednio w nim to jeden przypadek oceniany względem tej kalibracji. `calibration.json` to plik, który pobiera ekran kalibracji z pliku.
+
+```
+fixtures/phone-calibration/
+  stanowisko-1/
+    calibration.json
+    IMG_0001.jpg
+    IMG_0002.jpg
+  stanowisko-2/
+    calibration.json
+    IMG_0101.jpg
+```
+
+JPEG dekoduje `readJpegFrame`, bez obrotu z EXIF, jak w trybie pliku. Zdjęcie o innym rozmiarze niż jego `calibration.json` to błąd z nazwą pliku.
+
+Raport dla każdego przypadku: nazwa, czy tarcza znaleziona, czy 20 jest złe (kandydat obrócony o całe pola pasuje do wzorca lepiej niż bez obrotu), `meanMm` i `maxMm` z `calibrationErrorMm`. Dla każdej grupy: znalezione / wszystkie, liczba złych 20, średnia ze średnich i najgorszy błąd. JSON nie ma znaczników czasu ani ścieżek bezwzględnych, więc dwa przebiegi dają identyczny plik.
+
+Kody wyjścia jak w `eval`: brak katalogu kończy się kodem 1 i komunikatem `Cannot read …` na stderr, katalog bez przypadków kodem 1 i `No calibration photos in …`. Nieznalezione i złe detekcje nie są błędem: kod 0. Na tej gałęzi nie ma jeszcze `fixtures/phone-calibration/`, więc komenda bez `--synthetic` kończy się kodem 1.
 
 ## Testy
 

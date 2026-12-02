@@ -20,6 +20,17 @@ import { CameraScreen } from './CameraScreen';
 
 // jsdom nie ma kanwy ani klatek wideo, więc zdjęcie z kamery podaje atrapa.
 vi.mock('../camera/capture-frame', () => ({ captureVideoFrame: vi.fn() }));
+// Automat w tych testach nigdy nie znajduje tarczy, więc kalibracja idzie ścieżką „Wskażę palcem”.
+vi.mock('../camera/board-detection-runner', () => ({
+  createBoardDetectionRunner: () => ({
+    detect: () =>
+      Promise.resolve({
+        detection: { status: 'not_found', reason: 'no_board' },
+        lighting: { status: 'ok', meanLuminance: 120, clippedFraction: 0 },
+      }),
+    dispose: () => undefined,
+  }),
+}));
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -531,7 +542,17 @@ async function openCalibrationStep(track = fakeTrack()) {
   expect(screen.getByRole('heading', { level: 1, name: 'Kalibracja' })).toBeTruthy();
 }
 
+async function pointByHand(): Promise<void> {
+  fireEvent.click(await screen.findByRole('button', { name: 'Wskażę palcem' }));
+}
+
 async function takeStill(): Promise<HTMLElement> {
+  await pointByHand();
+  return captureStill();
+}
+
+// Zdjęcie w trybie ręcznym, gdy „Wskażę palcem” jest już wybrane.
+async function captureStill(): Promise<HTMLElement> {
   fireEvent.click(await screen.findByRole('button', { name: 'Zrób zdjęcie tarczy' }));
   const photo = await screen.findByTestId('calibration-photo');
   vi.spyOn(photo, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ x: 0, y: 0, width: 500, height: 500 }));
@@ -616,6 +637,7 @@ describe('CameraScreen calibration', () => {
   it('explains a capture without a frame', async () => {
     vi.mocked(captureVideoFrame).mockRejectedValue(new Error('The video has no frame yet'));
     await openCalibrationStep();
+    await pointByHand();
     fireEvent.click(screen.getByRole('button', { name: 'Zrób zdjęcie tarczy' }));
     expect(await screen.findByText('Kamera jeszcze nie pokazuje obrazu. Spróbuj za chwilę.')).toBeTruthy();
   });
@@ -667,7 +689,7 @@ describe('CameraScreen calibration', () => {
     tapAll(await takeStill());
     fireEvent.click(screen.getByRole('button', { name: 'Nowe zdjęcie' }));
     vi.mocked(captureVideoFrame).mockResolvedValue({ ...STILL, url: 'blob:still/2' });
-    await takeStill();
+    await captureStill();
     expect(marker(4)).toEqual(TAPS[3]);
     // Adres zwalnia sprzątanie efektu po zamianie zdjęcia, które może przyjść chwilę po pojawieniu się nowego zdjęcia.
     await vi.waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith(STILL.url));

@@ -5,6 +5,7 @@ import {
   CALIBRATION_POINT_SEGMENTS,
   draftFromCalibration,
   EMPTY_DRAFT,
+  evaluateCalibration,
   evaluateDraft,
   isEmptyDraft,
   placeActive,
@@ -126,5 +127,31 @@ describe('evaluateDraft', () => {
     expect(result.overlay.rings).toHaveLength(6);
     expect(result.angle).toBeCloseTo(90, 3);
     expect(result.framePercent).toBeCloseTo(((Math.PI * 340 ** 2) / 1e6) * 100, 0);
+    expect(result.precision).toBeCloseTo(0.5, 3);
+  });
+});
+
+describe('evaluateCalibration', () => {
+  const calibration = CameraCalibration.parse({ imageWidth: 1000, imageHeight: 1000, points: valid });
+
+  it('gives the same result as a draft with the same points and rotation', () => {
+    expect(evaluateCalibration(calibration, 3)).toEqual(evaluateDraft(draftWith(valid, 3), size));
+  });
+
+  it('keeps the points without a rotation and adds the reading precision', () => {
+    const result = evaluateCalibration(calibration, 0);
+    expect(result.status === 'valid' && result.calibration).toEqual(calibration);
+    expect(result.status === 'valid' && result.precision).toBeCloseTo(0.5, 3);
+  });
+
+  it('reports a rotation that pushes a point outside the image', () => {
+    const tilted = CameraCalibration.parse({ imageWidth: 1000, imageHeight: 1000, points: boardPoints({ x: 500, y: 335 }, -9) });
+    expect(evaluateCalibration(tilted, 0).status).toBe('valid');
+    expect(evaluateCalibration(tilted, 1)).toEqual({ status: 'invalid', reason: 'outside' });
+  });
+
+  it('reports points out of order as a shape error', () => {
+    const [a, b, c, d] = calibration.points;
+    expect(evaluateCalibration({ ...calibration, points: [a, d, c, b] }, 0)).toEqual({ status: 'invalid', reason: 'shape' });
   });
 });
