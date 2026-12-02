@@ -5,7 +5,16 @@ import { defineConfig } from 'vitest/config';
 
 // Testy .ts, które potrzebują jsdom: używają localStorage albo renderHook. Pozostałe .ts działają w node, bez kosztu jsdom.
 const DOM_TESTS = [
+  'src/api/camera-session.test.ts',
   'src/api/session.test.ts',
+  'src/camera/zoom-setting.test.ts',
+  'src/camera/capture-frame.test.ts',
+  'src/camera/board-photo.test.ts',
+  'src/camera/use-photo-collector.test.ts',
+  'src/camera/use-camera-review.test.ts',
+  'src/camera/use-auto-calibration.test.ts',
+  'src/camera/use-throw-photo.test.ts',
+  'src/camera/use-dart-check.test.ts',
   'src/api/use-match.test.ts',
   'src/components/shortcut-target.test.ts',
   'src/game/checkout-hints.test.ts',

@@ -10,11 +10,12 @@ import type {
   Abandonment,
   CheckoutSession,
   DomainEvent,
+  Hit,
   MatchSnapshot,
   MatchSnapshotPlayer,
   MatchStatus,
   Player,
-  ThrowRecord,
+  ReviewedThrow,
 } from '@autoscore/schema';
 import { buildLegTurns } from './leg-turns.js';
 import type { GameTimes } from './replay.js';
@@ -151,7 +152,9 @@ export interface SnapshotTimes extends GameTimes {
   readonly finishedAt: string | null;
   readonly lockMs: number;
   readonly events: readonly DomainEvent[]; // zdarzenia z odtworzenia logu, z nich powstaje legTurns
-  readonly throws: readonly ThrowRecord[]; // liczone rzutki, z nich Free run składa tury
+  readonly counted: readonly Hit[]; // wartości liczonych rzutek w kolejności liczenia, z nich Free run składa tury
+  readonly lastTurnThrows: readonly ReviewedThrow[];
+  readonly awaitingReview: boolean;
 }
 
 // Porzucona gra i zakończony trening zachowują rzucającego i rzutki tury, żeby podgląd pokazywał stan z chwili przerwania.
@@ -159,7 +162,20 @@ export function toSnapshot(
   match: StoredMatch,
   game: GameState,
   eventSeq: number,
-  { abandonment, endedAt, finishedAt, lockMs, startedAt, legStartedAt, pausedMs, legPausedMs, events, throws }: SnapshotTimes,
+  {
+    abandonment,
+    endedAt,
+    finishedAt,
+    lockMs,
+    startedAt,
+    legStartedAt,
+    pausedMs,
+    legPausedMs,
+    events,
+    counted,
+    lastTurnThrows,
+    awaitingReview,
+  }: SnapshotTimes,
 ): MatchSnapshot {
   const finished = isGameFinished(game);
   const { perPlayer, startingScore, ...rest } = progress(game, finished);
@@ -184,7 +200,7 @@ export function toSnapshot(
     legPausedMs,
     eventSeq,
     ...rest,
-    legTurns: buildLegTurns(game, events, throws),
+    legTurns: buildLegTurns(game, events, counted),
     players: match.players.map((player, index) => ({
       id: player.id,
       name: player.name,
@@ -199,5 +215,7 @@ export function toSnapshot(
       fixtureId: match.tournament.fixtureId,
       label: fixtureLabel(match.tournament.format, match.tournament.fixtureId),
     },
+    lastTurnThrows: [...lastTurnThrows],
+    awaitingReview,
   };
 }

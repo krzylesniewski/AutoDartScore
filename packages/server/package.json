@@ -12,6 +12,7 @@
   "dependencies": {
     "@autoscore/engine": "workspace:*",
     "@autoscore/schema": "workspace:*",
+    "@autoscore/vision": "workspace:*",
     "@fastify/cors": "^11.4.3",
     "@fastify/static": "^10.1.11",
     "@fastify/websocket": "^11.3.7",

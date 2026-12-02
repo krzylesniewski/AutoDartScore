@@ -1,4 +1,4 @@
-import { Kysely, SqliteDialect } from 'kysely';
+import { Kysely, SqliteDialect, type Generated } from 'kysely';
 import { nodeSqliteDatabase } from './node-sqlite.js';
 
 // Wartości logiczne trzymamy jako integer 0/1, a daty jako tekst ISO, żeby schemat dał się przenieść na PostgreSQL.
@@ -44,6 +44,8 @@ export interface ThrowsTable {
   confidence: number;
   detected_at: string;
   received_at: string;
+  review: string | null; // HitReview jako JSON, tylko gdy trafienie je miało
+  photo_id: string | null; // zdjęcie lotki z telefonu, tylko gdy trafienie je miało
 }
 
 export type MatchEventType =
@@ -55,10 +57,14 @@ export type MatchEventType =
   | 'checkout_attempt'
   | 'checkout_attempt_undone'
   | 'checkout_skipped'
-  | 'checkout_skip_undone';
+  | 'checkout_skip_undone'
+  | 'throw_flagged'
+  | 'throw_verified';
 
 // Log gry: tylko dopisywanie. Stan meczu wynika z odtworzenia wpisów w kolejności seq.
-// throw_id mają tylko throw i undo, player_id i reason tylko match_abandoned, success (0 albo 1) tylko checkout_attempt.
+// throw_id mają throw, undo, throw_flagged i throw_verified. player_id ma tylko match_abandoned, a reason match_abandoned
+// i throw_flagged. success (0 albo 1) ma tylko checkout_attempt. actor (system albo player) mają throw_flagged i throw_verified,
+// a segment i multiplier (wartość po weryfikacji) tylko throw_verified.
 // checkout_attempt_undone cofa ostatnią próbę, a checkout_skip_undone ostatnie pominięcie (checkout_skipped).
 export interface MatchEventsTable {
   match_id: string;
@@ -68,6 +74,9 @@ export interface MatchEventsTable {
   player_id: string | null;
   reason: string | null;
   success: number | null;
+  segment: number | null;
+  multiplier: number | null;
+  actor: string | null;
   created_at: string;
 }
 
@@ -117,6 +126,72 @@ export interface TournamentEventsTable {
   created_at: string;
 }
 
+// disconnected_at zapisujemy raz i nigdy nie czyścimy. last_seen_at to ewidencja urządzenia, nie log gry, więc jest nadpisywane.
+export interface CamerasTable {
+  id: string;
+  name: string | null;
+  token_hash: string;
+  paired_at: string;
+  last_seen_at: string;
+  disconnected_at: string | null;
+  live_hits: Generated<number>; // 1, gdy trafienia z tego telefonu idą do gry. Domyślnie 1
+}
+
+// Wiersze tylko dopisujemy, aktualna kalibracja ma najwyższy seq. p1-p4 idą w kolejności punktów z CameraCalibration.
+export interface CameraCalibrationsTable {
+  camera_id: string;
+  seq: number;
+  image_width: number;
+  image_height: number;
+  p1_x: number;
+  p1_y: number;
+  p2_x: number;
+  p2_y: number;
+  p3_x: number;
+  p3_y: number;
+  p4_x: number;
+  p4_y: number;
+  created_at: string;
+}
+
+// Wiersz dopisujemy raz. Jedyna zmiana to deleted_at, gdy limit miejsca, sprzątanie albo usunięcie eksportu usunie plik. file jest względny do katalogu zdjęć.
+// image_width, image_height i p1-p4 to kalibracja w pikselach wycinka, jak w camera_calibrations.
+// series to numer serii zdjęć w grze według telefonu, a nie numer tury.
+export interface CameraPhotosTable {
+  id: string;
+  camera_id: string;
+  match_id: string;
+  series: number;
+  dart: number;
+  taken_at: string;
+  received_at: string;
+  image_width: number;
+  image_height: number;
+  p1_x: number;
+  p1_y: number;
+  p2_x: number;
+  p2_y: number;
+  p3_x: number;
+  p3_y: number;
+  p4_x: number;
+  p4_y: number;
+  bytes: number;
+  file: string;
+  deleted_at: string | null;
+}
+
+// Zapis jednego eksportu ZIP. Pozycje to zdjęcia, które trafiły do pliku, żeby dało się potem usunąć dokładnie je.
+export interface CameraPhotoExportsTable {
+  id: string;
+  camera_id: string;
+  created_at: string;
+}
+
+export interface CameraPhotoExportItemsTable {
+  export_id: string;
+  photo_id: string;
+}
+
 export interface Database {
   players: PlayersTable;
   player_changes: PlayerChangesTable;
@@ -127,6 +202,11 @@ export interface Database {
   tournaments: TournamentsTable;
   tournament_players: TournamentPlayersTable;
   tournament_events: TournamentEventsTable;
+  cameras: CamerasTable;
+  camera_calibrations: CameraCalibrationsTable;
+  camera_photos: CameraPhotosTable;
+  camera_photo_exports: CameraPhotoExportsTable;
+  camera_photo_export_items: CameraPhotoExportItemsTable;
 }
 
 export function openDatabase(path: string): Kysely<Database> {

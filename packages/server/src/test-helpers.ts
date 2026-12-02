@@ -125,6 +125,19 @@ export function restMiss(app: FastifyInstance, matchId: string, payload: object)
   return app.inject({ method: 'POST', url: `/matches/${matchId}/rest-miss`, payload });
 }
 
+// Bez payload żądanie idzie bez body.
+export function flagThrow(app: FastifyInstance, matchId: string, throwId: string, payload?: object) {
+  return app.inject({ method: 'POST', url: `/matches/${matchId}/throws/${throwId}/flag`, ...(payload && { payload }) });
+}
+
+export function verifyThrow(app: FastifyInstance, matchId: string, throwId: string, [segment, multiplier]: Dart, extra: object = {}) {
+  return app.inject({ method: 'POST', url: `/matches/${matchId}/throws/${throwId}/verify`, payload: { segment, multiplier, ...extra } });
+}
+
+export function reviewQueue(app: FastifyInstance, matchId: string) {
+  return app.inject({ method: 'GET', url: `/matches/${matchId}/review-queue` });
+}
+
 export function patchPlayer(app: FastifyInstance, playerId: string, payload: object) {
   return app.inject({ method: 'PATCH', url: `/players/${playerId}`, payload });
 }

@@ -1,5 +1,6 @@
 import { LiveAuthMessage } from '@autoscore/schema';
 import type { FastifyInstance } from 'fastify';
+import { isCameraToken } from '../auth/camera-token.js';
 import { verifyToken } from '../auth/credentials.js';
 import type { AuthConfig } from '../config.js';
 import type { LiveSocket } from '../live-hub.js';
@@ -19,6 +20,8 @@ export interface LiveRouteOptions {
   readonly authTimeoutMs: number;
   readonly pingIntervalMs: number;
   readonly maxPendingConnections: number;
+  // Id aktywnej gry kamery z tokenu albo null dla nieznanego lub odłączonego tokenu.
+  readonly cameraMatchIdForToken: (token: string) => Promise<string | null>;
 }
 
 export interface LiveServices {
@@ -28,26 +31,38 @@ export interface LiveServices {
 
 type Subscribe = (id: string, socket: LiveSocket) => Promise<(() => void) | null>;
 
-function isValidAuth(data: unknown, auth: AuthConfig, nowMs: number): boolean {
+function authToken(data: unknown): string | null {
   let message: unknown;
   try {
     message = JSON.parse(String(data));
   } catch {
-    return false;
+    return null;
   }
   const parsed = LiveAuthMessage.safeParse(message);
-  return parsed.success && verifyToken(auth, parsed.data.token, nowMs);
+  return parsed.success ? parsed.data.token : null;
 }
 
 export function liveRoutes(
   app: FastifyInstance,
   services: LiveServices,
-  { auth, now, authTimeoutMs, pingIntervalMs, maxPendingConnections }: LiveRouteOptions,
+  { auth, now, authTimeoutMs, pingIntervalMs, maxPendingConnections, cameraMatchIdForToken }: LiveRouteOptions,
 ): void {
   // Wspólny dla obu tras, więc limit połączeń bez auth obejmuje gry i turnieje razem.
   let pending = 0;
 
-  function liveRoute(url: string, subscribeTo: Subscribe, notFoundReason: string): void {
+  // Token kamery otwiera tylko podgląd aktywnej gry kamery, nigdy turnieju.
+  async function isValidAuth(data: unknown, id: string, cameraAllowed: boolean): Promise<boolean> {
+    const token = authToken(data);
+    if (token === null || auth === null) {
+      return false;
+    }
+    if (isCameraToken(token)) {
+      return cameraAllowed && (await cameraMatchIdForToken(token)) === id;
+    }
+    return verifyToken(auth, token, now());
+  }
+
+  function liveRoute(url: string, subscribeTo: Subscribe, notFoundReason: string, cameraAllowed: boolean): void {
     app.get<{ Params: { id: string } }>(url, { websocket: true }, async (socket, request) => {
       if (auth !== null && pending >= maxPendingConnections) {
         socket.close(TOO_MANY_CONNECTIONS_CLOSE_CODE, 'Too many pending connections');
@@ -116,15 +131,31 @@ export function liveRoutes(
       socket.once('message', (data: unknown) => {
         release();
         clearTimeout(timeout);
-        if (isValidAuth(data, auth, now())) {
-          void subscribe();
+        void authorize(data);
+      });
+
+      async function authorize(data: unknown): Promise<void> {
+        let valid: boolean;
+        try {
+          valid = await isValidAuth(data, request.params.id, cameraAllowed);
+        } catch (error) {
+          request.log.error(error);
+          socket.close(1011, 'Internal server error');
+          return;
+        }
+        // Klient mógł się rozłączyć w trakcie sprawdzania tokenu kamery w bazie.
+        if (closed) {
+          return;
+        }
+        if (valid) {
+          await subscribe();
         } else {
           socket.close(UNAUTHORIZED_CLOSE_CODE, 'Unauthorized');
         }
-      });
+      }
     });
   }
 
-  liveRoute('/matches/:id/live', (id, socket) => services.matches.subscribe(id, socket), 'Match not found');
-  liveRoute('/tournaments/:id/live', (id, socket) => services.tournaments.subscribe(id, socket), 'Tournament not found');
+  liveRoute('/matches/:id/live', (id, socket) => services.matches.subscribe(id, socket), 'Match not found', true);
+  liveRoute('/tournaments/:id/live', (id, socket) => services.tournaments.subscribe(id, socket), 'Tournament not found', false);
 }

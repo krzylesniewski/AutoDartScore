@@ -1,4 +1,4 @@
-import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAnnouncer } from '../audio/use-announcer';
 import { Keypad } from '../components/Keypad';
@@ -37,9 +37,33 @@ class FakeAudio {
   addEventListener(): void {}
 }
 
+function json(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+}
+
+let cameraLists: unknown[];
+let requests: { url: string; method: string }[];
+
 beforeEach(() => {
   vi.stubGlobal('Audio', FakeAudio);
   vi.stubGlobal('speechSynthesis', { speak: vi.fn(), cancel: vi.fn(), getVoices: () => [] });
+  cameraLists = [[]];
+  requests = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string, init: RequestInit = {}) => {
+      const method = init.method ?? 'GET';
+      requests.push({ url, method });
+      if (url === '/api/cameras' && method === 'GET') {
+        const list = cameraLists.length > 1 ? cameraLists.shift() : cameraLists[0];
+        return Promise.resolve(json(200, list));
+      }
+      if (method === 'DELETE') {
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      return Promise.resolve(json(404, { error: 'not_found', message: 'Not found' }));
+    }),
+  );
 });
 
 afterEach(() => {
@@ -227,6 +251,35 @@ describe('SettingsScreen', () => {
     expect(radio('Siatka').checked).toBe(true);
     expect(toggle('Głos').getAttribute('aria-pressed')).toBe('false');
     expect(toggle('Efekty dźwiękowe').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('shows the Kamera section under Gra with the empty phone list', async () => {
+    render(<SettingsScreen />);
+    const section = screen.getByRole('region', { name: 'Kamera' });
+    expect(within(section).getByRole('heading', { level: 2, name: 'Kamera' }).className).toBe(
+      within(screen.getByRole('region', { name: 'Gra' })).getByRole('heading', { level: 2 }).className,
+    );
+    expect(screen.getByRole('region', { name: 'Gra' }).nextElementSibling).toBe(section);
+    expect(await within(section).findByText('Brak sparowanych telefonów')).toBeTruthy();
+    expect(within(section).getByRole('button', { name: 'Dodaj telefon' })).toBeTruthy();
+    expect(requests).toContainEqual({ url: '/api/cameras', method: 'GET' });
+  });
+
+  it('lists phones with the fallback name and disconnects one', async () => {
+    const phone = {
+      id: 'aaaaaaaaaaaaaaaa',
+      name: null,
+      pairedAt: '2026-10-15T18:30:00.000Z',
+      lastSeenAt: '2026-10-15T18:30:00.000Z',
+      liveHits: true,
+    };
+    cameraLists = [[phone], []];
+    render(<SettingsScreen />);
+    const section = screen.getByRole('region', { name: 'Kamera' });
+    fireEvent.click(await within(section).findByRole('button', { name: 'Odłącz: Telefon' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Odłączyć telefon?' })).getByRole('button', { name: 'Odłącz' }));
+    expect(await within(section).findByText('Brak sparowanych telefonów')).toBeTruthy();
+    expect(requests).toContainEqual({ url: '/api/cameras/aaaaaaaaaaaaaaaa', method: 'DELETE' });
   });
 
   it('keeps the nav voice status in step with the voice switch', () => {

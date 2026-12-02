@@ -218,6 +218,74 @@ describe('createAnnouncer', () => {
   });
 });
 
+const reviewed = (eventSeq: number, status: 'pending' | 'confirmed') => ({
+  id: `t_${eventSeq}`,
+  sequence: eventSeq,
+  source: 'camera-1',
+  confidence: 0.5,
+  reading: { segment: 20, multiplier: 3 } as const,
+  value: { segment: 20, multiplier: 3 } as const,
+  status,
+  scoring: status === 'pending' ? ('waiting' as const) : ('counted' as const),
+  review: {
+    reason: 'low_confidence' as const,
+    flaggedBy: 'system' as const,
+    candidates: [],
+    resolved: status === 'pending' ? null : { segment: 20, multiplier: 3 as const, by: 'player' as const, at: '2026-10-15T18:31:00.000Z' },
+  },
+});
+const throwFlagged = (eventSeq: number): LiveMessage => ({
+  type: 'throw_flagged',
+  matchId: MATCH_ID,
+  eventSeq,
+  throw: reviewed(eventSeq, 'pending'),
+});
+const throwVerified = (eventSeq: number): LiveMessage => ({
+  type: 'throw_verified',
+  matchId: MATCH_ID,
+  eventSeq,
+  throw: reviewed(eventSeq, 'confirmed'),
+});
+
+describe('createAnnouncer with throw review', () => {
+  it.each([
+    ['throw_flagged', throwFlagged],
+    ['throw_verified', throwVerified],
+  ])('stays silent on %s alone and on its batch without domain events', (_name, message) => {
+    announcer.handle(message(5));
+    expect(speaker.calls).toEqual([]);
+    announcer.handle(stateUpdated(5));
+    expect(speaker.calls).toEqual([]);
+  });
+
+  it('does not cancel a running announcement on throw_flagged', () => {
+    send(turnBatch(5, 100));
+    expect(speaker.calls).toEqual(['cancel', 'speak:scores/100.mp3|sto']);
+    send([throwRegistered(7), throwFlagged(7), stateUpdated(7)]);
+    expect(speaker.calls).toEqual(['cancel', 'speak:scores/100.mp3|sto']);
+  });
+
+  it('speaks a held turn once, on the state_updated after the verification', () => {
+    send([throwRegistered(2), throwFlagged(2), stateUpdated(2)]);
+    send([throwRegistered(3), stateUpdated(3)]);
+    send([throwRegistered(4), stateUpdated(4)]);
+    expect(speaker.calls).toEqual([]);
+
+    announcer.handle(throwVerified(5));
+    announcer.handle(turnCompleted(5, 180));
+    expect(speaker.calls).toEqual([]);
+    announcer.handle(stateUpdated(5));
+    expect(speaker.calls).toEqual(['cancel', 'speak:scores/180.mp3|sto osiemdziesiąt']);
+    announcer.handle(stateUpdated(5));
+    expect(speaker.calls).toEqual(['cancel', 'speak:scores/180.mp3|sto osiemdziesiąt']);
+  });
+
+  it('keeps the buffered events of the same batch on throw_verified', () => {
+    send([turnCompleted(6, 60), throwVerified(6), stateUpdated(6)]);
+    expect(speaker.calls).toEqual(['cancel', 'speak:scores/60.mp3|sześćdziesiąt']);
+  });
+});
+
 class FakeEffectPlayer implements EffectPlayer {
   calls: string[] = [];
 

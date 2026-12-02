@@ -17,6 +17,8 @@ import {
   REST_MISS_SOURCE,
   RestMissRequest,
   RestMissResult,
+  ReviewQueue,
+  ReviewResult,
   STALE_STATE,
   StaleStateError,
   StartingScore,
@@ -199,6 +201,20 @@ const snapshot = {
   freeRun: null,
   checkouts: null,
   tournament: null,
+  lastTurnThrows: [],
+  awaitingReview: false,
+};
+
+const pendingThrow = {
+  id: 't2',
+  sequence: 1,
+  source: 'camera-1',
+  confidence: 0.5,
+  reading: { segment: 20, multiplier: 1 },
+  value: { segment: 20, multiplier: 1 },
+  status: 'pending',
+  scoring: 'waiting',
+  review: { reason: 'low_confidence', flaggedBy: 'system', candidates: [], resolved: null },
 };
 
 const checkoutSession = {
@@ -273,6 +289,27 @@ describe('ThrowRecord', () => {
 
   it('rejects a treble Bull', () => {
     expect(ThrowRecord.safeParse({ ...throwRecord, segment: 25, multiplier: 3 }).success).toBe(false);
+  });
+
+  it('accepts a stored throw with the review it came with', () => {
+    const reviewed = {
+      ...throwRecord,
+      confidence: 0.5,
+      review: { reason: 'low_confidence', candidates: [{ segment: 20, multiplier: 1, probability: 0.5 }] },
+    };
+    expect(ThrowRecord.parse(reviewed)).toEqual(reviewed);
+  });
+
+  it('rejects a stored review with the manual reason', () => {
+    expect(ThrowRecord.safeParse({ ...throwRecord, review: { reason: 'manual', candidates: [] } }).success).toBe(false);
+  });
+
+  it('accepts a stored throw with a photo id and rejects an invalid one', () => {
+    const withPhoto = { ...throwRecord, photoId: '9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d' };
+    expect(ThrowRecord.parse(withPhoto)).toEqual(withPhoto);
+    expect(ThrowRecord.parse(throwRecord)).not.toHaveProperty('photoId');
+    expect(ThrowRecord.safeParse({ ...throwRecord, photoId: 'zdjecie' }).success).toBe(false);
+    expect(ThrowRecord.safeParse({ ...throwRecord, photoId: null }).success).toBe(false);
   });
 });
 
@@ -474,6 +511,33 @@ describe('MatchSnapshot', () => {
 
   it.each(['startedAt', 'legStartedAt'])('rejects a %s that is not an ISO date', (field) => {
     expect(MatchSnapshot.safeParse({ ...snapshot, [field]: 'przed chwilą' }).success).toBe(false);
+  });
+
+  it('accepts a snapshot with the throws of the latest turn waiting for review', () => {
+    const counted = {
+      ...pendingThrow,
+      id: 't1',
+      sequence: 0,
+      confidence: 1,
+      reading: { segment: 20, multiplier: 3 },
+      value: { segment: 20, multiplier: 3 },
+      status: 'confirmed',
+      scoring: 'counted',
+      review: null,
+    };
+    const waiting = { ...snapshot, lastTurnThrows: [counted, pendingThrow], awaitingReview: true };
+    expect(MatchSnapshot.parse(waiting)).toEqual(waiting);
+  });
+
+  it('rejects more than 3 throws in the latest turn', () => {
+    expect(MatchSnapshot.safeParse({ ...snapshot, lastTurnThrows: [pendingThrow, pendingThrow, pendingThrow] }).success).toBe(true);
+    expect(MatchSnapshot.safeParse({ ...snapshot, lastTurnThrows: [pendingThrow, pendingThrow, pendingThrow, pendingThrow] }).success).toBe(
+      false,
+    );
+  });
+
+  it.each(['lastTurnThrows', 'awaitingReview'])('requires %s', (field) => {
+    expect(MatchSnapshot.safeParse({ ...snapshot, [field]: undefined }).success).toBe(false);
   });
 });
 
@@ -698,6 +762,30 @@ describe('ThrowResult and UndoResult', () => {
   it('accept an undo of a checkout attempt without a throw id', () => {
     expect(UndoResult.parse({ undoneThrowId: null, state: snapshot })).toEqual({ undoneThrowId: null, state: snapshot });
     expect(UndoResult.safeParse({ undoneThrowId: '', state: snapshot }).success).toBe(false);
+  });
+});
+
+describe('ReviewResult and ReviewQueue', () => {
+  const verified = {
+    ...pendingThrow,
+    value: { segment: 5, multiplier: 1 },
+    status: 'confirmed',
+    scoring: 'counted',
+    review: { ...pendingThrow.review, resolved: { segment: 5, multiplier: 1, by: 'player', at: '2026-10-15T18:31:00.000Z' } },
+  };
+
+  it('accept a verified throw with its events and the queue', () => {
+    const result = { throw: verified, events: [], state: snapshot };
+    expect(ReviewResult.parse(result)).toEqual(result);
+    const queue = { matchId: 'm1', eventSeq: 4, throws: [pendingThrow] };
+    expect(ReviewQueue.parse(queue)).toEqual(queue);
+    expect(ReviewQueue.parse({ ...queue, throws: [] })).toEqual({ ...queue, throws: [] });
+  });
+
+  it('reject a result without a state and a queue with a negative seq', () => {
+    expect(ReviewResult.safeParse({ throw: verified, events: [] }).success).toBe(false);
+    expect(ReviewQueue.safeParse({ matchId: 'm1', eventSeq: -1, throws: [] }).success).toBe(false);
+    expect(ReviewQueue.safeParse({ matchId: '', eventSeq: 0, throws: [] }).success).toBe(false);
   });
 });
 

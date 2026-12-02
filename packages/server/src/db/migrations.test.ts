@@ -14,6 +14,11 @@ describe('migrateToLatest', () => {
     await migrateToLatest(db);
     const tables = await db.introspection.getTables();
     expect(tables.map((table) => table.name).sort()).toEqual([
+      'camera_calibrations',
+      'camera_photo_export_items',
+      'camera_photo_exports',
+      'camera_photos',
+      'cameras',
       'match_events',
       'match_players',
       'matches',
@@ -77,10 +82,11 @@ describe('migrateToLatest', () => {
 
     await migrateToLatest(db);
     const rows = await db.selectFrom('match_events').selectAll().orderBy('seq').execute();
+    const empty = { player_id: null, reason: null, success: null, segment: null, multiplier: null, actor: null, created_at: createdAt };
     expect(rows).toEqual([
-      { match_id: 'm1', seq: 1, type: 'throw', throw_id: 't1', player_id: null, reason: null, success: null, created_at: createdAt },
-      { match_id: 'm1', seq: 2, type: 'throw', throw_id: 't2', player_id: null, reason: null, success: null, created_at: createdAt },
-      { match_id: 'm1', seq: 3, type: 'undo', throw_id: 't2', player_id: null, reason: null, success: null, created_at: createdAt },
+      { match_id: 'm1', seq: 1, type: 'throw', throw_id: 't1', ...empty },
+      { match_id: 'm1', seq: 2, type: 'throw', throw_id: 't2', ...empty },
+      { match_id: 'm1', seq: 3, type: 'undo', throw_id: 't2', ...empty },
     ]);
 
     const app = await buildApp({ db, auth: null });
@@ -539,4 +545,425 @@ describe('migrateToLatest', () => {
       await db.destroy();
     }
   });
+
+  it('adds the cameras table under 0009_cameras and reads a player written under 0008_tournaments', async () => {
+    const db = openDatabase(':memory:');
+    await migrateTo(db, '0008_tournaments');
+    const createdAt = '2026-11-30T18:00:00.000Z';
+    await db.insertInto('players').values({ id: 'p1', name: 'Anna', avatar: null, color: 3, guest: 0, created_at: createdAt }).execute();
+
+    await migrateToLatest(db);
+    const tables = (await db.introspection.getTables()).map((table) => table.name);
+    expect(tables).toContain('cameras');
+    expect(await db.selectFrom('cameras').selectAll().execute()).toEqual([]);
+
+    const app = await buildApp({ db, auth: null, random: () => 0 });
+    try {
+      const players = await app.inject({ method: 'GET', url: '/players' });
+      expect(players.statusCode).toBe(200);
+      expect(players.json()).toMatchObject([{ id: 'p1', name: 'Anna', color: 3 }]);
+      const cameras = await app.inject({ method: 'GET', url: '/cameras' });
+      expect(cameras.statusCode).toBe(200);
+      expect(cameras.json()).toEqual([]);
+    } finally {
+      await app.close();
+      await db.destroy();
+    }
+  });
+
+  it('adds the camera_calibrations table under 0010_camera_calibrations and keeps a camera paired under 0009_cameras', async () => {
+    const db = openDatabase(':memory:');
+    await migrateTo(db, '0009_cameras');
+    const pairedAt = '2026-11-30T18:00:00.000Z';
+    await db
+      .insertInto('cameras')
+      .values({
+        id: '0123456789abcdef',
+        name: 'iPhone',
+        token_hash: 'h'.repeat(64),
+        paired_at: pairedAt,
+        last_seen_at: pairedAt,
+        disconnected_at: null,
+      })
+      .execute();
+
+    await migrateToLatest(db);
+    const table = (await db.introspection.getTables()).find((candidate) => candidate.name === 'camera_calibrations');
+    expect(table?.columns.map((column) => [column.name, column.dataType.toLowerCase()])).toEqual([
+      ['camera_id', 'text'],
+      ['seq', 'integer'],
+      ['image_width', 'integer'],
+      ['image_height', 'integer'],
+      ['p1_x', 'real'],
+      ['p1_y', 'real'],
+      ['p2_x', 'real'],
+      ['p2_y', 'real'],
+      ['p3_x', 'real'],
+      ['p3_y', 'real'],
+      ['p4_x', 'real'],
+      ['p4_y', 'real'],
+      ['created_at', 'text'],
+    ]);
+    expect(await db.selectFrom('camera_calibrations').selectAll().execute()).toEqual([]);
+
+    const app = await buildApp({ db, auth: null, random: () => 0 });
+    try {
+      const cameras = await app.inject({ method: 'GET', url: '/cameras' });
+      expect(cameras.statusCode).toBe(200);
+      expect(cameras.json()).toEqual([{ id: '0123456789abcdef', name: 'iPhone', pairedAt, lastSeenAt: pairedAt, liveHits: true }]);
+    } finally {
+      await app.close();
+      await db.destroy();
+    }
+  });
+
+  it('adds the camera_photos table under 0011_camera_photos and keeps a calibration saved under 0010_camera_calibrations', async () => {
+    const db = openDatabase(':memory:');
+    await migrateTo(db, '0010_camera_calibrations');
+    const pairedAt = '2026-12-01T18:00:00.000Z';
+    await db
+      .insertInto('cameras')
+      .values({
+        id: '0123456789abcdef',
+        name: 'iPhone',
+        token_hash: 'h'.repeat(64),
+        paired_at: pairedAt,
+        last_seen_at: pairedAt,
+        disconnected_at: null,
+      })
+      .execute();
+    const points = { p1_x: 640, p1_y: 80, p2_x: 1000, p2_y: 360, p3_x: 640, p3_y: 650, p4_x: 280, p4_y: 360 };
+    await db
+      .insertInto('camera_calibrations')
+      .values({ camera_id: '0123456789abcdef', seq: 1, image_width: 1280, image_height: 720, ...points, created_at: pairedAt })
+      .execute();
+
+    await migrateToLatest(db);
+    const table = (await db.introspection.getTables()).find((candidate) => candidate.name === 'camera_photos');
+    expect(table?.columns.map((column) => [column.name, column.dataType.toLowerCase(), column.isNullable])).toEqual([
+      ['id', 'text', false],
+      ['camera_id', 'text', false],
+      ['match_id', 'text', false],
+      ['series', 'integer', false],
+      ['dart', 'integer', false],
+      ['taken_at', 'text', false],
+      ['received_at', 'text', false],
+      ['image_width', 'integer', false],
+      ['image_height', 'integer', false],
+      ['p1_x', 'real', false],
+      ['p1_y', 'real', false],
+      ['p2_x', 'real', false],
+      ['p2_y', 'real', false],
+      ['p3_x', 'real', false],
+      ['p3_y', 'real', false],
+      ['p4_x', 'real', false],
+      ['p4_y', 'real', false],
+      ['bytes', 'integer', false],
+      ['file', 'text', false],
+      ['deleted_at', 'text', true],
+    ]);
+    const indexes = await sql<{
+      name: string;
+    }>`select name from sqlite_master where type = 'index' and tbl_name = 'camera_photos' and name like '%_idx' order by name`.execute(db);
+    expect(indexes.rows.map((row) => row.name)).toEqual(['camera_photos_camera_id_idx', 'camera_photos_match_id_idx']);
+    expect(await db.selectFrom('camera_photos').selectAll().execute()).toEqual([]);
+
+    const app = await buildApp({ db, auth: null, random: () => 0 });
+    try {
+      const calibration = await app.inject({ method: 'GET', url: '/cameras/0123456789abcdef/calibration' });
+      expect(calibration.statusCode).toBe(200);
+      expect(calibration.json()).toMatchObject({ imageWidth: 1280, imageHeight: 720, points: [{ x: 640, y: 80 }, {}, {}, {}] });
+      const summary = await app.inject({ method: 'GET', url: '/cameras/0123456789abcdef/photos' });
+      expect(summary.statusCode).toBe(200);
+      expect(summary.json()).toEqual({ photos: 0, labelled: 0, bytes: 0 });
+    } finally {
+      await app.close();
+      await db.destroy();
+    }
+  });
+
+  it('adds the export tables under 0012_camera_photo_exports and keeps a photo saved under 0011_camera_photos', async () => {
+    const db = openDatabase(':memory:');
+    await migrateTo(db, '0011_camera_photos');
+    const at = '2026-12-01T18:00:00.000Z';
+    await db
+      .insertInto('cameras')
+      .values({
+        id: '0123456789abcdef',
+        name: 'iPhone',
+        token_hash: 'h'.repeat(64),
+        paired_at: at,
+        last_seen_at: at,
+        disconnected_at: null,
+      })
+      .execute();
+    await db
+      .insertInto('matches')
+      .values({
+        id: 'm1',
+        type: 'match',
+        practice_mode: null,
+        starting_score: 301,
+        legs_to_win: 1,
+        first_player_index: 0,
+        counts_to_stats: 1,
+        checkout_range: null,
+        checkout_seed: null,
+        checkout_rule: null,
+        created_at: at,
+      })
+      .execute();
+    await db
+      .insertInto('players')
+      .values([
+        { id: 'p1', name: 'Anna', avatar: null, color: 1, guest: 0, created_at: at },
+        { id: 'p2', name: 'Bartek', avatar: null, color: 2, guest: 0, created_at: at },
+      ])
+      .execute();
+    await db
+      .insertInto('match_players')
+      .values([
+        { match_id: 'm1', player_id: 'p1', position: 0 },
+        { match_id: 'm1', player_id: 'p2', position: 1 },
+      ])
+      .execute();
+    const photo = {
+      id: '0b8f7a52-6d55-4c1e-9d2a-1f0e3c4b5a69',
+      camera_id: '0123456789abcdef',
+      match_id: 'm1',
+      series: 1,
+      dart: 0,
+      taken_at: at,
+      received_at: at,
+      image_width: 400,
+      image_height: 300,
+      p1_x: 180,
+      p1_y: 20,
+      p2_x: 370,
+      p2_y: 140,
+      p3_x: 210,
+      p3_y: 280,
+      p4_x: 30,
+      p4_y: 160,
+      bytes: 900,
+      file: '0123456789abcdef/0b8f7a52-6d55-4c1e-9d2a-1f0e3c4b5a69.jpg',
+      deleted_at: null,
+    };
+    await db.insertInto('camera_photos').values(photo).execute();
+
+    await migrateToLatest(db);
+    const tables = await db.introspection.getTables();
+    const columns = (name: string) =>
+      tables.find((table) => table.name === name)?.columns.map((column) => [column.name, column.dataType.toLowerCase(), column.isNullable]);
+    expect(columns('camera_photo_exports')).toEqual([
+      ['id', 'text', false],
+      ['camera_id', 'text', false],
+      ['created_at', 'text', false],
+    ]);
+    expect(columns('camera_photo_export_items')).toEqual([
+      ['export_id', 'text', false],
+      ['photo_id', 'text', false],
+    ]);
+    expect(await db.selectFrom('camera_photos').selectAll().execute()).toEqual([photo]);
+    expect(await db.selectFrom('camera_photo_exports').selectAll().execute()).toEqual([]);
+
+    const app = await buildApp({ db, auth: null, random: () => 0 });
+    try {
+      const summary = await app.inject({ method: 'GET', url: '/cameras/0123456789abcdef/photos' });
+      expect(summary.statusCode).toBe(200);
+      expect(summary.json()).toEqual({ photos: 1, labelled: 0, bytes: 900 });
+    } finally {
+      await app.close();
+      await db.destroy();
+    }
+  });
+
+  it('adds the review columns under 0013_throw_review and still counts a low-confidence throw written under 0012_camera_photo_exports', async () => {
+    const db = openDatabase(':memory:');
+    await migrateTo(db, '0012_camera_photo_exports');
+    const at = '2026-12-01T18:00:00.000Z';
+    await db
+      .insertInto('players')
+      .values([
+        { id: 'p1', name: 'Anna', avatar: null, color: 1, guest: 0, created_at: at },
+        { id: 'p2', name: 'Bartek', avatar: null, color: 2, guest: 0, created_at: at },
+      ])
+      .execute();
+    await db
+      .insertInto('matches')
+      .values({
+        id: 'm1',
+        type: 'match',
+        practice_mode: null,
+        starting_score: 301,
+        legs_to_win: 1,
+        first_player_index: 0,
+        counts_to_stats: 1,
+        checkout_range: null,
+        checkout_seed: null,
+        checkout_rule: null,
+        created_at: at,
+      })
+      .execute();
+    await db
+      .insertInto('match_players')
+      .values([
+        { match_id: 'm1', player_id: 'p1', position: 0 },
+        { match_id: 'm1', player_id: 'p2', position: 1 },
+      ])
+      .execute();
+    const dart = { match_id: 'm1', source: 'camera-1', detected_at: at, received_at: at };
+    await db
+      .insertInto('throws')
+      .values([
+        { ...dart, id: 't1', event_id: '4b8e7a61-2c0f-4f5e-9d1a-6c3b2a1f0e9d', sequence: 0, segment: 20, multiplier: 3, confidence: 0.4 },
+        { ...dart, id: 't2', event_id: '5c9f8b72-3d1a-4a6f-8e2b-7d4c3b2a1f0e', sequence: 1, segment: 19, multiplier: 1, confidence: 1 },
+      ])
+      .execute();
+    await db
+      .insertInto('match_events')
+      .values([
+        { match_id: 'm1', seq: 1, type: 'throw', throw_id: 't1', created_at: at },
+        { match_id: 'm1', seq: 2, type: 'throw', throw_id: 't2', created_at: at },
+        { match_id: 'm1', seq: 3, type: 'match_abandoned', player_id: 'p2', reason: 'koniec', created_at: at },
+      ])
+      .execute();
+
+    await migrateToLatest(db);
+    const tables = await db.introspection.getTables();
+    const columns = (name: string, names: readonly string[]) =>
+      tables
+        .find((table) => table.name === name)
+        ?.columns.filter((column) => names.includes(column.name))
+        .map((column) => [column.name, column.dataType.toLowerCase(), column.isNullable]);
+    expect(columns('throws', ['review'])).toEqual([['review', 'text', true]]);
+    expect(columns('match_events', ['segment', 'multiplier', 'actor'])).toEqual([
+      ['segment', 'integer', true],
+      ['multiplier', 'integer', true],
+      ['actor', 'text', true],
+    ]);
+    expect(await db.selectFrom('throws').select(['id', 'confidence', 'review']).orderBy('id').execute()).toEqual([
+      { id: 't1', confidence: 0.4, review: null },
+      { id: 't2', confidence: 1, review: null },
+    ]);
+    expect(await db.selectFrom('match_events').select(['seq', 'segment', 'multiplier', 'actor']).orderBy('seq').execute()).toEqual([
+      { seq: 1, segment: null, multiplier: null, actor: null },
+      { seq: 2, segment: null, multiplier: null, actor: null },
+      { seq: 3, segment: null, multiplier: null, actor: null },
+    ]);
+
+    // Status pending wynika tylko z wpisów w logu, więc stara rzutka z niską pewnością dalej się liczy.
+    const app = await buildApp({ db, auth: null });
+    try {
+      const response = await app.inject({ method: 'GET', url: '/matches/m1' });
+      expect(response.statusCode).toBe(200);
+      const state = response.json<MatchSnapshot>();
+      expect(state).toMatchObject({
+        eventSeq: 3,
+        status: 'abandoned',
+        currentDarts: [S20x3, { segment: 19, multiplier: 1 }],
+        awaitingReview: false,
+      });
+      expect(state.players.map((player) => player.remaining)).toEqual([222, 301]);
+      expect(state.lastTurnThrows.map(({ id, status, scoring, review }) => ({ id, status, scoring, review }))).toEqual([
+        { id: 't1', status: 'confirmed', scoring: 'counted', review: null },
+        { id: 't2', status: 'confirmed', scoring: 'counted', review: null },
+      ]);
+      const queue = await app.inject({ method: 'GET', url: '/matches/m1/review-queue' });
+      expect(queue.json()).toEqual({ matchId: 'm1', eventSeq: 3, throws: [] });
+    } finally {
+      await app.close();
+      await db.destroy();
+    }
+  });
+
+  it('turns live hits on for a camera paired under 0013_throw_review and leaves older throws without a photo', async () => {
+    const db = openDatabase(':memory:');
+    await migrateTo(db, '0013_throw_review');
+    const at = '2026-12-02T18:00:00.000Z';
+    await db
+      .insertInto('cameras')
+      .values({
+        id: '0123456789abcdef',
+        name: 'iPhone',
+        token_hash: 'h'.repeat(64),
+        paired_at: at,
+        last_seen_at: at,
+        disconnected_at: null,
+      })
+      .execute();
+    await db
+      .insertInto('players')
+      .values([
+        { id: 'p1', name: 'Anna', avatar: null, color: 1, guest: 0, created_at: at },
+        { id: 'p2', name: 'Bartek', avatar: null, color: 2, guest: 0, created_at: at },
+      ])
+      .execute();
+    await db
+      .insertInto('matches')
+      .values({
+        id: 'm1',
+        type: 'match',
+        practice_mode: null,
+        starting_score: 301,
+        legs_to_win: 1,
+        first_player_index: 0,
+        counts_to_stats: 1,
+        checkout_range: null,
+        checkout_seed: null,
+        checkout_rule: null,
+        created_at: at,
+      })
+      .execute();
+    await db
+      .insertInto('match_players')
+      .values([
+        { match_id: 'm1', player_id: 'p1', position: 0 },
+        { match_id: 'm1', player_id: 'p2', position: 1 },
+      ])
+      .execute();
+    await db
+      .insertInto('throws')
+      .values({
+        id: 't1',
+        match_id: 'm1',
+        event_id: '4b8e7a61-2c0f-4f5e-9d1a-6c3b2a1f0e9d',
+        source: 'keypad',
+        sequence: 0,
+        segment: 20,
+        multiplier: 3,
+        confidence: 1,
+        detected_at: at,
+        received_at: at,
+        review: null,
+      })
+      .execute();
+    await db.insertInto('match_events').values({ match_id: 'm1', seq: 1, type: 'throw', throw_id: 't1', created_at: at }).execute();
+
+    await migrateToLatest(db);
+    const tables = await db.introspection.getTables();
+    const column = (table: string, name: string) =>
+      tables
+        .find((candidate) => candidate.name === table)
+        ?.columns.filter((candidate) => candidate.name === name)
+        .map((candidate) => [candidate.name, candidate.dataType.toLowerCase(), candidate.isNullable, candidate.hasDefaultValue]);
+    expect(column('cameras', 'live_hits')).toEqual([['live_hits', 'integer', false, true]]);
+    expect(column('throws', 'photo_id')).toEqual([['photo_id', 'text', true, false]]);
+    expect(await db.selectFrom('cameras').select(['id', 'live_hits']).execute()).toEqual([{ id: '0123456789abcdef', live_hits: 1 }]);
+    expect(await db.selectFrom('throws').select(['id', 'photo_id']).execute()).toEqual([{ id: 't1', photo_id: null }]);
+
+    const app = await buildApp({ db, auth: null });
+    try {
+      const cameras = await app.inject({ method: 'GET', url: '/cameras' });
+      expect(cameras.json()).toEqual([{ id: '0123456789abcdef', name: 'iPhone', pairedAt: at, lastSeenAt: at, liveHits: true }]);
+      const state = (await app.inject({ method: 'GET', url: '/matches/m1' })).json<MatchSnapshot>();
+      expect(state.lastTurnThrows).toHaveLength(1);
+      expect(state.lastTurnThrows[0]).not.toHaveProperty('photoId');
+    } finally {
+      await app.close();
+      await db.destroy();
+    }
+  });
 });
+
+const S20x3 = { segment: 20, multiplier: 3 };

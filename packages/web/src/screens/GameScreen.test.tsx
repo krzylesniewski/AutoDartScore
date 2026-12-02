@@ -1,4 +1,4 @@
-import { HitEvent, type LiveMessage, type MatchSnapshot } from '@autoscore/schema';
+import { HitEvent, type LiveMessage, type MatchSnapshot, type ReviewedThrow } from '@autoscore/schema';
 import { LiveAuthMessage } from '@autoscore/schema';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +9,7 @@ import {
   checkoutSession,
   legTurn,
   player,
+  reviewedThrow,
   snapshot,
   matchLeg,
   matchLegs,
@@ -910,6 +911,218 @@ describe('abandon and resume', () => {
     });
     expect(within(panel).getByText('99,00')).toBeTruthy();
     expect(within(panel).queryByText('11,00')).toBeNull();
+  });
+});
+
+describe('dart waiting for review', () => {
+  const T20 = { segment: 20, multiplier: 3 } as const;
+  const S5 = { segment: 5, multiplier: 1 } as const;
+  const verifyUrl = `/api/matches/${MATCH_ID}/throws/t_2/verify`;
+  const counted = reviewedThrow('t_1', { value: T20 });
+  const uncertain = reviewedThrow('t_2', {
+    sequence: 1,
+    source: 'camera-1',
+    confidence: 0.4,
+    value: S5,
+    status: 'pending',
+    scoring: 'waiting',
+    review: {
+      reason: 'near_wire',
+      flaggedBy: 'system',
+      candidates: [
+        { segment: 5, multiplier: 1, probability: 0.48 },
+        { segment: 20, multiplier: 1, probability: 0.31 },
+        { segment: 1, multiplier: 1, probability: 0.12 },
+      ],
+      resolved: null,
+    },
+  });
+  const beforeCamera: MatchSnapshot = { ...initial, eventSeq: 5, currentDarts: [T20], lastTurnThrows: [counted] };
+  const awaiting: MatchSnapshot = { ...beforeCamera, eventSeq: 6, lastTurnThrows: [counted, uncertain], awaitingReview: true };
+  const resolved: MatchSnapshot = {
+    ...beforeCamera,
+    eventSeq: 7,
+    currentDarts: [T20, S5],
+    lastTurnThrows: [counted, { ...uncertain, status: 'confirmed', scoring: 'counted' }],
+  };
+
+  function reviewReply(state: MatchSnapshot, entry: ReviewedThrow = uncertain): Promise<Response> {
+    return Promise.resolve(json(200, { throw: entry, events: [], state }));
+  }
+
+  function connectAwaiting(state: MatchSnapshot = awaiting): FakeWebSocket {
+    const ws = connect(beforeCamera);
+    ws.serverSend({ type: 'state_updated', matchId: MATCH_ID, eventSeq: state.eventSeq, state });
+    return ws;
+  }
+
+  function uncertainWindow(): HTMLElement {
+    return screen.getByRole('dialog', { name: 'Lotka 2' });
+  }
+
+  function pendingSlot(): HTMLElement {
+    return within(screen.getByLabelText('Rzutka 2')).getByRole('button', { name: /do potwierdzenia/ });
+  }
+
+  beforeEach(() => {
+    respond = () => reviewReply(resolved);
+  });
+
+  it('opens the window by itself for a pending dart in state_updated', () => {
+    connectAwaiting();
+    expect(within(uncertainWindow()).getByText('Kamera widzi 5, ale nie jest pewna. Wybierz właściwe pole.')).toBeTruthy();
+    expect(within(uncertainWindow()).getAllByRole('button', { name: /%/ })).toHaveLength(3);
+  });
+
+  it('posts verify with the segment and multiplier of a clicked candidate', async () => {
+    connectAwaiting();
+    fireEvent.click(within(uncertainWindow()).getByRole('button', { name: /^2031%/ }));
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]).toEqual({ url: verifyUrl, body: { segment: 20, multiplier: 1 } });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await vi.waitFor(() => expect(screen.queryByText('Tura czeka')).toBeNull());
+  });
+
+  it('posts a miss for Pudło lub odbita', async () => {
+    connectAwaiting();
+    fireEvent.click(within(uncertainWindow()).getByRole('button', { name: 'Pudło lub odbita' }));
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]).toEqual({ url: verifyUrl, body: { segment: 0, multiplier: 0 } });
+  });
+
+  it('corrects the dart with the next keypad tap after Inne pole', async () => {
+    connectAwaiting();
+    fireEvent.click(within(uncertainWindow()).getByRole('button', { name: 'Inne pole' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText('Wpisz na klawiaturze właściwe pole lotki 2.')).toBeTruthy();
+    tap('T');
+    tap('19');
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]).toEqual({ url: verifyUrl, body: { segment: 19, multiplier: 3 } });
+    expect(calls.some((call) => call.url.endsWith('/throws'))).toBe(false);
+    expect(screen.queryByText('Wpisz na klawiaturze właściwe pole lotki 2.')).toBeNull();
+  });
+
+  it('leaves correction mode on Anuluj without a request', async () => {
+    connectAwaiting();
+    fireEvent.click(within(uncertainWindow()).getByRole('button', { name: 'Inne pole' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Anuluj' }));
+    expect(screen.queryByText('Wpisz na klawiaturze właściwe pole lotki 2.')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await flush();
+    expect(calls).toEqual([]);
+  });
+
+  it('reopens the window from the pending slot after Zamknij', () => {
+    connectAwaiting();
+    fireEvent.click(within(uncertainWindow()).getByRole('button', { name: 'Zamknij' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(pendingSlot());
+    expect(uncertainWindow()).toBeTruthy();
+  });
+
+  it('keeps the window closed after Zamknij when an unrelated state arrives', () => {
+    const ws = connectAwaiting();
+    fireEvent.click(within(uncertainWindow()).getByRole('button', { name: 'Zamknij' }));
+    ws.serverSend({ type: 'state_updated', matchId: MATCH_ID, eventSeq: 7, state: { ...awaiting, eventSeq: 7 } });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('closes the window when a newer state no longer has the pending dart', () => {
+    const ws = connectAwaiting();
+    expect(uncertainWindow()).toBeTruthy();
+    ws.serverSend({ type: 'state_updated', matchId: MATCH_ID, eventSeq: resolved.eventSeq, state: resolved });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText('Tura czeka')).toBeNull();
+  });
+
+  it('shows the already resolved text on 409 throw_not_pending', async () => {
+    respond = () => Promise.resolve(json(409, { error: 'throw_not_pending', message: 'Throw does not wait for a review' }));
+    connectAwaiting();
+    fireEvent.click(within(uncertainWindow()).getByRole('button', { name: 'Pudło lub odbita' }));
+    expect(await screen.findByText('Ta rzutka jest już rozstrzygnięta albo cofnięta')).toBeTruthy();
+  });
+
+  it('closes the window and shows what another device picked on throw_verified', () => {
+    const ws = connectAwaiting();
+    expect(uncertainWindow()).toBeTruthy();
+    const picked = { segment: 1, multiplier: 1 } as const;
+    const verified: ReviewedThrow = {
+      ...uncertain,
+      value: picked,
+      status: 'confirmed',
+      scoring: 'counted',
+      review: {
+        reason: 'near_wire',
+        flaggedBy: 'system',
+        candidates: uncertain.review?.candidates ?? [],
+        resolved: { ...picked, by: 'player', at: '2026-10-15T18:31:00.000Z' },
+      },
+    };
+    ws.serverSend({ type: 'throw_verified', matchId: MATCH_ID, eventSeq: 7, throw: verified });
+    ws.serverSend({
+      type: 'state_updated',
+      matchId: MATCH_ID,
+      eventSeq: 7,
+      state: { ...resolved, currentDarts: [T20, picked], lastTurnThrows: [counted, verified] },
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const notice = screen.getByText('Lotka 2: wybrano 1 na innym urządzeniu.');
+    expect(notice.getAttribute('role')).toBe('status');
+    expect(notice.querySelector('svg')).toBeTruthy();
+  });
+
+  it('offers Do weryfikacji only with a flaggable dart', () => {
+    connect();
+    expect(screen.queryByRole('button', { name: 'Do weryfikacji' })).toBeNull();
+  });
+
+  it('flags the picked dart from the menu and opens its window once it is pending', async () => {
+    const flagged: ReviewedThrow = {
+      ...counted,
+      status: 'pending',
+      scoring: 'waiting',
+      review: { reason: 'manual', flaggedBy: 'player', candidates: [], resolved: null },
+    };
+    const flaggedState: MatchSnapshot = { ...beforeCamera, eventSeq: 6, currentDarts: [], lastTurnThrows: [flagged], awaitingReview: true };
+    respond = () => reviewReply(flaggedState, flagged);
+    connect(beforeCamera);
+    tap('Do weryfikacji');
+    const flagDialog = screen.getByRole('dialog', { name: 'Którą lotkę oznaczyć do weryfikacji?' });
+    fireEvent.click(within(flagDialog).getByRole('button', { name: 'Lotka 1: T20' }));
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]).toEqual({ url: `/api/matches/${MATCH_ID}/throws/t_1/flag`, body: undefined });
+    const opened = await screen.findByRole('dialog', { name: 'Lotka 1' });
+    expect(within(opened).getByText('Wpisano T20. Wybierz właściwe pole.')).toBeTruthy();
+    expect(within(opened).getByRole('button', { name: 'Potwierdź T20' })).toBeTruthy();
+  });
+
+  it('disables the keypad when the turn as read is over, but keeps Cofnij', () => {
+    const third = reviewedThrow('t_3', { sequence: 2, scoring: 'waiting' });
+    connectAwaiting({ ...awaiting, lastTurnThrows: [counted, uncertain, third] });
+    fireEvent.click(within(uncertainWindow()).getByRole('button', { name: 'Zamknij' }));
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: '20' }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Reszta Miss' }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Cofnij' }).disabled).toBe(false);
+    expect(screen.getByText('Najpierw rozstrzygnij lotkę do potwierdzenia.')).toBeTruthy();
+  });
+
+  it('enables the keypad for the correction in a closed turn', async () => {
+    const third = reviewedThrow('t_3', { sequence: 2, scoring: 'waiting' });
+    connectAwaiting({ ...awaiting, lastTurnThrows: [counted, uncertain, third] });
+    fireEvent.click(within(uncertainWindow()).getByRole('button', { name: 'Inne pole' }));
+    expect(screen.queryByText('Najpierw rozstrzygnij lotkę do potwierdzenia.')).toBeNull();
+    tap('20');
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]).toEqual({ url: verifyUrl, body: { segment: 20, multiplier: 1 } });
+  });
+
+  it('sends no Reszta Miss while a dart waits', async () => {
+    connectAwaiting();
+    fireEvent.click(within(uncertainWindow()).getByRole('button', { name: 'Zamknij' }));
+    tap('Reszta Miss');
+    await flush();
+    expect(calls).toEqual([]);
   });
 });
 

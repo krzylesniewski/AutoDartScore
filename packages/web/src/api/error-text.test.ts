@@ -45,4 +45,11 @@ describe('apiErrorText', () => {
   ])('maps the %i %s of the incident commands to Polish text', (status, code, text) => {
     expect(apiErrorText(new ApiRequestError(status, code, 'x'))).toBe(text);
   });
+
+  it('maps the camera pairing codes to Polish text', () => {
+    expect(apiErrorText(new ApiRequestError(401, 'invalid_pairing_code', 'x'))).toBe(
+      'Kod wygasł albo został już użyty. Na laptopie wybierz „Nowy kod” i zeskanuj go ponownie.',
+    );
+    expect(apiErrorText(new ApiRequestError(429, 'too_many_attempts', 'x'))).toBe(pl.tooManyAttempts);
+  });
 });

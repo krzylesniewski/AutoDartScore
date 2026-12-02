@@ -6,7 +6,7 @@ import { matchLengthLabel } from '../game/match-length-label';
 import { pl } from '../i18n/pl';
 import { AppMark } from './AppMark';
 import { EffectsToggle } from './EffectsToggle';
-import { MoreIcon, PauseIcon, StopIcon } from './icons';
+import { FlagIcon, MoreIcon, PauseIcon, StopIcon } from './icons';
 import { LegClock } from './LegClock';
 import { VoiceToggle } from './VoiceToggle';
 
@@ -19,6 +19,8 @@ export interface MatchHeaderProps {
   onAbandon?: () => void;
   onResume?: () => void;
   onEndPractice?: () => void;
+  // Pozycja „Do weryfikacji”. Bez tego propsa menu jej nie ma.
+  onFlag?: (() => void) | undefined;
   // Przycisk „Tury” poniżej lg. Bez tego propsa nagłówek go nie ma.
   turns?: TurnsToggle | undefined;
   // Ref przycisku „Tury” osobno od turns, bo react-hooks/refs uznaje każdy odczyt obiektu z refem za odczyt refa w renderze.
@@ -42,7 +44,7 @@ const popover =
 // Jeden DOM na wszystkie szerokości: układ zmieniają tylko klasy, więc każdy tekst i przycisk istnieje raz.
 // Od lg panel i blok tytułu mają display: contents, a ich dzieci stają w jednym wierszu paska.
 // Poniżej lg panel jest rozwijaną kartą pod paskiem, a blok tytułu dwoma wierszami obok znaku.
-// Porzuć mecz i Zakończ trening są od lg w osobnej karcie pod przyciskiem menu.
+// Do weryfikacji, Porzuć mecz i Zakończ trening są od lg w osobnej karcie pod przyciskiem menu.
 export function MatchHeader({
   state,
   voiceEnabled,
@@ -52,6 +54,7 @@ export function MatchHeader({
   onAbandon,
   onResume,
   onEndPractice,
+  onFlag,
   turns,
   turnsButtonRef,
 }: MatchHeaderProps) {
@@ -61,6 +64,7 @@ export function MatchHeader({
   const panelRef = useRef<HTMLDivElement>(null);
   const abandonable = state !== null && canAbandon(state);
   const endable = state !== null && canEndPractice(state);
+  const actions = abandonable || endable || onFlag !== undefined;
   // Trening końcówek nie ma kolejek, a zegar stałby na 0:00, bo serwer nie podaje legStartedAt.
   const legShown = state !== null && !state.finished && state.practiceMode !== 'checkouts';
 
@@ -168,8 +172,14 @@ export function MatchHeader({
             {pl.resumeMatch}
           </button>
         )}
-        {(abandonable || endable) && (
+        {actions && (
           <div className={`${popover} ${open ? 'lg:flex' : 'lg:hidden'}`}>
+            {onFlag && (
+              <button type="button" onClick={closeAfter(onFlag)} className={menuButton}>
+                <FlagIcon />
+                {pl.flagThrow}
+              </button>
+            )}
             {abandonable && (
               <button type="button" onClick={closeAfter(onAbandon)} className={menuButton}>
                 {pl.abandonMatch}
@@ -201,7 +211,7 @@ export function MatchHeader({
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen(!open)}
-        className={`sc-btn sc-btn--icon shrink-0 ${abandonable || endable ? '' : 'lg:hidden'}`}
+        className={`sc-btn sc-btn--icon shrink-0 ${actions ? '' : 'lg:hidden'}`}
       >
         <MoreIcon className="text-[20px]" />
         <span className="sr-only">{pl.gameMenu}</span>

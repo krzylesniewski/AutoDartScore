@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { act, fireEvent } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { UNAUTHORIZED_EVENT } from './api/session';
 import { publicMatch, publicTournamentMatch, publicTournamentView, snapshot, statLine, tournamentView } from './test/snapshots';
@@ -14,7 +14,26 @@ function stageLight(): string | null | undefined {
 }
 
 const createdAt = '2026-10-15T18:30:00.000Z';
+const phoneCamera = { id: '0123456789abcdef', name: null, pairedAt: createdAt, lastSeenAt: createdAt, liveHits: true };
 let urls: string[];
+
+// Pierwszy import ekranu z React.lazy przekształca jego moduły w trakcie testu. Na obciążonym CI trwa to dłużej niż
+// domyślna sekunda findBy, więc moduły wczytują się raz przed testami, a lazy dostaje je już z pamięci.
+beforeAll(async () => {
+  await Promise.all([
+    import('./screens/StatsScreen'),
+    import('./screens/HistoryScreen'),
+    import('./screens/SettingsScreen'),
+    import('./screens/TournamentsScreen'),
+    import('./screens/TournamentScreen'),
+    import('./screens/TournamentMatchScreen'),
+    import('./screens/TournamentTvScreen'),
+    import('./screens/PublicTournamentScreen'),
+    import('./screens/PublicMatchScreen'),
+    import('./screens/CameraScreen'),
+    import('./screens/CalibrationFileScreen'),
+  ]);
+}, 60_000);
 
 beforeEach(() => {
   urls = [];
@@ -35,6 +54,15 @@ beforeEach(() => {
       }
       if (url === '/api/tournaments/t%201') {
         return Promise.resolve(json(200, tournamentView({ id: 't 1', name: 'Liga klubowa' })));
+      }
+      if (url === '/api/cameras') {
+        return Promise.resolve(json(200, []));
+      }
+      if (url === '/api/cameras/pair') {
+        return Promise.resolve(json(201, { token: 'cam-1', camera: phoneCamera }));
+      }
+      if (url === '/api/cameras/me') {
+        return Promise.resolve(json(200, phoneCamera));
       }
       if (url.startsWith('/api/stats/rankings')) {
         return Promise.resolve(
@@ -444,5 +472,60 @@ describe('public routes', () => {
     window.location.hash = '#/t/t1/stats';
     render(<App />);
     await vi.waitFor(() => expect(window.location.hash).toBe('#/'));
+  });
+});
+
+describe('camera route', () => {
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  it('renders the phone screen on #/camera without an app token, login or the app navigation', async () => {
+    window.location.hash = '#/camera';
+    render(<App />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Telefon nie jest sparowany' })).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'Główna nawigacja' })).toBeNull();
+    expect(screen.queryByLabelText('Hasło')).toBeNull();
+    expect(stageLight()).toBe('center');
+    expect(urls).toEqual([]);
+
+    act(() => {
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    });
+    expect(screen.queryByLabelText('Hasło')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'Telefon nie jest sparowany' })).toBeTruthy();
+  });
+
+  it('pairs from #/camera?code=… and keeps the same screen after the code leaves the address', async () => {
+    window.location.hash = '#/camera?code=abc';
+    render(<App />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Ustaw telefon' })).toBeTruthy();
+    expect(window.location.hash).toBe('#/camera');
+    expect(urls.filter((url) => url === '/api/cameras/pair')).toHaveLength(1);
+    expect(localStorage.getItem('autoscore.cameraToken')).toBe('cam-1');
+    expect(localStorage.getItem('autoscore.token')).toBeNull();
+    expect(screen.queryByLabelText('Hasło')).toBeNull();
+  });
+});
+
+describe('calibration route', () => {
+  it('opens the calibration from a file on #/calibration under the settings tab', async () => {
+    window.location.hash = '#/calibration';
+    render(<App />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Kalibracja z pliku' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Ustawienia' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getByLabelText('Wczytaj zdjęcie (JPEG)')).toBeTruthy();
+    expect(stageLight()).toBe('game');
+  });
+
+  it('shows the login screen after an unauthorized response', async () => {
+    window.location.hash = '#/calibration';
+    render(<App />);
+    await screen.findByRole('heading', { level: 1, name: 'Kalibracja z pliku' });
+    act(() => {
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    });
+    expect(screen.getByLabelText('Hasło')).toBeTruthy();
+    expect(screen.queryByRole('heading', { level: 1, name: 'Kalibracja z pliku' })).toBeNull();
   });
 });

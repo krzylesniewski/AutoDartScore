@@ -19,6 +19,8 @@ const TEXT_BY_CODE: Readonly<Record<string, string>> = {
   tournament_finished: pl.tournamentAlreadyFinished,
   tournament_not_finished: pl.tournamentNotFinished,
   not_a_participant: pl.notAParticipant,
+  invalid_pairing_code: pl.cameraPairingCodeInvalid,
+  too_many_attempts: pl.tooManyAttempts,
 };
 
 export function apiErrorText(caught: unknown): string {

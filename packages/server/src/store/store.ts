@@ -1,6 +1,10 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Insertable, Kysely, Selectable } from 'kysely';
 import {
+  Hit,
+  HitReview,
+  ReviewActor,
+  ReviewReason,
   TournamentConfig,
   TournamentEvent,
   TournamentFormat,
@@ -27,7 +31,8 @@ import { playerNameTaken } from '../errors.js';
 import { defaultPlayerColor } from './player-color.js';
 import { normalizePlayerName } from './player-name.js';
 
-// Jedyny moduł, który dotyka Kysely. Tylko wstawia i czyta: nic nie jest nadpisywane ani usuwane.
+// Kysely dotyka tylko ten moduł i camera-store.ts. Ten tylko wstawia i czyta: nic nie jest nadpisywane ani usuwane.
+// Wiersze aktualizuje jedynie camera-store.ts, bo to ewidencja telefonów, a nie log gry.
 // Gracz to wiersz players z nałożoną ostatnią zmianą z player_changes, więc każdy odczyt widzi aktualny profil.
 
 export interface StoredMatch {
@@ -82,7 +87,28 @@ export type LogEntry =
       readonly seq: number;
       readonly type: 'checkout_attempt_undone' | 'checkout_skipped' | 'checkout_skip_undone';
       readonly createdAt: string;
+    }
+  | {
+      readonly seq: number;
+      readonly type: 'throw_flagged';
+      readonly throwId: string;
+      readonly reason: ReviewReason;
+      readonly actor: ReviewActor;
+      readonly createdAt: string;
+    }
+  | {
+      readonly seq: number;
+      readonly type: 'throw_verified';
+      readonly throwId: string;
+      readonly hit: Hit;
+      readonly actor: ReviewActor;
+      readonly createdAt: string;
     };
+
+export interface ThrowFlag {
+  readonly reason: ReviewReason;
+  readonly actor: ReviewActor;
+}
 
 export interface MatchLog {
   readonly entries: readonly LogEntry[];
@@ -120,9 +146,12 @@ export interface Store {
   // Uszkodzony wpis zamienia w Error tylko log swojej gry.
   loadLogs(matchIds: readonly string[]): Promise<Map<string, MatchLog | Error>>;
   findThrowByEventId(eventId: string): Promise<ThrowRecord | null>;
-  appendThrow(hit: NewThrow): Promise<{ throw: ThrowRecord; seq: number }>;
+  // Z flag zapisuje też oznaczenie do weryfikacji w tej samej transakcji. seq to ostatni zapisany wpis.
+  appendThrow(hit: NewThrow, flag: ThrowFlag | null): Promise<{ throw: ThrowRecord; seq: number }>;
   // Wszystkie rzutki albo żadna, z kolejnymi seq w kolejności hits.
   appendThrows(hits: readonly NewThrow[]): Promise<{ throws: ThrowRecord[]; seqs: number[] }>;
+  appendFlag(matchId: string, throwId: string, reason: ReviewReason, actor: ReviewActor): Promise<number>;
+  appendVerify(matchId: string, throwId: string, hit: Hit, actor: ReviewActor): Promise<number>;
   appendUndo(matchId: string, throwId: string): Promise<number>;
   appendAbandon(matchId: string, playerId: string, reason: string | null): Promise<number>;
   appendResume(matchId: string): Promise<number>;
@@ -184,7 +213,25 @@ function later(a: string | null, b: string | null): string | null {
   return b === null || a > b ? a : b;
 }
 
+function storedReview(row: Selectable<ThrowsTable>): HitReview | null {
+  if (row.review === null) {
+    return null;
+  }
+  let json: unknown;
+  try {
+    json = JSON.parse(row.review);
+  } catch {
+    throw new Error(`Corrupt throw ${row.id}: review is not JSON`);
+  }
+  const parsed = HitReview.safeParse(json);
+  if (!parsed.success) {
+    throw new Error(`Corrupt throw ${row.id}: invalid review`);
+  }
+  return parsed.data;
+}
+
 function toThrow(row: Selectable<ThrowsTable>): ThrowRecord {
+  const review = storedReview(row);
   return {
     id: row.id,
     matchId: row.match_id,
@@ -196,6 +243,8 @@ function toThrow(row: Selectable<ThrowsTable>): ThrowRecord {
     confidence: row.confidence,
     detectedAt: row.detected_at,
     receivedAt: row.received_at,
+    ...(review === null ? {} : { review }),
+    ...(row.photo_id === null ? {} : { photoId: row.photo_id }),
   } as ThrowRecord; // segment i mnożnik zapisał serwer po walidacji HitEvent
 }
 
@@ -300,17 +349,45 @@ function newTournamentId(): string {
   return `t_${randomBytes(16).toString('base64url')}`;
 }
 
-const LOG_COLUMNS = ['seq', 'type', 'throw_id', 'player_id', 'reason', 'success', 'created_at'] as const;
+const LOG_COLUMNS = ['seq', 'type', 'throw_id', 'player_id', 'reason', 'success', 'segment', 'multiplier', 'actor', 'created_at'] as const;
 
-function toLogEntry(row: Pick<Selectable<MatchEventsTable>, (typeof LOG_COLUMNS)[number]>): LogEntry {
+type LogRow = Pick<Selectable<MatchEventsTable>, (typeof LOG_COLUMNS)[number]>;
+
+function logThrowId(row: LogRow): string {
+  if (row.throw_id === null) {
+    throw new Error(`Corrupt log: ${row.type} at seq ${row.seq} has no throw_id`);
+  }
+  return row.throw_id;
+}
+
+function logActor(row: LogRow): ReviewActor {
+  const parsed = ReviewActor.safeParse(row.actor);
+  if (!parsed.success) {
+    throw new Error(`Corrupt log: ${row.type} at seq ${row.seq} has an invalid actor`);
+  }
+  return parsed.data;
+}
+
+function toLogEntry(row: LogRow): LogEntry {
   const { seq, type, created_at: createdAt } = row;
   switch (type) {
     case 'throw':
     case 'undo':
-      if (row.throw_id === null) {
-        throw new Error(`Corrupt log: ${type} at seq ${seq} has no throw_id`);
+      return { seq, type, throwId: logThrowId(row), createdAt };
+    case 'throw_flagged': {
+      const reason = ReviewReason.safeParse(row.reason);
+      if (!reason.success) {
+        throw new Error(`Corrupt log: throw_flagged at seq ${seq} has an invalid reason`);
       }
-      return { seq, type, throwId: row.throw_id, createdAt };
+      return { seq, type, throwId: logThrowId(row), reason: reason.data, actor: logActor(row), createdAt };
+    }
+    case 'throw_verified': {
+      const hit = Hit.safeParse({ segment: row.segment, multiplier: row.multiplier });
+      if (!hit.success) {
+        throw new Error(`Corrupt log: throw_verified at seq ${seq} has an invalid hit`);
+      }
+      return { seq, type, throwId: logThrowId(row), hit: hit.data, actor: logActor(row), createdAt };
+    }
     case 'match_abandoned':
       if (row.player_id === null) {
         throw new Error(`Corrupt log: match_abandoned at seq ${seq} has no player_id`);
@@ -511,7 +588,10 @@ export function createStore(db: Kysely<Database>): Store {
 
   function appendLifecycle(
     matchId: string,
-    entry: Pick<Insertable<MatchEventsTable>, 'type' | 'player_id' | 'reason' | 'success'>,
+    entry: Pick<
+      Insertable<MatchEventsTable>,
+      'type' | 'throw_id' | 'player_id' | 'reason' | 'success' | 'segment' | 'multiplier' | 'actor'
+    >,
   ): Promise<number> {
     return db.transaction().execute(async (trx) => {
       const seq = await nextSeq(trx, matchId);
@@ -523,7 +603,11 @@ export function createStore(db: Kysely<Database>): Store {
     });
   }
 
-  async function appendThrows(hits: readonly NewThrow[]): Promise<{ throws: ThrowRecord[]; seqs: number[] }> {
+  // flag dotyczy ostatniej rzutki z hits. seqs to seq wpisów throw, a lastSeq ostatniego zapisanego wpisu.
+  async function insertThrows(
+    hits: readonly NewThrow[],
+    flag: ThrowFlag | null,
+  ): Promise<{ throws: ThrowRecord[]; seqs: number[]; lastSeq: number | null }> {
     const receivedAt = now();
     const rows = hits.map((hit) => ({
       id: randomUUID(),
@@ -536,9 +620,12 @@ export function createStore(db: Kysely<Database>): Store {
       confidence: hit.confidence,
       detected_at: hit.detectedAt,
       received_at: receivedAt,
+      review: hit.review === undefined ? null : JSON.stringify(hit.review),
+      photo_id: hit.photoId ?? null,
     }));
-    const seqs = await db.transaction().execute(async (trx) => {
+    const { seqs, lastSeq } = await db.transaction().execute(async (trx) => {
       const seqs: number[] = [];
+      let lastSeq: number | null = null;
       for (const row of rows) {
         const seq = await nextSeq(trx, row.match_id);
         await trx.insertInto('throws').values(row).execute();
@@ -547,10 +634,32 @@ export function createStore(db: Kysely<Database>): Store {
           .values({ match_id: row.match_id, seq, type: 'throw', throw_id: row.id, created_at: receivedAt })
           .execute();
         seqs.push(seq);
+        lastSeq = seq;
       }
-      return seqs;
+      const flagged = rows.at(-1);
+      if (flag !== null && flagged !== undefined) {
+        lastSeq = await nextSeq(trx, flagged.match_id);
+        await trx
+          .insertInto('match_events')
+          .values({
+            match_id: flagged.match_id,
+            seq: lastSeq,
+            type: 'throw_flagged',
+            throw_id: flagged.id,
+            reason: flag.reason,
+            actor: flag.actor,
+            created_at: receivedAt,
+          })
+          .execute();
+      }
+      return { seqs, lastSeq };
     });
-    return { throws: rows.map(toThrow), seqs };
+    return { throws: rows.map(toThrow), seqs, lastSeq };
+  }
+
+  async function appendThrows(hits: readonly NewThrow[]): Promise<{ throws: ThrowRecord[]; seqs: number[] }> {
+    const { throws, seqs } = await insertThrows(hits, null);
+    return { throws, seqs };
   }
 
   return {
@@ -760,17 +869,30 @@ export function createStore(db: Kysely<Database>): Store {
       return row ? toThrow(row) : null;
     },
 
-    async appendThrow(hit) {
-      const { throws, seqs } = await appendThrows([hit]);
+    async appendThrow(hit, flag) {
+      const { throws, lastSeq } = await insertThrows([hit], flag);
       const [record] = throws;
-      const [seq] = seqs;
-      if (record === undefined || seq === undefined) {
-        throw new Error('appendThrows returned no throw');
+      if (record === undefined || lastSeq === null) {
+        throw new Error('insertThrows returned no throw');
       }
-      return { throw: record, seq };
+      return { throw: record, seq: lastSeq };
     },
 
     appendThrows,
+
+    appendFlag(matchId, throwId, reason, actor) {
+      return appendLifecycle(matchId, { type: 'throw_flagged', throw_id: throwId, reason, actor });
+    },
+
+    appendVerify(matchId, throwId, hit, actor) {
+      return appendLifecycle(matchId, {
+        type: 'throw_verified',
+        throw_id: throwId,
+        segment: hit.segment,
+        multiplier: hit.multiplier,
+        actor,
+      });
+    },
 
     async appendUndo(matchId, throwId) {
       return db.transaction().execute(async (trx) => {

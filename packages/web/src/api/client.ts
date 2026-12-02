@@ -1,5 +1,14 @@
 import {
   ApiError,
+  Camera,
+  CameraActiveMatch,
+  CameraCalibration,
+  CAMERA_PHOTO_EXPORT_HEADER,
+  CameraPhoto,
+  CameraPhotoExport,
+  CameraPhotoExportDeletion,
+  CameraPhotoSummary,
+  CameraPairingCode,
   FrequentHitsResponse,
   HeadToHead,
   LoginResponse,
@@ -7,6 +16,7 @@ import {
   MatchListItem,
   MatchSnapshot,
   MatchSummary,
+  PairCameraResponse,
   Player,
   PlayerForm,
   PlayerStats,
@@ -14,6 +24,7 @@ import {
   PublicTournamentStats,
   PublicTournamentView,
   RestMissResult,
+  ReviewResult,
   STALE_STATE,
   StaleStateError,
   StatsOverall,
@@ -33,16 +44,21 @@ import type {
   CreatePlayerRequest,
   CorrectResultRequest,
   CreateTournamentRequest,
+  Hit,
   HitEvent,
   ListPlayersQuery,
   LoginRequest,
   MatchListQuery,
+  PairCameraRequest,
   RestMissRequest,
   SharingRequest,
   StatsFilter,
   StatsPeriod,
   TournamentListQuery,
+  UpdateCameraRequest,
   UpdatePlayerRequest,
+  UploadCameraPhotoRequest,
+  VerifyThrowRequest,
   WithdrawPlayerRequest,
 } from '@autoscore/schema';
 import { resolveApiBase } from './api-url';
@@ -259,6 +275,21 @@ export function undo(matchId: string, expectedSeq?: number): Promise<UndoResult>
   return request(`/matches/${encodeURIComponent(matchId)}/undo`, UndoResult, postCommand(expectedSeq));
 }
 
+function throwPath(matchId: string, throwId: string, action: 'flag' | 'verify' | 'photo'): string {
+  return `/matches/${encodeURIComponent(matchId)}/throws/${encodeURIComponent(throwId)}/${action}`;
+}
+
+// Bez expectedSeq: id wskazuje dokładnie jedną rzutkę, a wyścigi serwer odrzuca własnymi kodami 409.
+// Trafienie z kamery, które przyjdzie w międzyczasie, nie może unieważnić wyboru gracza.
+export function flagThrow(matchId: string, throwId: string): Promise<ReviewResult> {
+  return request(throwPath(matchId, throwId, 'flag'), ReviewResult, postCommand(undefined));
+}
+
+export function verifyThrow(matchId: string, throwId: string, hit: Hit): Promise<ReviewResult> {
+  const body: VerifyThrowRequest = { segment: hit.segment, multiplier: hit.multiplier };
+  return request(throwPath(matchId, throwId, 'verify'), ReviewResult, postJson(body));
+}
+
 export function getPlayerStats(playerId: string, filter: StatsFilter, period: StatsPeriod): Promise<PlayerStats> {
   return request(withQuery(`/players/${encodeURIComponent(playerId)}/stats`, { type: filter, period }), PlayerStats);
 }
@@ -316,4 +347,141 @@ export function postCheckoutAttempt(matchId: string, success: boolean, expectedS
 
 export function postCheckoutSkip(matchId: string, expectedSeq?: number): Promise<MatchSnapshot> {
   return request(`/matches/${encodeURIComponent(matchId)}/checkout-skips`, MatchSnapshot, postCommand(expectedSeq));
+}
+
+// DELETE odpowiada 204 bez treści, a send() zamienia pustą treść na null.
+const NO_CONTENT: Parser<void> = { parse: () => undefined };
+
+export function requestPairingCode(): Promise<CameraPairingCode> {
+  return request('/cameras/pairing', CameraPairingCode, { method: 'POST' });
+}
+
+export function listCameras(): Promise<Camera[]> {
+  return request('/cameras', Camera.array());
+}
+
+export function disconnectCamera(cameraId: string): Promise<void> {
+  return request(`/cameras/${encodeURIComponent(cameraId)}`, NO_CONTENT, { method: 'DELETE' });
+}
+
+export function updateCamera(cameraId: string, body: UpdateCameraRequest): Promise<Camera> {
+  const init: RequestInit = { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
+  return request(`/cameras/${encodeURIComponent(cameraId)}`, Camera, init);
+}
+
+// Telefon nie zna hasła aplikacji, więc parowanie idzie bez tokenu, a 401 nie otwiera ekranu logowania.
+export function pairCamera(body: PairCameraRequest): Promise<PairCameraResponse> {
+  return send('/cameras/pair', PairCameraResponse, postJson(body), () => undefined);
+}
+
+// 401 z tokenem kamery znaczy odłączony telefon. Nie może skasować tokenu aplikacji ani otworzyć ekranu logowania.
+export function getOwnCamera(token: string): Promise<Camera> {
+  return send('/cameras/me', Camera, withToken({}, token), () => undefined);
+}
+
+// null, gdy telefon nie ma jeszcze zapisanej kalibracji.
+export async function getCameraCalibration(cameraId: string, token: string): Promise<CameraCalibration | null> {
+  try {
+    return await send(`/cameras/${encodeURIComponent(cameraId)}/calibration`, CameraCalibration, withToken({}, token), () => undefined);
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 404) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+export function saveCameraCalibration(cameraId: string, calibration: CameraCalibration, token: string): Promise<CameraCalibration> {
+  const init: RequestInit = { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(calibration) };
+  return send(`/cameras/${encodeURIComponent(cameraId)}/calibration`, CameraCalibration, withToken(init, token), () => undefined);
+}
+
+export function getCameraActiveMatch(cameraId: string, token: string): Promise<CameraActiveMatch> {
+  return send(`/cameras/${encodeURIComponent(cameraId)}/active-match`, CameraActiveMatch, withToken({}, token), () => undefined);
+}
+
+export function uploadCameraPhoto(cameraId: string, body: UploadCameraPhotoRequest, token: string): Promise<CameraPhoto> {
+  return send(`/cameras/${encodeURIComponent(cameraId)}/photos`, CameraPhoto, withToken(postJson(body), token), () => undefined);
+}
+
+// Serwer wpuszcza token kamery tylko do aktywnej gry tej kamery. Każda inna gra daje 403 camera_forbidden.
+export function getMatchAsCamera(matchId: string, token: string): Promise<MatchSnapshot> {
+  return send(`/matches/${encodeURIComponent(matchId)}`, MatchSnapshot, withToken({}, token), () => undefined);
+}
+
+export function verifyThrowAsCamera(matchId: string, throwId: string, hit: Hit, token: string): Promise<ReviewResult> {
+  const body: VerifyThrowRequest = { segment: hit.segment, multiplier: hit.multiplier };
+  return send(throwPath(matchId, throwId, 'verify'), ReviewResult, withToken(postJson(body), token), () => undefined);
+}
+
+// Serwer przyjmuje od tokenu kamery tylko trafienia do jej aktywnej gry, z jej własnym źródłem i przy włączonym przełączniku.
+export function postThrowAsCamera(matchId: string, hit: HitEvent, token: string): Promise<ThrowResult> {
+  return send(`/matches/${encodeURIComponent(matchId)}/throws`, ThrowResult, withToken(postJson(hit), token), () => undefined);
+}
+
+async function sendBlob(path: string, init: RequestInit, onUnauthorized: () => void): Promise<Blob> {
+  const response = await fetch(`${API_BASE}${path}`, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+  if (!response.ok) {
+    const error = ApiError.safeParse(await response.json().catch(() => null));
+    if (!error.success) {
+      throw new ApiRequestError(response.status, 'http_error', `HTTP ${response.status}`);
+    }
+    if (response.status === 401 && error.data.error === 'unauthorized') {
+      onUnauthorized();
+    }
+    throw new ApiRequestError(response.status, error.data.error, error.data.message);
+  }
+  return response.blob();
+}
+
+// JPEG wycinka tarczy z lotką. 404, dopóki zdjęcie nie dotrze na serwer.
+export function getThrowPhoto(matchId: string, throwId: string): Promise<Blob> {
+  const sentToken = readToken();
+  return sendBlob(throwPath(matchId, throwId, 'photo'), sentToken === null ? {} : withToken({}, sentToken), () =>
+    handleUnauthorized(sentToken),
+  );
+}
+
+export function getThrowPhotoAsCamera(matchId: string, throwId: string, token: string): Promise<Blob> {
+  return sendBlob(throwPath(matchId, throwId, 'photo'), withToken({}, token), () => undefined);
+}
+
+export function getCameraPhotoSummary(cameraId: string): Promise<CameraPhotoSummary> {
+  return request(`/cameras/${encodeURIComponent(cameraId)}/photos`, CameraPhotoSummary);
+}
+
+// Duży ZIP pobiera się dłużej niż REQUEST_TIMEOUT_MS, więc ten jeden plik ma własny limit czasu.
+export const PHOTO_EXPORT_TIMEOUT_MS = 5 * 60_000;
+
+// exportId pozwala potem usunąć z serwera dokładnie pobrane zdjęcia. null, gdy serwer nie przysłał nagłówka.
+export async function downloadCameraPhotos(cameraId: string): Promise<{ blob: Blob; exportId: string | null }> {
+  const sentToken = readToken();
+  const init: RequestInit = { signal: AbortSignal.timeout(PHOTO_EXPORT_TIMEOUT_MS) };
+  const response = await fetch(
+    `${API_BASE}/cameras/${encodeURIComponent(cameraId)}/photos/export`,
+    sentToken === null ? init : withToken(init, sentToken),
+  );
+  if (!response.ok) {
+    const error = ApiError.safeParse(await response.json().catch(() => null));
+    if (!error.success) {
+      throw new ApiRequestError(response.status, 'http_error', `HTTP ${response.status}`);
+    }
+    if (response.status === 401 && error.data.error === 'unauthorized') {
+      handleUnauthorized(sentToken);
+    }
+    throw new ApiRequestError(response.status, error.data.error, error.data.message);
+  }
+  return { blob: await response.blob(), exportId: response.headers.get(CAMERA_PHOTO_EXPORT_HEADER) };
+}
+
+function photoExportPath(cameraId: string, exportId: string): string {
+  return `/cameras/${encodeURIComponent(cameraId)}/photos/exports/${encodeURIComponent(exportId)}`;
+}
+
+export function getCameraPhotoExport(cameraId: string, exportId: string): Promise<CameraPhotoExport> {
+  return request(photoExportPath(cameraId, exportId), CameraPhotoExport);
+}
+
+export function deleteCameraPhotoExport(cameraId: string, exportId: string): Promise<CameraPhotoExportDeletion> {
+  return request(photoExportPath(cameraId, exportId), CameraPhotoExportDeletion, { method: 'DELETE' });
 }

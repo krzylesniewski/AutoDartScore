@@ -1,5 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { applyGameThrow, countsToStats, createGame, isGameFinished, MAX_CHECKOUT_SEED, type GameState } from '@autoscore/engine';
+import { isDeepStrictEqual } from 'node:util';
+import {
+  applyGameThrow,
+  countsToStats,
+  createGame,
+  isGameFinished,
+  MAX_CHECKOUT_SEED,
+  type GameState,
+  type ThrowLogStep,
+} from '@autoscore/engine';
 import {
   DARTS_PER_TURN,
   HitEvent,
@@ -14,20 +23,24 @@ import {
   type MatchSnapshot,
   type RestMissRequest,
   type RestMissResult,
+  type ReviewedThrow,
+  type ReviewQueue,
+  type ReviewResult,
   type ThrowRecord,
   type ThrowResult,
   type UndoResult,
+  type VerifyThrowRequest,
 } from '@autoscore/schema';
 import type { FastifyBaseLogger } from 'fastify';
 import { createAchievementReference } from './achievement-reference.js';
 import { HttpError, invalidRequest, notFound, StaleStateHttpError } from './errors.js';
 import { sendTo, type LiveHub, type LiveSocket } from './live-hub.js';
 import type { ReplayCache } from './replay-cache.js';
-import { finishedAt, gameConfig, gameTimes, replayLog, replayMatch, type ReplayedMatch } from './replay.js';
+import { gameConfig, replayLog, type ReplayedMatch } from './replay.js';
 import type { SerialQueue } from './serial-queue.js';
 import { toSnapshot } from './snapshot.js';
 import { detectAchievements, type DetectedAchievement, type PlayerRecords } from './stats/achievements.js';
-import type { NewMatch, NewThrow, Store, StoredMatch } from './store/store.js';
+import type { NewMatch, NewThrow, Store, StoredMatch, ThrowFlag } from './store/store.js';
 
 // expectedSeq w komendach jest opcjonalne. Bez niego komenda działa na bieżącym stanie, z nim tylko na stanie o tym seq.
 export interface MatchService {
@@ -41,6 +54,10 @@ export interface MatchService {
   resume(id: string, expectedSeq?: number): Promise<MatchSnapshot>;
   endPractice(id: string, expectedSeq?: number): Promise<MatchSnapshot>;
   restMiss(id: string, request: RestMissRequest): Promise<{ statusCode: 200 | 201; result: RestMissResult }>;
+  // Oznaczenie przez gracza (manual) i weryfikacja przez gracza.
+  flag(id: string, throwId: string, expectedSeq?: number): Promise<ReviewResult>;
+  verify(id: string, throwId: string, request: VerifyThrowRequest): Promise<ReviewResult>;
+  reviewQueue(id: string): Promise<ReviewQueue>;
   list(query: MatchListQuery): Promise<MatchListItem[]>;
   // null, gdy gry nie ma. Inaczej funkcja do wypisania gniazda.
   subscribe(id: string, socket: LiveSocket): Promise<(() => void) | null>;
@@ -54,12 +71,13 @@ interface Dependencies {
   readonly queue: SerialQueue;
   readonly random: () => number;
   readonly now: () => number;
-  readonly matchLockMs: number; // tyle po rzutce kończącej grę da się jeszcze cofać
+  readonly matchLockMs: number; // tyle po wpisie kończącym grę (rzutce albo weryfikacji) da się jeszcze cofać i oznaczać
+  readonly pendingConfidence: number; // trafienie z niższym confidence czeka na weryfikację
   readonly cache: ReplayCache; // tylko dla listy gier i rekordów do osiągnięć
   readonly logger: Pick<FastifyBaseLogger, 'error'>;
   // Po zmianie legów w meczu turnieju, gdy wiadomości samej gry są już wysłane.
   readonly onLegsChanged?: (match: StoredMatch) => Promise<void>;
-  // Obejmuje zapis cofnięcia rzutki, która zakończyła mecz turnieju. Może go odrzucić błędem.
+  // Obejmuje zapis cofnięcia albo oznaczenia rzutki w zakończonym meczu turnieju. Może go odrzucić błędem.
   readonly guardTournamentUndo?: <T>(match: StoredMatch, write: () => Promise<T>) => Promise<T>;
 }
 
@@ -74,6 +92,7 @@ export function createMatchService({
   random,
   now,
   matchLockMs,
+  pendingConfidence,
   cache,
   logger,
   onLegsChanged,
@@ -109,9 +128,21 @@ export function createMatchService({
   // Profile graczy zawsze z przekazanej gry, nawet gdy odtworzenie pochodzi z pamięci podręcznej.
   function toState(
     match: StoredMatch,
-    { game, events, throws, seq, abandonment, endedAt, finishedAt, times }: ReplayedMatch,
+    { game, events, reviewed, lastTurnThrows, awaitingReview, seq, abandonment, endedAt, finishedAt, times }: ReplayedMatch,
   ): MatchSnapshot {
-    return toSnapshot(match, game, seq, { abandonment, endedAt, finishedAt, lockMs: matchLockMs, events, throws, ...times });
+    // Liczone rzutki idą w kolejności z logu, więc ich wartości w reviewed mają kolejność liczenia.
+    const counted = reviewed.filter((entry) => entry.scoring === 'counted').map((entry) => entry.value);
+    return toSnapshot(match, game, seq, {
+      abandonment,
+      endedAt,
+      finishedAt,
+      lockMs: matchLockMs,
+      events,
+      counted,
+      lastTurnThrows,
+      awaitingReview,
+      ...times,
+    });
   }
 
   async function snapshot(match: StoredMatch): Promise<MatchSnapshot> {
@@ -136,6 +167,86 @@ export function createMatchService({
 
   function throwsNotAllowed(id: string): HttpError {
     return new HttpError(409, 'throws_not_allowed', `Match ${id} is a checkout practice and takes attempts, not throws`);
+  }
+
+  function turnPending(id: string): HttpError {
+    return new HttpError(409, 'turn_pending', `Match ${id} has a throw waiting for review`);
+  }
+
+  // >=, żeby blokada 0 minut działała od razu, także w tej samej milisekundzie co wpis kończący grę.
+  function requireUnlocked(id: string, { finishedAt }: ReplayedMatch): void {
+    if (finishedAt !== null && now() >= Date.parse(finishedAt) + matchLockMs) {
+      throw locked(id);
+    }
+  }
+
+  function reviewedThrow(replayed: ReplayedMatch, throwId: string): ReviewedThrow {
+    const found = replayed.reviewed.find((entry) => entry.id === throwId);
+    if (!found) {
+      throw new Error(`Throw ${throwId} is missing from the replay`);
+    }
+    return found;
+  }
+
+  // Zmiana końca gry zmienia ukończone mecze, z których powstają rekordy do osiągnięć.
+  function finishChanged(match: StoredMatch, before: GameState, after: GameState): void {
+    if (match.type === 'match' && isGameFinished(before) !== isGameFinished(after)) {
+      references.invalidate();
+    }
+  }
+
+  // Cofnięcie i oznaczenie mogą otworzyć zakończony mecz turnieju, więc ich zapis idzie pod kluczem turnieju.
+  // Tylko sam zapis, bo legsChanged bierze ten klucz później, a kolejka nie jest wielowejściowa.
+  function guardedWrite<T>(match: StoredMatch, before: GameState, write: () => Promise<T>): Promise<T> {
+    return match.tournament !== null && isGameFinished(before) && guardTournamentUndo !== undefined
+      ? guardTournamentUndo(match, write)
+      : write();
+  }
+
+  // Wspólne warunki oznaczenia i weryfikacji, w kolejności kodów błędów. Na koniec silnik sprawdza niezapisany krok.
+  async function reviewCommand(id: string, throwId: string, expectedSeq: number | undefined, step: ThrowLogStep) {
+    const match = await requireMatch(id);
+    if (isCheckouts(match)) {
+      throw throwsNotAllowed(id);
+    }
+    const before = await load(match);
+    if (!before.log.throws.has(throwId)) {
+      throw notFound(`Throw ${throwId} in match ${id}`);
+    }
+    requireSeq(match, before, expectedSeq);
+    if (before.endedAt) {
+      throw ended(id);
+    }
+    if (before.abandonment) {
+      throw abandoned(id);
+    }
+    requireUnlocked(id, before);
+    const checked = replayLog(match, before.log, [step]);
+    return { match, before, checked };
+  }
+
+  async function publishReview(
+    match: StoredMatch,
+    before: ReplayedMatch,
+    type: 'throw_flagged' | 'throw_verified',
+    throwId: string,
+    seq: number,
+    newEvents: readonly DomainEvent[],
+    detected: readonly DetectedAchievement[],
+  ): Promise<ReviewResult> {
+    const after = await load(match);
+    finishChanged(match, before.game, after.game);
+    const state = toState(match, after);
+    const reviewed = reviewedThrow(after, throwId);
+    const meta = { matchId: match.id, eventSeq: seq };
+    hub.publish(match.id, [
+      { type, ...meta, throw: reviewed },
+      ...newEvents.map((event): LiveMessage => ({ ...event, ...meta })),
+      ...detected.map((achievement): LiveMessage => ({ ...achievement, ...meta })),
+      { type: 'state_updated', ...meta, state },
+    ]);
+    await legsChanged(match, before.game, after.game);
+    return { throw: reviewed, events: [...newEvents], state };
   }
 
   // Sprawdzane po warunkach z wiersza gry, a przed warunkami z logu, żeby kody błędów były przewidywalne.
@@ -275,7 +386,9 @@ export function createMatchService({
       stored.segment === hit.segment &&
       stored.multiplier === hit.multiplier &&
       stored.confidence === hit.confidence &&
-      stored.detectedAt === hit.detectedAt;
+      stored.detectedAt === hit.detectedAt &&
+      stored.photoId === hit.photoId &&
+      isDeepStrictEqual(stored.review, hit.review);
     const repeated = await idempotentReply(id, hit.eventId, same);
     return repeated ? { statusCode: 200 as const, result: { throw: repeated.stored, events: [], state: repeated.state } } : null;
   }
@@ -325,18 +438,27 @@ export function createMatchService({
           return repeated;
         }
 
-        const { log, throws, game, events, abandonment, endedAt } = await load(match);
-        if (endedAt) {
+        const before = await load(match);
+        if (before.endedAt) {
           throw ended(id);
         }
-        if (abandonment) {
+        if (before.abandonment) {
           throw abandoned(id);
         }
-        const applied = applyGameThrow(game, { segment: hit.segment, multiplier: hit.multiplier });
-        const detected = await achievements(match, events, applied.events);
+        const flag: ThrowFlag | null =
+          hit.confidence < pendingConfidence ? { reason: hit.review?.reason ?? 'low_confidence', actor: 'system' } : null;
+        // Rzutka nie ma jeszcze id, więc silnik sprawdza ją pod zastępczym. Błąd silnika niczego nie zapisuje.
+        const unsaved = 'unsaved';
+        const steps: ThrowLogStep[] = [{ type: 'throw', throwId: unsaved, hit: { segment: hit.segment, multiplier: hit.multiplier } }];
+        if (flag) {
+          steps.push({ type: 'flag', throwId: unsaved });
+        }
+        // Zdarzenia rzutki dochodzą na końcu. Oznaczona nie daje żadnych, bo oznaczenie zdejmuje tylko ją samą.
+        const newEvents = replayLog(match, before.log, steps).events.slice(before.events.length);
+        const detected = await achievements(match, before.events, newEvents);
         let appended;
         try {
-          appended = await store.appendThrow(hit);
+          appended = await store.appendThrow(hit, flag);
         } catch (error) {
           // Ten sam eventId mógł równolegle trafić do innej gry. Wtedy decyduje zapisana rzutka.
           const raced = await repeatedThrow(id, hit);
@@ -347,28 +469,19 @@ export function createMatchService({
         }
 
         const { throw: record, seq } = appended;
-        if (match.type === 'match' && isGameFinished(applied.state)) {
-          references.invalidate();
-        }
-        const state = toSnapshot(match, applied.state, seq, {
-          abandonment: null,
-          endedAt: null,
-          finishedAt: isGameFinished(applied.state) ? record.receivedAt : null,
-          lockMs: matchLockMs,
-          events: [...events, ...applied.events],
-          throws: [...throws, record],
-          // Gra nie jest porzucona, więc dopisany wpis rzutki nie zmienia żadnej przerwy i wystarczy log sprzed zapisu.
-          ...gameTimes(log, [...throws, record], applied.state),
-        });
+        const after = await load(match);
+        finishChanged(match, before.game, after.game);
+        const state = toState(match, after);
         const meta = { matchId: id, eventSeq: seq };
         hub.publish(id, [
           { type: 'throw_registered', ...meta, throw: record },
-          ...applied.events.map((event): LiveMessage => ({ ...event, ...meta })),
+          ...(flag ? [{ type: 'throw_flagged' as const, ...meta, throw: reviewedThrow(after, record.id) }] : []),
+          ...newEvents.map((event): LiveMessage => ({ ...event, ...meta })),
           ...detected.map((achievement): LiveMessage => ({ ...achievement, ...meta })),
           { type: 'state_updated', ...meta, state },
         ]);
-        await legsChanged(match, game, applied.state);
-        return { statusCode: 201 as const, result: { throw: record, events: [...applied.events], state } };
+        await legsChanged(match, before.game, after.game);
+        return { statusCode: 201 as const, result: { throw: record, events: newEvents, state } };
       });
     },
 
@@ -403,6 +516,10 @@ export function createMatchService({
         }
         if (isGameFinished(game)) {
           throw finished(id);
+        }
+        // Reszta Missów dopełnia turę dopiero po weryfikacji, bo zweryfikowana rzutka może ją zamknąć.
+        if (replayed.awaitingReview) {
+          throw turnPending(id);
         }
         // Miss nie daje busta ani końca gry, więc tylko ostatni zamyka turę i tylko on może dać zdarzenia.
         const count = DARTS_PER_TURN - toState(match, replayed).currentDarts.length;
@@ -460,7 +577,7 @@ export function createMatchService({
         const match = await requireMatch(id);
         const replayed = await load(match);
         requireSeq(match, replayed, expectedSeq);
-        const { log, throws, checkoutSteps, game: before, abandonment, endedAt, finishedAt: finishTime } = replayed;
+        const { reviewed, checkoutSteps, game: before, abandonment, endedAt } = replayed;
         if (endedAt) {
           throw ended(id);
         }
@@ -478,40 +595,22 @@ export function createMatchService({
           publishState(id, state);
           return { undoneThrowId: null, state };
         }
-        // >=, żeby blokada 0 minut działała od razu, także w tej samej milisekundzie co rzutka kończąca grę.
-        if (finishTime !== null && now() >= Date.parse(finishTime) + matchLockMs) {
-          throw locked(id);
-        }
-        const last = throws.at(-1);
+        requireUnlocked(id, replayed);
+        // Ostatnia rzutka z logu, także czekająca na weryfikację albo nieliczona.
+        const last = reviewed.at(-1);
         if (!last) {
           throw new HttpError(409, 'nothing_to_undo', `Match ${id} has no throw to undo`);
         }
-        const remaining = throws.slice(0, -1);
-        const append = () => store.appendUndo(id, last.id);
-        // Tylko sam zapis pod kluczem turnieju. legsChanged niżej bierze ten klucz, a kolejka nie jest wielowejściowa.
-        const seq =
-          match.tournament !== null && isGameFinished(before) && guardTournamentUndo !== undefined
-            ? await guardTournamentUndo(match, append)
-            : await append();
-        if (match.type === 'match' && isGameFinished(before)) {
-          references.invalidate();
-        }
-        const { state: game, events } = replayMatch(match, remaining);
-        const state = toSnapshot(match, game, seq, {
-          abandonment: null,
-          endedAt: null,
-          finishedAt: finishedAt(game, remaining),
-          lockMs: matchLockMs,
-          events,
-          throws: remaining,
-          ...gameTimes(log, remaining, game),
-        });
+        const seq = await guardedWrite(match, before, () => store.appendUndo(id, last.id));
+        const after = await load(match);
+        finishChanged(match, before, after.game);
+        const state = toState(match, after);
         const meta = { matchId: id, eventSeq: seq };
         hub.publish(id, [
           { type: 'throw_undone', ...meta, throwId: last.id },
           { type: 'state_updated', ...meta, state },
         ]);
-        await legsChanged(match, before, game);
+        await legsChanged(match, before, after.game);
         return { undoneThrowId: last.id, state };
       });
     },
@@ -584,6 +683,10 @@ export function createMatchService({
         if (abandonment) {
           throw abandoned(id);
         }
+        // Koniec treningu zamyka sesję z liczonymi rzutkami, więc czekające trzeba najpierw zweryfikować.
+        if (replayed.awaitingReview) {
+          throw turnPending(id);
+        }
         // Same pominięcia nie wystarczą, bo nie są próbami.
         if (isCheckouts(match) && !checkoutSteps.some((step) => step.type === 'attempt')) {
           throw new HttpError(409, 'nothing_to_end', `Match ${id} has no checkout attempt yet`);
@@ -596,6 +699,31 @@ export function createMatchService({
         publishState(id, state);
         return state;
       });
+    },
+
+    flag(id, throwId, expectedSeq) {
+      return queue(id, async () => {
+        const { match, before } = await reviewCommand(id, throwId, expectedSeq, { type: 'flag', throwId });
+        const seq = await guardedWrite(match, before.game, () => store.appendFlag(id, throwId, 'manual', 'player'));
+        return publishReview(match, before, 'throw_flagged', throwId, seq, [], []);
+      });
+    },
+
+    verify(id, throwId, { segment, multiplier, expectedSeq }) {
+      return queue(id, async () => {
+        const hit = { segment, multiplier };
+        const { match, before, checked } = await reviewCommand(id, throwId, expectedSeq, { type: 'verify', throwId, hit });
+        // Weryfikacja tylko dolicza rzutki czekające w otwartej turze, więc wcześniejsze zdarzenia się nie zmieniają.
+        const newEvents = checked.events.slice(before.events.length);
+        const detected = await achievements(match, before.events, newEvents);
+        const seq = await store.appendVerify(id, throwId, hit, 'player');
+        return publishReview(match, before, 'throw_verified', throwId, seq, newEvents, detected);
+      });
+    },
+
+    async reviewQueue(id) {
+      const replayed = await load(await requireMatch(id));
+      return { matchId: id, eventSeq: replayed.seq, throws: replayed.reviewed.filter((entry) => entry.status === 'pending') };
     },
 
     async list(query) {

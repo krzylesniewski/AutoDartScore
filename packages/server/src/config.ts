@@ -13,7 +13,10 @@ export interface ServerConfig {
   readonly corsOrigins: readonly string[] | null;
   readonly webDir: string | null;
   readonly matchLockMinutes: number;
+  readonly pendingConfidence: number;
   readonly trustProxy: boolean;
+  readonly photosDir: string;
+  readonly photosMaxBytes: number;
 }
 
 type AuthMode = 'on' | 'off';
@@ -23,6 +26,11 @@ const MIN_TOKEN_SECRET_LENGTH = 32;
 const EXAMPLE_PASSWORD = 'zmien-to-haslo';
 // Rok. Większa wartość mogłaby wyprowadzić finishedAt + blokada poza zakres poprawnej daty.
 const MAX_MATCH_LOCK_MINUTES = 525_600;
+export const DEFAULT_PENDING_CONFIDENCE = 0.8;
+const DEFAULT_PHOTOS_DIR = 'autoscore-photos';
+const DEFAULT_PHOTOS_MAX_MB = 500;
+// Terabajt, z zapasem poniżej Number.MAX_SAFE_INTEGER po przeliczeniu na bajty.
+const MAX_PHOTOS_MAX_MB = 1_000_000;
 
 export function loadConfig(env: NodeJS.ProcessEnv): ServerConfig {
   return {
@@ -34,7 +42,10 @@ export function loadConfig(env: NodeJS.ProcessEnv): ServerConfig {
     corsOrigins: parseCorsOrigins(env.AUTOSCORE_CORS_ORIGIN),
     webDir: parseWebDir(env.AUTOSCORE_WEB_DIR),
     matchLockMinutes: parseMatchLockMinutes(env.AUTOSCORE_MATCH_LOCK_MINUTES),
+    pendingConfidence: parsePendingConfidence(env.AUTOSCORE_PENDING_CONFIDENCE),
     trustProxy: parseTrustProxy(env.AUTOSCORE_TRUST_PROXY),
+    photosDir: parsePhotosDir(env.AUTOSCORE_PHOTOS_DIR),
+    photosMaxBytes: parsePhotosMaxMegabytes(env.AUTOSCORE_PHOTOS_MAX_MB) * 1024 * 1024,
   };
 }
 
@@ -47,6 +58,18 @@ function parsePort(value: string | undefined): number {
     throw new Error(`Invalid PORT: ${value}`);
   }
   return port;
+}
+
+// Liczba dziesiętna od 0 do 1. 0 wyłącza oczekiwanie na weryfikację, a 1 wstrzymuje każdą rzutkę z confidence poniżej 1.
+function parsePendingConfidence(value: string | undefined): number {
+  if (value === undefined || value === '') {
+    return DEFAULT_PENDING_CONFIDENCE;
+  }
+  const confidence = Number(value);
+  if (!/^[01](\.\d+)?$/.test(value) || confidence > 1) {
+    throw new Error(`Invalid AUTOSCORE_PENDING_CONFIDENCE: ${value}`);
+  }
+  return confidence;
 }
 
 function parseMatchLockMinutes(value: string | undefined): number {
@@ -64,6 +87,23 @@ function parseMatchLockMinutes(value: string | undefined): number {
 function parseWebDir(value: string | undefined): string | null {
   const trimmed = (value ?? '').trim();
   return trimmed === '' ? null : path.resolve(trimmed);
+}
+
+// Jak AUTOSCORE_WEB_DIR: ścieżka względna liczy się od katalogu roboczego.
+function parsePhotosDir(value: string | undefined): string {
+  const trimmed = (value ?? '').trim();
+  return path.resolve(trimmed === '' ? DEFAULT_PHOTOS_DIR : trimmed);
+}
+
+function parsePhotosMaxMegabytes(value: string | undefined): number {
+  if (value === undefined || value === '') {
+    return DEFAULT_PHOTOS_MAX_MB;
+  }
+  const megabytes = Number(value);
+  if (!/^\d+$/.test(value) || megabytes < 1 || megabytes > MAX_PHOTOS_MAX_MB) {
+    throw new Error(`Invalid AUTOSCORE_PHOTOS_MAX_MB: ${value}`);
+  }
+  return megabytes;
 }
 
 function parseAuthMode(value: string | undefined): AuthMode {

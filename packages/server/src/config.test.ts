@@ -24,7 +24,10 @@ describe('loadConfig', () => {
       corsOrigins: null,
       webDir: null,
       matchLockMinutes: 5,
+      pendingConfidence: 0.8,
       trustProxy: false,
+      photosDir: path.resolve('autoscore-photos'),
+      photosMaxBytes: 500 * 1024 * 1024,
     });
   });
 
@@ -37,7 +40,10 @@ describe('loadConfig', () => {
       corsOrigins: null,
       webDir: null,
       matchLockMinutes: 5,
+      pendingConfidence: 0.8,
       trustProxy: false,
+      photosDir: path.resolve('autoscore-photos'),
+      photosMaxBytes: 500 * 1024 * 1024,
     });
   });
 
@@ -176,6 +182,23 @@ describe('loadConfig match lock', () => {
   });
 });
 
+describe('loadConfig pending confidence', () => {
+  it.each([
+    [{}, 0.8],
+    [{ AUTOSCORE_PENDING_CONFIDENCE: '' }, 0.8],
+    [{ AUTOSCORE_PENDING_CONFIDENCE: '0' }, 0],
+    [{ AUTOSCORE_PENDING_CONFIDENCE: '0.65' }, 0.65],
+    [{ AUTOSCORE_PENDING_CONFIDENCE: '1' }, 1],
+    [{ AUTOSCORE_PENDING_CONFIDENCE: '1.000' }, 1],
+  ])('reads %j as %d', (env, confidence) => {
+    expect(loadConfig({ ...off, ...env }).pendingConfidence).toBe(confidence);
+  });
+
+  it.each(['abc', '-0.1', '1.01', '2', ' 0.8', '0.8 ', '.8', '0,8', '1e-1', 'NaN', 'Infinity'])('rejects %j', (value) => {
+    expect(() => loadConfig({ ...off, AUTOSCORE_PENDING_CONFIDENCE: value })).toThrow(`Invalid AUTOSCORE_PENDING_CONFIDENCE: ${value}`);
+  });
+});
+
 describe('loadConfig trust proxy', () => {
   it.each(['on', ' on '])('trusts the proxy for %j', (value) => {
     expect(loadConfig({ ...off, AUTOSCORE_TRUST_PROXY: value }).trustProxy).toBe(true);
@@ -190,5 +213,30 @@ describe('loadConfig trust proxy', () => {
 
   it.each(['ON', 'true', '1', 'yes'])('rejects %j', (value) => {
     expect(() => loadConfig({ ...off, AUTOSCORE_TRUST_PROXY: value })).toThrow(`Invalid AUTOSCORE_TRUST_PROXY: ${value}`);
+  });
+});
+
+describe('loadConfig photos', () => {
+  it.each([{}, { AUTOSCORE_PHOTOS_DIR: '' }, { AUTOSCORE_PHOTOS_DIR: '  ' }])('defaults the photos dir for %j', (env) => {
+    expect(loadConfig({ ...off, ...env }).photosDir).toBe(path.resolve('autoscore-photos'));
+  });
+
+  it('resolves the photos dir like the web dir', () => {
+    expect(loadConfig({ ...off, AUTOSCORE_PHOTOS_DIR: ' /srv/autoscore/photos ' }).photosDir).toBe(path.resolve('/srv/autoscore/photos'));
+    expect(loadConfig({ ...off, AUTOSCORE_PHOTOS_DIR: 'data/photos' }).photosDir).toBe(path.resolve('data/photos'));
+  });
+
+  it.each([
+    [{}, 500],
+    [{ AUTOSCORE_PHOTOS_MAX_MB: '' }, 500],
+    [{ AUTOSCORE_PHOTOS_MAX_MB: '1' }, 1],
+    [{ AUTOSCORE_PHOTOS_MAX_MB: '2048' }, 2048],
+    [{ AUTOSCORE_PHOTOS_MAX_MB: '1000000' }, 1_000_000],
+  ])('reads %j as %i MB', (env, megabytes) => {
+    expect(loadConfig({ ...off, ...env }).photosMaxBytes).toBe(megabytes * 1024 * 1024);
+  });
+
+  it.each(['0', 'abc', '-1', '2.5', ' 5', '1000001', '1e3'])('rejects %j', (value) => {
+    expect(() => loadConfig({ ...off, AUTOSCORE_PHOTOS_MAX_MB: value })).toThrow(`Invalid AUTOSCORE_PHOTOS_MAX_MB: ${value}`);
   });
 });

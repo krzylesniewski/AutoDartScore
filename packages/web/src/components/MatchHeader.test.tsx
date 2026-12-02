@@ -688,3 +688,68 @@ describe('MatchHeader', () => {
     });
   });
 });
+
+describe('MatchHeader Do weryfikacji', () => {
+  // Solo 501 przed pierwszą policzoną rzutką: nie da się go porzucić ani jeszcze zakończyć.
+  const solo = snapshot({
+    type: 'practice',
+    practiceMode: 'solo_501',
+    legsToWin: null,
+    players: [player('p1', 'Anna', { dartsThrownInLeg: 0 })],
+  });
+
+  function toggle(): HTMLElement {
+    return screen.getByRole('button', { name: 'Menu gry' });
+  }
+
+  it('shows the item with onFlag and calls it from the menu', () => {
+    const onFlag = vi.fn();
+    render(
+      <MatchHeader
+        state={snapshot()}
+        voiceEnabled={false}
+        onVoiceChange={vi.fn()}
+        effectsEnabled={true}
+        onEffectsChange={vi.fn()}
+        onAbandon={vi.fn()}
+        onFlag={onFlag}
+      />,
+    );
+    fireEvent.click(toggle());
+    const item = screen.getByRole('button', { name: 'Do weryfikacji' });
+    expect(item.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    const actions = item.parentElement?.querySelectorAll('button') ?? [];
+    expect([...actions].map((button) => button.textContent)).toEqual(['Do weryfikacji', 'Porzuć mecz']);
+    fireEvent.click(item);
+    expect(onFlag).toHaveBeenCalledTimes(1);
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('has no item without onFlag', () => {
+    render(<MatchHeader state={snapshot()} voiceEnabled={false} onVoiceChange={vi.fn()} effectsEnabled={true} onEffectsChange={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Do weryfikacji' })).toBeNull();
+  });
+
+  it('keeps the menu toggle from lg when onFlag is the only action', () => {
+    const { unmount } = render(
+      <MatchHeader state={solo} voiceEnabled={false} onVoiceChange={vi.fn()} effectsEnabled={true} onEffectsChange={vi.fn()} />,
+    );
+    expect(toggle().className).toContain('lg:hidden');
+    unmount();
+
+    render(
+      <MatchHeader
+        state={solo}
+        voiceEnabled={false}
+        onVoiceChange={vi.fn()}
+        effectsEnabled={true}
+        onEffectsChange={vi.fn()}
+        onFlag={vi.fn()}
+      />,
+    );
+    expect(toggle().className).not.toContain('lg:hidden');
+    expect(screen.getByRole('button', { name: 'Do weryfikacji' }).parentElement?.className).toContain('lg:hidden');
+    fireEvent.click(toggle());
+    expect(screen.getByRole('button', { name: 'Do weryfikacji' }).parentElement?.className).toContain('lg:flex');
+  });
+});

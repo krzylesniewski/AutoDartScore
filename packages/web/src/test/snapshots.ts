@@ -17,6 +17,7 @@ import type {
   PublicMatch,
   PublicTournamentMatch,
   PublicTournamentView,
+  ReviewedThrow,
   StandingRow,
   TournamentConfig,
   TournamentFormat,
@@ -120,6 +121,25 @@ export function snapshot(overrides: Partial<MatchSnapshot> = {}): MatchSnapshot 
     pausedMs: 0,
     legPausedMs: 0,
     tournament: null,
+    lastTurnThrows: [],
+    awaitingReview: false,
+    ...overrides,
+  };
+}
+
+// Rzutka z klawiatury za S20, policzona i nigdy nieoznaczona. reading równa się value, chyba że test poda inaczej.
+export function reviewedThrow(id: string, overrides: Partial<ReviewedThrow> = {}): ReviewedThrow {
+  const value = overrides.value ?? { segment: 20, multiplier: 1 };
+  return {
+    id,
+    sequence: 0,
+    source: 'keypad',
+    confidence: 1,
+    reading: value,
+    value,
+    status: 'confirmed',
+    scoring: 'counted',
+    review: null,
     ...overrides,
   };
 }

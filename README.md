@@ -1,6 +1,6 @@
 # AUTO Score
 
-AUTO Score automatycznie liczy wynik w darcie. Dziś trafienia wpisuje się ręcznie na klawiaturze w aplikacji (symulator trafień). Później źródłem trafień będzie kamera USB. Wyjście to wynik na żywo, głosowy odczyt wyniku i efekty dźwiękowe. Projekt działa lokalnie: serwer, baza i front stoją na jednym komputerze w sieci domowej, bez internetu. Da się go też wdrożyć na serwer za wspólnym hasłem, zobacz [deploy/README.md](deploy/README.md).
+AUTO Score automatycznie liczy wynik w darcie. Trafienia wpisuje się ręcznie na klawiaturze w aplikacji (symulator trafień). Drugim źródłem trafień jest na razie telefon przy tarczy jako kamera, a kamera USB zostaje w planie jako zapas. Wyjście to wynik na żywo, głosowy odczyt wyniku i efekty dźwiękowe. Projekt działa lokalnie: serwer, baza i front stoją na jednym komputerze w sieci domowej, bez internetu. Da się go też wdrożyć na serwer za wspólnym hasłem, zobacz [deploy/README.md](deploy/README.md).
 
 ## Stan projektu
 
@@ -11,35 +11,75 @@ Działa dziś:
   - Solo 501: zejście z 501 do zera na zasadach X01,
   - „Końcówki”: losowe końcówki z przedziału 2-50 albo 51-100, z podpowiedzią trasy i przyciskami „Udało się”, „Nie udało się” i „Nowa końcówka”. Po pudle końcówka zostaje do ponownej próby.
 - Formularz nowej gry na ekranie startowym: typ gry, gracze, dodawanie gracza (imię, avatar emoji, kolor, gość), punkty startowe, liczba legów, tryb treningu i przedział końcówek. Obok lista gier do dokończenia.
-- Ekran gry: pasek wyników z kolejką rzutów, trzy sloty rzutek, suma tury, karta zamknięcia, klawiatura (1-20, 25, Bull, Miss, „Reszta Miss”, S/D/T) ze skrótami klawiszowymi, „Cofnij”, panel lega z historią tur i przełączniki głosu i efektów.
+- Ekran gry: pasek wyników z kolejką rzutów, trzy sloty rzutek, suma tury, karta zamknięcia, klawiatura (1-20, 25, Bull, Miss, „Reszta Miss”, S/D/T) ze skrótami klawiszowymi, „Cofnij”, panel lega z historią tur i przełączniki głosu i efektów. Rzutka do weryfikacji ma slot „do potwierdzenia” i okno niepewnej lotki z kandydatami, „Pudło lub odbita” i „Inne pole”, a „Do weryfikacji” w menu gry oznacza rzutkę ostatniej tury. Gdy rzutkę pierwsze rozstrzygnie inne urządzenie, na przykład telefon, okno znika, a ekran pokazuje „Lotka N: wybrano … na innym urządzeniu.”
 - Stan na żywo przez WebSocket, z ponownym połączeniem po zerwaniu.
 - Głosowy odczyt wyniku tury, komunikaty „Bust” i „Zwycięzca”, komunikaty osiągnięć i efekty dźwiękowe.
 - Statystyki: ranking graczy z kafelkami rekordów, karta gracza z profilem, wykres formy, bilans 1v1 (head-to-head) i widok „Overall” ze wszystkimi grami liczonymi do statystyk razem. Ranking i karta gracza mają filtr typu gier, a wszystkie te widoki filtr okresu.
 - Historia wszystkich gier z filtrem typu.
 - Porzucanie i wznawianie gry.
-- Ustawienia urządzenia: układ klawiatury (koło albo siatka), głos, efekty, komentarze do tury za 0 i podpowiedzi zamknięcia na ekranie gry.
+- Ustawienia urządzenia: układ klawiatury (koło albo siatka), głos, efekty, komentarze do tury za 0 i podpowiedzi zamknięcia na ekranie gry. W sekcji „Kamera” paruje się telefon kodem QR, a lista pokazuje sparowane telefony z ostatnim kontaktem, licznikiem zdjęć („Zdjęcia: N · z rzutką: M”), zajętym miejscem („Miejsce: 12,3 MB”), przełącznikiem „Rzuty z kamery”, przyciskiem „Pobierz zdjęcia (ZIP)” i przyciskiem „Odłącz”. Po pobraniu pojawia się „Usuń pobrane zdjęcia z serwera”. Okno potwierdzenia pokazuje liczbę zdjęć i zwolnione miejsce, a usuwa tylko zdjęcia z pobranego pliku. Przycisk znika po wyjściu z ekranu. Zdjęcia gry, której nie da się już połączyć z rzutkami, serwer usuwa sam.
 - Podsumowanie po końcu gry. Mecz 1v1 ma karty legów z czasem, wykres zejścia z wyniku w ostatnim legu oraz przyciski „Rewanż” i „Nowy mecz”. Zabawa ma tabelę miejsc i ten sam wykres.
 - Opcjonalne logowanie wspólnym hasłem, gdy serwer ma ustawione `AUTOSCORE_PASSWORD`.
 - Turnieje w trzech formatach: liga (każdy z każdym), puchar (drabinka) oraz grupa z play-off. Puchar i play-off mogą mieć mecz o 3. miejsce, a grupa z play-off także pocieszenie dla graczy spoza play-off. Turniej zakłada kreator w formularzu nowej gry. Ekran turnieju ma tabelę, drabinkę i kolejkę meczów, a mecze turnieju gra się jak zwykłe mecze 1v1. Gracza da się wycofać (jego mecze stają się walkowerami), wynik meczu poprawić, a zakończony turniej zarchiwizować. Są też statystyki turnieju, strona meczu z przebiegiem legów, publiczny link tylko do odczytu z kodem QR i widok TV.
 
+- Rzuty z kamery telefonu. Sparowany telefon (`#/camera`) pokazuje rysunek ustawienia i podgląd tylnej kamery z przybliżeniem oraz sam znajduje tarczę do kalibracji, a cztery punkty wskazane palcem na zdjęciu zostają jako zapas. Po zapisie kalibracji „Sprawdź lotkę” pokazuje odczyt detektora dla wbitej lotki (pole, pewność, powód niepewności i kandydaci) bez wysyłania czegokolwiek na serwer. W trybie pracy telefon fotografuje każdą wbitą lotkę i pustą tarczę po wyjęciu lotek, odczytuje lotkę detektorem w osobnym wątku i wysyła trafienie do aktywnej gry jak ręczny wpis, ze źródłem `phone-<id kamery>`. Odczyt z pewnością od progu `AUTOSCORE_PENDING_CONFIDENCE` liczy się od razu. Odczyt poniżej progu i lotka bez odczytanego pola (wysyłana z pewnością 0) czekają na weryfikację z kandydatami detektora, o ile próg nie jest ustawiony na `0`. Okno niepewnej lotki, na laptopie i na telefonie, pokazuje wycinek zdjęcia tej lotki z zaznaczonym grotem. Kto pierwszy wybierze, na laptopie albo na telefonie, ten rozstrzyga. Ręczna korekta i „Cofnij” zawsze wygrywają z kamerą. Przełącznik „Rzuty z kamery” w ustawieniach wyłącza wysyłanie trafień z danego telefonu, a zdjęcia dalej się zbierają. Laptop eksportuje zdjęcia jako zestaw oznaczony rzutkami gry, gdy w zakończonej grze serie zdjęć zgadzają się z turami, a każda lotka w etykietach ma źródło i znacznik potwierdzenia.
+
 Jeszcze nie ma:
 
-- Kamery i pakietu `vision`.
-- Statusu `pending` i weryfikacji rzutek. Serwer zapisuje `confidence`, ale go nie używa.
-- Przycisków „Nowa runda” i „Do weryfikacji”. Nie ma ich na ekranie gry, dopóki nie dostaną działania.
+- Zmierzonej trafności detektora na prawdziwej tarczy. Zestaw `/fixtures` czeka na pierwsze nagrania, więc odczyt z telefonu warto na razie sprawdzać okiem.
+- Przycisku „Nowa runda”. Nie ma go na ekranie gry, dopóki nie dostanie działania.
 - Widoku TV ani nakładki dla zwykłej gry. Widok TV ma tylko turniej.
 - W turniejach: kilku grup, kilku tarcz w interfejsie, drabinki podwójnej eliminacji i setów.
 
 Plan ma 8 etapów:
 
 1. Mac bez kamery: silnik, API, front z symulatorem, statystyki, audio.
-2. Mac i jedna kamera USB.
+2. Kamera przy tarczy: na razie telefon, kamera USB jako zapas.
 3. Redesign wyglądu „Scena”.
 4. Wzmocnienie po audycie kodu.
 5. Turnieje.
 6. Dwie kamery USB.
 7. Mini PC.
 8. Wersja online.
+
+## Telefon jako kamera
+
+iPhone przy tarczy fotografuje lotki i wysyła trafienia do gry w trakcie. Trasy, formaty i liczniki opisują [README serwera](packages/server/README.md) i [README frontu](packages/web/README.md).
+
+### Ustawienie telefonu
+
+1. Na laptopie otwórz „Ustawienia” i w sekcji „Kamera” wybierz „Dodaj telefon”.
+2. Zeskanuj kod QR aparatem iPhone'a i otwórz link w Safari. Kod jest ważny 5 minut i działa raz. Nowy kod zastępuje poprzedni.
+3. Postaw telefon z boku tarczy, około 1 m od ściany, i obróć go o około 45° w stronę tarczy. Linia rzutu jest 2,37 m od ściany, więc telefon nie stoi na drodze rzutek.
+4. Przejdź kroki kreatora:
+   - „Ustaw telefon”: rysunek ustawienia z góry.
+   - „Kadr”: „Włącz kamerę” i przybliżenie „1x”, „1,5x”, „2x”, „3x” albo „Dopasuj”.
+   - „Kalibracja”: telefon sam szuka tarczy. „20 nie tutaj” przesuwa numerację pól o jedno pole. Gdy automat nie znajdzie tarczy, „Wskażę palcem” pozwala wskazać cztery punkty na zdjęciu. „Zapisz ustawienie” zapisuje kalibrację. Potem „Sprawdź lotkę” pokazuje odczyt wbitej lotki bez wysyłania czegokolwiek na serwer, a „Zbieraj zdjęcia” włącza tryb pracy.
+
+W trybie pracy zdjęcia i trafienia idą do ostatnio zmienionej gry w trakcie, poza treningiem „Końcówki” i Free run. Niepewną lotkę rozstrzyga ten, kto pierwszy wybierze, na laptopie albo na telefonie. Przełącznik „Rzuty z kamery” w ustawieniach wyłącza trafienia z telefonu, a zdjęcia dalej się zbierają. Ręczny wpis i „Cofnij” zawsze wygrywają z kamerą. „Odłącz” w ustawieniach unieważnia token telefonu, więc żeby go znowu użyć, trzeba go sparować od nowa.
+
+### Wymagania przeglądarki
+
+- iPhone z Safari. Android z Chrome nie jest testowany.
+- Kamera działa tylko przez HTTPS, czyli pod adresem produkcyjnym z [deploy/README.md](deploy/README.md). Po zwykłym `http` z sieci domowej telefon się sparuje, ale zamiast kamery pokaże prośbę o HTTPS.
+- Pod `localhost` albo `127.0.0.1` laptop nie pokazuje kodu QR, tylko prośbę o otwarcie aplikacji po adresie w sieci.
+- Kamera włącza się dopiero po dotknięciu „Włącz kamerę”, bo iOS wymaga gestu.
+- Póki kamera działa, telefon trzyma ekran włączony przez Screen Wake Lock. Przeglądarka bez tej funkcji pokazuje uwagę, a wtedy trzeba wyłączyć automatyczną blokadę: Ustawienia → Ekran i jasność → Automatyczna blokada → Nigdy.
+
+### Prywatność zdjęć
+
+- Z telefonu wychodzi tylko wycinek z tarczą i małym marginesem (promień o 10 % większy od zewnętrznej krawędzi pierścienia double), jako JPEG z dłuższym bokiem do 1024 px. Reszta kadru zostaje na telefonie.
+- Zdjęcia leżą tylko na serwerze aplikacji, w katalogu `AUTOSCORE_PHOTOS_DIR`. Po przekroczeniu `AUTOSCORE_PHOTOS_MAX_MB` (domyślnie 500) serwer usuwa najstarsze.
+- Zdjęcia gry, której nie da się już połączyć z rzutkami, na przykład porzuconej, serwer usuwa sam.
+- Token kamery działa tylko na trasach kamery, a odczyt gry i weryfikacja rzutki tylko w aktywnej grze tej kamery.
+
+### Eksport zestawu
+
+- „Pobierz zdjęcia (ZIP)” przy telefonie w sekcji „Kamera” daje plik w formacie sesji `/fixtures`: zdjęcia lotek, `labels.json` i `calibration.json` wycinka.
+- Etykiety mają tylko zakończone gry, w których serie zdjęć zgadzają się z turami. Gra dostaje etykiety w całości albo wcale.
+- Każda lotka w etykietach ma źródło (`manual` albo `phone-<id kamery>`) i znacznik `verified`. Wpis ręczny jest zawsze potwierdzony, a trafienie z telefonu tylko po rozstrzygnięciu w oknie niepewnej lotki.
+- Po pobraniu „Usuń pobrane zdjęcia z serwera” usuwa tylko zdjęcia z tego pliku.
+- O tym, co trafi do `/fixtures`, decyduje autor projektu.
 
 ## Wymagania
 
@@ -78,7 +118,10 @@ Konfiguracja idzie przez zmienne środowiskowe.
 | `DATABASE_PATH` | `autoscore.sqlite` | Ścieżka pliku SQLite, względna wobec katalogu, w którym działa proces serwera. |
 | `AUTOSCORE_AUTH` | `on` | `on` wymaga hasła w `AUTOSCORE_PASSWORD`, bez niego serwer nie wstaje. `off` wyłącza logowanie, tylko do pracy lokalnej. `AUTOSCORE_PASSWORD`, `AUTOSCORE_TOKEN_SECRET` i błędy startu opisuje [README serwera](packages/server/README.md). |
 | `AUTOSCORE_API_URL` | `http://localhost:3000` | Adres serwera, na który proxy Vite przekazuje `/api`. |
-| `AUTOSCORE_MATCH_LOCK_MINUTES` | `5` | Ile minut po rzutce kończącej grę da się jeszcze cofać. `0` zamyka grę od razu. Wartość spoza samych cyfr albo większa niż `525600` (rok) zatrzymuje start z błędem `Invalid AUTOSCORE_MATCH_LOCK_MINUTES`. |
+| `AUTOSCORE_MATCH_LOCK_MINUTES` | `5` | Ile minut po wpisie kończącym grę (rzutce albo weryfikacji) da się jeszcze cofać i oznaczać rzutki. `0` zamyka grę od razu. Wartość spoza samych cyfr albo większa niż `525600` (rok) zatrzymuje start z błędem `Invalid AUTOSCORE_MATCH_LOCK_MINUTES`. |
+| `AUTOSCORE_PENDING_CONFIDENCE` | `0.8` | Próg pewności trafienia. Rzutka z `confidence` poniżej progu czeka na weryfikację (`pending`). Pusta wartość daje domyślny próg, `0` wyłącza czekanie. Wartość inna niż liczba dziesiętna od 0 do 1 (na przykład `0.65` albo `1`) zatrzymuje start z błędem `Invalid AUTOSCORE_PENDING_CONFIDENCE`. |
+| `AUTOSCORE_PHOTOS_DIR` | `autoscore-photos` | Katalog na zdjęcia tarczy z telefonu, względny wobec katalogu, w którym działa proces serwera. Pusta wartość daje domyślny katalog. |
+| `AUTOSCORE_PHOTOS_MAX_MB` | `500` | Limit miejsca na zdjęcia w MB. Po jego przekroczeniu serwer usuwa najstarsze zdjęcia. Wartość spoza samych cyfr, `0` albo większa niż `1000000` zatrzymuje start z błędem `Invalid AUTOSCORE_PHOTOS_MAX_MB`. |
 
 `PORT` musi składać się z samych cyfr i nie przekraczać 65535. Inaczej serwer kończy pracę przy starcie z błędem `Invalid PORT`. Po zmianie `PORT` ustaw `AUTOSCORE_API_URL` na ten sam port, na przykład:
 
@@ -98,6 +141,7 @@ Front ma trasy w hashu adresu. Nieznana trasa przekierowuje na `#/`. Kolumna „
 | `#/stats/:playerId` | Karta gracza | tak |
 | `#/history` | Historia gier | tak |
 | `#/settings` | Ustawienia urządzenia | tak |
+| `#/calibration` | Kalibracja z pliku | tak |
 | `#/tournaments` | Zakończone turnieje. Trwający turniej przekierowuje na swój ekran | tak |
 | `#/tournaments/new` | Kreator turnieju | tak |
 | `#/tournaments/:id` | Turniej: tabela, drabinka, kolejka meczów i statystyki | tak |
@@ -105,6 +149,7 @@ Front ma trasy w hashu adresu. Nieznana trasa przekierowuje na `#/`. Kolumna „
 | `#/tournaments/:id/tv` | Widok TV turnieju | tak |
 | `#/t/:id` | Publiczny podgląd turnieju, tylko do odczytu | nie |
 | `#/t/:id/matches/:matchId` | Publiczny mecz turnieju | nie |
+| `#/camera` | Telefon jako kamera: parowanie kodem, kreator i tryb pracy | nie, telefon dostaje token kamery z kodu |
 
 ## API w skrócie
 
@@ -116,12 +161,16 @@ Typy żądań, odpowiedzi i wiadomości są zdefiniowane tylko w [packages/schem
 | `POST` | `/players` | Nowy gracz (`CreatePlayerRequest`: `name` 1-40 znaków po obcięciu spacji, opcjonalny `avatar` (dokładnie jedno emoji, np. 🎯, 👍🏽 albo 🇵🇱; tekst daje 400), opcjonalny `color` 1-16, `guest` domyślnie `false`). Bez `color` gracz dostaje stały kolor wyliczony z `id`. Odpowiedź 201 z `Player`. Imię zajęte przez innego zapisanego, niezarchiwizowanego gracza daje 409 `player_name_taken` (nie dotyczy gości). |
 | `POST` | `/matches` | Nowa gra (`CreateMatchRequest`, rodzaj w polu `type`). Odpowiedź 201 z `MatchSnapshot`. |
 | `GET` | `/matches` | Lista gier (`MatchListItem`). Parametry: `status=unfinished`, `playerId`, `type` i `tournamentId`, łączone przez AND. Nieznany `tournamentId` daje pustą listę. Niepoprawna wartość parametru daje 400 `invalid_request`. |
-| `GET` | `/matches/:id` | Bieżący stan gry (`MatchSnapshot`). |
-| `POST` | `/matches/:id/throws` | Rzutka (`HitEvent`). Odpowiedź 201 z `{ throw, events, state }`. |
+| `GET` | `/matches/:id` | Bieżący stan gry (`MatchSnapshot`). Token kamery działa tylko na aktywnej grze kamery (tej z `GET /cameras/:cameraId/active-match`), a na każdej innej, także zakończonej, dostaje 403 `camera_forbidden`. |
+| `POST` | `/matches/:id/throws` | Rzutka (`HitEvent`). Odpowiedź 201 z `{ throw, events, state }`. Rzutka z `confidence` poniżej `AUTOSCORE_PENDING_CONFIDENCE` czeka na weryfikację: tura się nie zamyka, a `events` są puste do czasu weryfikacji. Czwarta rzutka, gdy w turze czekają rzutki, daje 409 `turn_pending`. Opcjonalne `photoId` łączy rzutkę ze zdjęciem lotki z telefonu. Token kamery działa tylko na aktywnej grze kamery (inna daje 403 `camera_forbidden`) i tylko ze źródłem `phone-<id kamery>` (inne daje 400 `source_mismatch`). Kamera z wyłączonym przełącznikiem „Rzuty z kamery” dostaje 409 `camera_hits_off`. |
+| `GET` | `/matches/:id/throws/:throwId/photo` | Zdjęcie lotki rzutki (`image/jpeg`), czyli zdjęcie o `photoId` tej rzutki. Rzutka bez `photoId`, zdjęcie, które jeszcze nie doszło albo zostało usunięte, zdjęcie innej gry i nieznana gra albo rzutka dają 404 `not_found`, serwer bez katalogu zdjęć 503 `photos_disabled`. Token kamery działa tylko na aktywnej grze kamery. |
+| `POST` | `/matches/:id/throws/:throwId/flag` | Oznaczenie rzutki ostatniej tury do weryfikacji przez gracza (`reason: "manual"`). Body jest opcjonalne (`CommandRequest`: `{ expectedSeq }`). Odpowiedź 200 z `{ throw, events, state }` (`ReviewResult`, `events` zawsze puste). Oznaczenie liczonej rzutki cofa ją i późniejsze rzutki tury do oczekiwania, więc może otworzyć zamkniętą turę, wygrany leg albo zakończoną grę. W zakończonej grze działa do `editableUntil`, a w meczu turnieju tylko do startu meczu zależnego od jego wyniku, jak cofnięcie. Rzutka z innej tury albo nieliczona daje 409 `throw_not_flaggable`, rzutka już czekająca 409 `throw_already_pending`. |
+| `POST` | `/matches/:id/throws/:throwId/verify` | Weryfikacja rzutki czekającej na weryfikację (`VerifyThrowRequest`: `{ segment, multiplier, expectedSeq? }`). Odpowiedź 200 z `ReviewResult`, w którym `events` to zdarzenia doliczone tą weryfikacją. Rzutka dostaje podaną wartość, a czekające za nią rzutki tury liczą się po kolei. Gdy któraś zamknie turę (bust, zamknięcie lega albo trzecia rzutka), dalsze czekające nie liczą się wcale (`scoring: "void"`). Rzutka, która nie czeka na weryfikację, daje 409 `throw_not_pending`. Dwie weryfikacje tej samej rzutki naraz, na przykład z laptopa i z telefonu, idą po kolei: pierwsza wygrywa, druga dostaje 409 `throw_not_pending`. Token kamery działa tylko na aktywnej grze kamery, a na innej dostaje 403 `camera_forbidden` i serwer nic nie zapisuje. |
+| `GET` | `/matches/:id/review-queue` | Rzutki czekające na weryfikację w kolejności z logu (`ReviewQueue`: `{ matchId, eventSeq, throws }`). |
 | `POST` | `/matches/:id/checkout-attempts` | Próba w treningu checkoutów (`CheckoutAttemptRequest`: `{ success }`). Odpowiedź 201 z `MatchSnapshot`. Po udanej próbie `checkouts` ma nowy cel, po nieudanej ten sam. Sesje zapisane przed wprowadzeniem tej zasady dostają nowy cel po każdej próbie. Inna gra daje 409 `not_checkouts`, zakończony trening 409 `practice_ended`, a porzucony 409 `match_abandoned`. |
 | `POST` | `/matches/:id/checkout-skips` | Pominięcie celu w treningu checkoutów: nowy cel bez próby. Body jest opcjonalne (`CommandRequest`: `{ expectedSeq }`, patrz niżej). Odpowiedź 201 z `MatchSnapshot`, w którym `attempts`, `successes` i `history` się nie zmieniają, a `skips` rośnie o 1. Błędy jak przy próbie, nieznana gra daje 404 `not_found`. |
-| `POST` | `/matches/:id/rest-miss` | Miss na resztę tury rzucającego (`RestMissRequest`: `{ eventId, expectedSeq? }`). Zapisuje 3, 2 albo 1 rzutkę (przy 0, 1 albo 2 rzutkach w turze) w jednej transakcji, ze `source: "rest-miss"`. Pierwsza dostaje `eventId` z żądania. Odpowiedź 201 z `{ throws, events, state }` (`RestMissResult`). Ponowne wysłanie tego samego `eventId` daje 200 z `throws: []`. Błędy jak przy rzutce: zakończona gra daje 409 `match_finished`, trening checkoutów 409 `throws_not_allowed`. |
-| `POST` | `/matches/:id/undo` | Cofnięcie ostatniej rzutki. Body jest opcjonalne (`CommandRequest`: `{ expectedSeq }`, patrz niżej). Odpowiedź 200 z `{ undoneThrowId, state }`. W zakończonej grze działa do `editableUntil` ze stanu gry (`finishedAt` plus `AUTOSCORE_MATCH_LOCK_MINUTES`), potem daje 409 `match_locked`. W meczu turnieju cofnięcie rzutki, która zakończyła mecz, daje 409 `match_locked` także przed `editableUntil`, gdy zaczął się już mecz zależny od jego wyniku (w grupie z play-off każdy mecz drabinki, w pucharze kolejne mecze drabinki). `editableUntil` tego nie uwzględnia. W treningu checkoutów cofa ostatnią próbę albo ostatnie pominięcie, przywraca poprzedni cel i zwraca `undoneThrowId: null`. |
+| `POST` | `/matches/:id/rest-miss` | Miss na resztę tury rzucającego (`RestMissRequest`: `{ eventId, expectedSeq? }`). Zapisuje 3, 2 albo 1 rzutkę (przy 0, 1 albo 2 rzutkach w turze) w jednej transakcji, ze `source: "rest-miss"`. Pierwsza dostaje `eventId` z żądania. Odpowiedź 201 z `{ throws, events, state }` (`RestMissResult`). Ponowne wysłanie tego samego `eventId` daje 200 z `throws: []`. Błędy jak przy rzutce: zakończona gra daje 409 `match_finished`, trening checkoutów 409 `throws_not_allowed`. Gdy w turze czeka rzutka do weryfikacji, daje 409 `turn_pending`. |
+| `POST` | `/matches/:id/undo` | Cofnięcie ostatniej rzutki w kolejności z logu, także czekającej na weryfikację albo nieliczonej. Body jest opcjonalne (`CommandRequest`: `{ expectedSeq }`, patrz niżej). Odpowiedź 200 z `{ undoneThrowId, state }`. W zakończonej grze działa do `editableUntil` ze stanu gry (`finishedAt` plus `AUTOSCORE_MATCH_LOCK_MINUTES`), potem daje 409 `match_locked`. W meczu turnieju cofnięcie rzutki, która zakończyła mecz, daje 409 `match_locked` także przed `editableUntil`, gdy zaczął się już mecz zależny od jego wyniku (w grupie z play-off każdy mecz drabinki, w pucharze kolejne mecze drabinki). `editableUntil` tego nie uwzględnia. W treningu checkoutów cofa ostatnią próbę albo ostatnie pominięcie, przywraca poprzedni cel i zwraca `undoneThrowId: null`. |
 | `GET` | `/matches/:id/summary` | Podsumowanie gry (`MatchSummary`). Każdy wygrany leg w `legs` ma `durationMs`: czas od pierwszej do zamykającej rzutki lega w milisekundach, bez przerw między porzuceniem a wznowieniem. Zabawa ma pustą listę `legs`. Nieznana gra daje 404 `not_found`. |
 | `GET` | `/matches/:id/legs` | Historia legów meczu 1v1, także turniejowego (`MatchLegs`). Jeden leg na każdy `legIndex` od 0 do bieżącego lega: zaczynający (`starterId`, na przemian od wylosowanego gracza), zwycięzca, zamknięcie i rzutki zwycięzcy (`null` w legu bez zwycięzcy), średnia i rzutki obu graczy w legu oraz zamknięte tury (`LegTurn`). Średnia lega liczy zamknięte tury gracza, a bust liczy rzutki za 0 punktów, więc w wygranym legu równa się średniej z `GET /matches/:id/summary`. Otwarta tura jest tylko w `currentDarts` stanu gry. Po wygranym legu trwającego meczu następny leg ma `turns: []`. Porzucony mecz zwraca to, co ma, z `finished: false`. Zabawa i trening dają 409 `not_a_match`, nieznana gra 404 `not_found`. |
 | `GET` | `/players/:id/stats` | Statystyki gracza (`PlayerStats`), w tym `winRate` (procent wygranych z ukończonych meczów 1v1 i gier w zabawie, z jednym miejscem po przecinku, `null` bez ukończonych gier) i `t20Hits` (trafienia T20 w zamkniętych turach, także z bustem). Parametry: `type` (`all`, `match`, `casual`, `practice` albo `tournament`, domyślnie `all`) i `period` (`7d`, `30d` albo `all`, domyślnie `all`). `7d` i `30d` liczą tylko gry z `createdAt` nie starszym niż zegar serwera minus 7 albo 30 dni. `match` obejmuje wszystkie mecze 1v1, także turniejowe, a `tournament` tylko mecze 1v1 z turniejów. Odpowiedź ma pola `filter` i `period`. Nieznana wartość parametru daje 400 `invalid_request`, nieznany gracz 404 `not_found`. |
@@ -142,7 +191,21 @@ Typy żądań, odpowiedzi i wiadomości są zdefiniowane tylko w [packages/schem
 | `GET` | `/public/tournaments/:id` | Publiczny widok turnieju (`PublicTournamentView`), bez tokenu. Gracze mają tylko imię, avatar emoji i kolor. Nieznane id, wyłączone udostępnianie i zarchiwizowany turniej dają tę samą odpowiedź 404 `not_found`. |
 | `GET` | `/public/tournaments/:id/stats` | Publiczne statystyki turnieju (`PublicTournamentStats`), bez tokenu. Ta sama odpowiedź 404 co wyżej. |
 | `GET` | `/public/tournaments/:id/matches/:matchId` | Publiczny mecz turnieju (`PublicTournamentMatch`: stan meczu, `MatchSummary` i `MatchLegs`), bez tokenu. Mecz spoza turnieju i nieznany mecz też dają tę samą odpowiedź 404. Trzy publiczne trasy mają limit 300 żądań na minutę z jednego adresu klienta, licząc też odpowiedzi 404. Ponad limit odpowiedź to 429 `too_many_requests` z `Retry-After`. Udane odpowiedzi są pamiętane do 5 s, a każda zmiana turnieju rozsyłana przez serwer od razu je czyści. |
-| WebSocket | `/matches/:id/live` | Strumień stanu i zdarzeń jednej gry. |
+| `POST` | `/cameras/pairing` | Jednorazowy kod parowania telefonu jako kamery. Odpowiedź 201 z `CameraPairingCode` (`code`, `expiresAt`). Kod jest ważny 5 minut. Nowy kod unieważnia poprzedni, niewykorzystany. |
+| `POST` | `/cameras/pair` | Telefon wymienia kod na token urządzenia (`PairCameraRequest`: `code`, opcjonalne `name` 1-40 znaków). Nie wymaga tokenu. Odpowiedź 201 z `PairCameraResponse` (`token`, `camera`). Nieznany, przeterminowany albo zużyty kod daje 401 `invalid_pairing_code`. Po 10 nieudanych próbach w ciągu minuty z jednego adresu 429 `too_many_attempts` z `Retry-After`. |
+| `GET` | `/cameras` | Lista sparowanych, nieodłączonych telefonów (`Camera`) z czasem parowania i ostatniego kontaktu oraz przełącznikiem `liveHits`, od najstarszego. |
+| `PATCH` | `/cameras/:cameraId` | Przełącznik „Rzuty z kamery” (`UpdateCameraRequest`: `{ liveHits }`). Odpowiedź 200 z `Camera`. Nowy telefon ma go włączonego. Body niezgodne ze schematem daje 400 `invalid_request`, nieznana albo odłączona kamera 404 `not_found`. Tylko token aplikacji. |
+| `GET` | `/cameras/me` | Kamera, do której należy token urządzenia (`Camera`). Bez tokenu kamery albo z tokenem aplikacji daje 401 `unauthorized`. |
+| `DELETE` | `/cameras/:cameraId` | Odłączenie telefonu. Odpowiedź 204 bez body. Token tej kamery od razu przestaje działać. Nieznane albo już odłączone id daje 404 `not_found`. |
+| `GET` | `/cameras/:cameraId/calibration` | Aktualna kalibracja tarczy kamery (`CameraCalibration`), czyli ostatnio zapisana. Token kamery działa tylko na własnym id, na innym daje 403 `camera_forbidden`. Nieznana albo odłączona kamera i kamera bez kalibracji dają 404 `not_found`. |
+| `PUT` | `/cameras/:cameraId/calibration` | Zapis kalibracji tarczy (`CameraCalibration`: `imageWidth`, `imageHeight` i 4 punkty w obrazie). Odpowiedź 200 z zapisaną kalibracją. Każdy zapis dopisuje nowy wiersz, poprzednie zostają. Body niezgodne ze schematem daje 400 `invalid_request`, nieznana albo odłączona kamera 404 `not_found`, a token innej kamery 403 `camera_forbidden`. |
+| `GET` | `/cameras/:cameraId/active-match` | Gra, którą telefon fotografuje (`CameraActiveMatch`): najpóźniej zmieniona gra w trakcie (`{ "match": { "id": … }, "liveHits": true }`, gdzie `liveHits` to przełącznik „Rzuty z kamery”), bez treningu checkoutów i Free run. Bez takiej gry `{ "match": null, "liveHits": … }`. `liveHits` jest w odpowiedzi zawsze. Token kamery działa tylko na własnym id. Nieznana albo odłączona kamera daje 404 `not_found`. |
+| `POST` | `/cameras/:cameraId/photos` | Zdjęcie tarczy z telefonu (`UploadCameraPhotoRequest`: `photoId`, `matchId`, `series` od 1 przez całą grę, `dart` 0-3 w serii, `takenAt`, kalibracja wycinka i JPEG w base64 do 2 MiB, bok do 1024 px). Odpowiedź 201 z `CameraPhoto`. Ponowne wysłanie tego samego `photoId` z tej samej kamery daje 200 z zapisanym zdjęciem i niczego nie zapisuje, z innej kamery 409 `photo_conflict`. Plik, który nie jest JPEG-iem, albo rozmiar inny niż w kalibracji daje 400 `invalid_photo`, nieznana gra 404 `not_found`, trening checkoutów 409 `throws_not_allowed`, a serwer bez katalogu zdjęć 503 `photos_disabled`. Zakończona albo porzucona gra przyjmuje zdjęcia. Body ponad 3 MiB daje 400 `invalid_request`. |
+| `GET` | `/cameras/:cameraId/photos` | Licznik zdjęć kamery (`CameraPhotoSummary`: `photos`, `labelled`, `bytes`), bez zdjęć usuniętych przez limit, sprzątanie albo usunięcie eksportu. `labelled` to liczba zdjęć lotek z etykietą rzutki, czyli zdarzeń eksportu, gdy wszystkie ich pliki są na dysku. Tylko token aplikacji. |
+| `GET` | `/cameras/:cameraId/photos/export` | Oznaczone zdjęcia kamery jako ZIP (`application/zip`, plik `autoscore-photos-<cameraId>.zip`) w formacie sesji `/fixtures`: katalog na grę i kalibrację wycinka z `labels.json`, `calibration.json` i zdjęciami `tNNN-dD.jpg`. Etykiety mają tylko zakończone gry, w których serie zdjęć zgadzają się z turami (opis w README serwera). Bez oznaczonych zdjęć pusty ZIP. Nagłówek `x-autoscore-export-id` niesie id zapisu eksportu, który pamięta zdjęcia z pliku. Serwer bez katalogu zdjęć daje 503 `photos_disabled`. Tylko token aplikacji. |
+| `GET` | `/cameras/:cameraId/photos/exports/:exportId` | Zapis eksportu (`CameraPhotoExport`: `id`, `cameraId`, `createdAt`, `photos`, `bytes`). `photos` i `bytes` liczą zdjęcia eksportu, które są jeszcze na serwerze. Nieznany eksport, id w złym formacie i eksport innej kamery dają 404 `not_found`, serwer bez katalogu zdjęć 503 `photos_disabled`. Tylko token aplikacji. |
+| `DELETE` | `/cameras/:cameraId/photos/exports/:exportId` | Usuwa z serwera zdjęcia eksportu, których jeszcze nie usunięto. Odpowiedź 200 z `CameraPhotoExportDeletion` (`photos`, `bytes` zwolnione tym wywołaniem). Ponowne usunięcie daje 200 z zerami. Zdjęcia spoza eksportu zostają. Błędy jak w `GET` tego adresu. Tylko token aplikacji. |
+| WebSocket | `/matches/:id/live` | Strumień stanu i zdarzeń jednej gry. Token kamery działa tylko na aktywnej grze kamery. |
 | WebSocket | `/tournaments/:id/live` | Widok jednego turnieju (`tournament_updated`). |
 
 Rodzaje gry w `POST /matches`:
@@ -174,14 +237,17 @@ Okres statystyk (`period`): `7d` i `30d` liczą tylko gry, których `createdAt` 
 - `segment`: 0-20 albo 25. `multiplier`: 0-3.
 - `confidence`: liczba od 0 do 1.
 - `detectedAt`: data ISO w UTC zakończona `Z`. Przesunięcie strefy, na przykład `+02:00`, jest odrzucane.
+- `review` (opcjonalne, od detektora): `reason` (`low_confidence`, `near_wire`, `detector_disagreement` albo `occlusion`), `candidates` (najwyżej 10 odczytów z `probability` od 0 do 1, domyślnie pusta lista), opcjonalne `frames` (`before` i `after`, ścieżki względne bez `..`) i opcjonalne `tip` (`{ x, y }` w pikselach). Serwer zapisuje je przy rzutce.
+
+Rzutka z `confidence` poniżej `AUTOSCORE_PENDING_CONFIDENCE` (domyślnie 0.8) czeka na weryfikację. Serwer oznacza ją w logu z powodem z `review.reason` albo `low_confidence` i aktorem `system`. Rzutka na progu i powyżej liczy się od razu, nawet z `review`. Stan gry pokazuje rzutki ostatniej tury w `lastTurnThrows` (status `pending` albo `confirmed`, liczenie `counted`, `waiting` albo `void`), a `awaitingReview` mówi, czy któraś czeka.
 
 Kodowanie: miss to `segment: 0, multiplier: 0`. Outer Bull to `segment: 25, multiplier: 1` (25 pkt). Bull to `segment: 25, multiplier: 2` (50 pkt, liczy się jako double). `segment: 25, multiplier: 3` jest odrzucane.
 
 ### Idempotencja i błędy
 
-Ponowne wysłanie rzutki z tym samym `eventId` do tej samej gry daje 200 z zapisaną rzutką i `events: []`, jeśli `source`, `sequence`, `segment`, `multiplier`, `confidence` i `detectedAt` są takie same jak w zapisanej rzutce. Inna treść daje 409 `event_id_conflict`. W obu przypadkach serwer nic nie zapisuje i nic nie wysyła przez WebSocket. Ponowne wysłanie `rest-miss` z tym samym `eventId` działa tak samo i daje 200 z `throws: []`. Cofnięcie jest nowym wpisem w logu. Wiersz rzutki zostaje w bazie.
+Ponowne wysłanie rzutki z tym samym `eventId` do tej samej gry daje 200 z zapisaną rzutką i `events: []`, jeśli `source`, `sequence`, `segment`, `multiplier`, `confidence`, `detectedAt`, `review` i `photoId` są takie same jak w zapisanej rzutce. Brak `photoId` po jednej stronie i jego obecność po drugiej to inna treść. Powtórzona rzutka do weryfikacji nie dostaje drugiego oznaczenia. Inna treść daje 409 `event_id_conflict`. W obu przypadkach serwer nic nie zapisuje i nic nie wysyła przez WebSocket. Ponowne wysłanie `rest-miss` z tym samym `eventId` działa tak samo i daje 200 z `throws: []`. Cofnięcie jest nowym wpisem w logu. Wiersz rzutki zostaje w bazie.
 
-Trzynaście komend przyjmuje opcjonalne `expectedSeq`: cofnięcie, próba i pominięcie checkoutu, `rest-miss`, porzucenie (`POST /matches/:id/abandon`, `AbandonMatchRequest`), wznowienie (`POST /matches/:id/resume`), koniec treningu (`POST /matches/:id/end`) oraz w turnieju ponowne losowanie, start meczu, archiwizacja, wycofanie gracza, korekta wyniku i udostępnianie (`POST /tournaments/:id/sharing`, `SharingRequest`). `expectedSeq` to ostatni `eventSeq`, który widział klient. Inna wartość niż bieżący `eventSeq` gry daje 409 `stale_state` z bieżącym stanem, a serwer nic nie zapisuje i nic nie wysyła przez WebSocket. Bez `expectedSeq` komenda działa na bieżącym stanie, więc dwa cofnięcia z rzędu zdejmują dwie rzutki. Cofnięcie, wznowienie, koniec treningu, pominięcie checkoutu i trzy komendy turnieju czytają body jako JSON przy każdym `content-type`. Pusty albo niepoprawny JSON i wartość, która nie jest obiektem, znaczą brak body. Obiekt z niepoprawnym `expectedSeq`, na przykład `-1` albo `"3"`, daje 400 `invalid_request`. Kolejność sprawdzeń: błąd body (400), nieznana gra (404), błędy, które nie zależą od logu (`not_checkouts`, `not_practice`, `not_a_participant`, `throws_not_allowed`), w `rest-miss` ponowne wysłanie, potem `stale_state`, a na końcu błędy zależne od logu, na przykład `match_finished` albo `nothing_to_undo`. Dlatego powtórzony `rest-miss` daje 200 także z nieaktualnym `expectedSeq`.
+Piętnaście komend przyjmuje opcjonalne `expectedSeq`: cofnięcie, próba i pominięcie checkoutu, `rest-miss`, porzucenie (`POST /matches/:id/abandon`, `AbandonMatchRequest`), wznowienie (`POST /matches/:id/resume`), koniec treningu (`POST /matches/:id/end`), oznaczenie i weryfikacja rzutki oraz w turnieju ponowne losowanie, start meczu, archiwizacja, wycofanie gracza, korekta wyniku i udostępnianie (`POST /tournaments/:id/sharing`, `SharingRequest`). `expectedSeq` to ostatni `eventSeq`, który widział klient. Inna wartość niż bieżący `eventSeq` gry daje 409 `stale_state` z bieżącym stanem, a serwer nic nie zapisuje i nic nie wysyła przez WebSocket. Bez `expectedSeq` komenda działa na bieżącym stanie, więc dwa cofnięcia z rzędu zdejmują dwie rzutki. Cofnięcie, wznowienie, koniec treningu, pominięcie checkoutu, oznaczenie rzutki i trzy komendy turnieju czytają body jako JSON przy każdym `content-type`. Pusty albo niepoprawny JSON i wartość, która nie jest obiektem, znaczą brak body. Obiekt z niepoprawnym `expectedSeq`, na przykład `-1` albo `"3"`, daje 400 `invalid_request`. Kolejność sprawdzeń: błąd body (400), nieznana gra (404), błędy, które nie zależą od logu (`not_checkouts`, `not_practice`, `not_a_participant`, `throws_not_allowed`), w `rest-miss` ponowne wysłanie, przy oznaczeniu i weryfikacji rzutka spoza logu tej gry (404), potem `stale_state`, a na końcu błędy zależne od logu, na przykład `match_finished`, `turn_pending` albo `nothing_to_undo`. Oznaczenie i weryfikacja sprawdzają je w kolejności `practice_ended`, `match_abandoned`, `match_locked`, a potem błędy silnika (`throw_not_flaggable`, `throw_already_pending`, `throw_not_pending`). Dlatego powtórzony `rest-miss` daje 200 także z nieaktualnym `expectedSeq`.
 
 W komendach turnieju `expectedSeq` porównujemy z `eventSeq` widoku turnieju, czyli najwyższym `seq` logu turnieju. Rzutki w meczach turnieju go nie zmieniają. `stale_state` ma wtedy pole `tournament` z bieżącym widokiem zamiast `state` (`TournamentStaleStateError`). Kolejność sprawdzeń: błąd body (400), nieznany turniej (404), przy starcie meczu ponowny start, przy wycofaniu gracz spoza turnieju (400 `not_a_participant`), potem `stale_state`, `tournament_archived`, a na końcu pozostałe błędy. Dlatego powtórzony start meczu daje 200 także z nieaktualnym `expectedSeq`. Przy wycofaniu te pozostałe błędy to kolejno `tournament_finished` i `already_withdrawn`. Przy korekcie to nieznany mecz (404), `fixture_not_finished`, `invalid_result` i `dependent_started`.
 
@@ -194,7 +260,11 @@ Każdy błąd ma postać `{ "error": "<kod>", "message": "<opis>" }` (`ApiError`
 | `unknown_player` | 400 | `playerIds` zawiera nieznanego gracza. |
 | `archived_player` | 400 | `playerIds` nowego turnieju zawiera zarchiwizowanego gracza. |
 | `match_mismatch` | 400 | `matchId` w body różni się od `:id` w adresie. |
-| `not_found` | 404 | Nieznana gra (GET, rzutka, cofnięcie), nieznany turniej albo mecz turnieju, albo nieznana ścieżka. |
+| `source_mismatch` | 400 | Rzutka z tokenem kamery, której `source` nie jest `phone-<id tej kamery>`. |
+| `invalid_photo` | 400 | Zdjęcie z telefonu nie jest JPEG-iem albo ma inny rozmiar niż kalibracja wycinka. |
+| `invalid_pairing_code` | 401 | Kod parowania kamery jest nieznany, przeterminowany albo już użyty. |
+| `camera_forbidden` | 403 | Token kamery na trasie, która nie jest trasą kamery, albo na trasie innej kamery. Działa tylko na `GET /cameras/me`, `GET` i `PUT /cameras/:cameraId/calibration`, `GET /cameras/:cameraId/active-match` i `POST /cameras/:cameraId/photos` własnej kamery, na `GET /matches/:id`, `POST /matches/:id/throws`, `GET /matches/:id/throws/:throwId/photo` i `POST /matches/:id/throws/:throwId/verify` aktywnej gry kamery i na trasach publicznych. Inna gra daje 403. Oznaczenie rzutki, kolejka weryfikacji, przełącznik „Rzuty z kamery”, licznik, eksport i usuwanie zdjęć są tylko dla tokenu aplikacji. |
+| `not_found` | 404 | Nieznana gra (GET, rzutka, cofnięcie, zdjęcie z telefonu, zdjęcie lotki), rzutka bez zdjęcia lotki, rzutka spoza logu gry przy oznaczeniu i weryfikacji, nieznany turniej albo mecz turnieju, nieznana albo odłączona kamera na trasach kamery, kamera bez kalibracji, nieznany eksport zdjęć albo eksport innej kamery, albo nieznana ścieżka. |
 | `tournament_active` | 409 | Nowy turniej, gdy inny trwa i nie jest zarchiwizowany. |
 | `tournament_started` | 409 | Ponowne losowanie po starcie pierwszego meczu turnieju. |
 | `fixture_not_ready` | 409 | Start meczu turnieju, który czeka na wyniki innych meczów, jest wolnym losem albo już ma wynik. |
@@ -208,34 +278,43 @@ Każdy błąd ma postać `{ "error": "<kod>", "message": "<opis>" }` (`ApiError`
 | `stale_state` | 409 | `expectedSeq` różni się od bieżącego `eventSeq` gry albo turnieju. Body ma pole `state` z bieżącym stanem gry albo `tournament` z bieżącym widokiem turnieju. Serwer nic nie zapisuje. |
 | `nothing_to_undo` | 409 | W logu nie ma rzutki do cofnięcia, a w treningu checkoutów próby ani pominięcia. |
 | `player_name_taken` | 409 | Imię zajęte przez innego zapisanego, niezarchiwizowanego gracza. Wielkość liter i nadmiarowe spacje się nie liczą. |
-| `match_locked` | 409 | Cofnięcie w zakończonej grze po `editableUntil` albo cofnięcie rzutki kończącej mecz turnieju, gdy zaczął się mecz zależny od jego wyniku. Serwer nic nie zapisuje. |
+| `match_locked` | 409 | Cofnięcie, oznaczenie albo weryfikacja w zakończonej grze po `editableUntil` albo cofnięcie lub oznaczenie rzutki w zakończonym meczu turnieju, gdy zaczął się mecz zależny od jego wyniku. Serwer nic nie zapisuje. |
+| `turn_pending` | 409 | Czwarta rzutka tury, gdy w turze czekają rzutki do weryfikacji, albo `rest-miss` lub koniec treningu, gdy któraś rzutka czeka. Serwer nic nie zapisuje. |
+| `throw_not_flaggable` | 409 | Oznaczenie rzutki spoza ostatniej tury, cofniętej albo nieliczonej (`void`). |
+| `throw_already_pending` | 409 | Oznaczenie rzutki, która już czeka na weryfikację. |
+| `throw_not_pending` | 409 | Weryfikacja rzutki, która nie czeka na weryfikację, także cofniętej albo już zweryfikowanej. |
 | `fixture_not_finished` | 409 | Korekta wyniku meczu turnieju, który nie ma wyniku z gry (czeka, jest gotowy, trwa, jest walkowerem albo wolnym losem). |
 | `invalid_result` | 400 | Korekta, w której zwycięzca nie ma dokładnie `legsToWin` legów meczu albo przegrany ma ich tyle samo lub więcej. |
 | `dependent_started` | 409 | Korekta wyniku meczu turnieju, od którego zależy mecz już rozpoczęty. |
 | `already_withdrawn` | 409 | Ponowne wycofanie tego samego gracza z turnieju. |
 | `tournament_finished` | 409 | Wycofanie gracza z zakończonego turnieju. |
 | `player_withdrawn` | 409 | Wznowienie porzuconego meczu turnieju, gdy jeden z jego graczy wycofał się z turnieju. |
+| `camera_hits_off` | 409 | Rzutka z telefonu, który ma wyłączony przełącznik „Rzuty z kamery”. |
+| `photo_conflict` | 409 | Zdjęcie z telefonu z `photoId`, który ma już zdjęcie innej kamery. |
 | `not_a_participant` | 400 | Porzucenie gry (`POST /matches/:id/abandon`) z `playerId` gracza, który w niej nie gra, albo wycofanie z turnieju gracza, który w nim nie gra. |
 | `too_many_requests` | 429 | Ponad 300 żądań na minutę z jednego adresu klienta do publicznych tras turnieju (`/public/tournaments/...`). Odpowiedź ma nagłówek `Retry-After` z liczbą sekund do ponownej próby. |
 | `internal_error` | 500 | Nieoczekiwany błąd serwera. |
+| `photos_disabled` | 503 | Zapis, eksport albo zapis eksportu (odczyt i usunięcie) zdjęć z telefonu na serwerze uruchomionym bez katalogu zdjęć. Serwer z `main.ts` zawsze ma katalog (`AUTOSCORE_PHOTOS_DIR`), więc ten kod daje tylko aplikacja zbudowana bez opcji `photos`, na przykład w testach. |
 
-Żądania POST z body muszą mieć nagłówek `content-type: application/json`. Bez niego curl wysyła dane formularza, a serwer odpowiada 400 `invalid_request` („Unsupported Media Type”). Cofnięcie, wznowienie, koniec treningu, pominięcie checkoutu oraz ponowne losowanie, start meczu i archiwizacja turnieju działają z tym nagłówkiem i bez niego.
+Żądania POST z body muszą mieć nagłówek `content-type: application/json`. Bez niego curl wysyła dane formularza, a serwer odpowiada 400 `invalid_request` („Unsupported Media Type”). Cofnięcie, wznowienie, koniec treningu, pominięcie checkoutu, oznaczenie rzutki oraz ponowne losowanie, start meczu i archiwizacja turnieju działają z tym nagłówkiem i bez niego.
 
 ### WebSocket
 
 Adres bezpośredni: `ws://localhost:3000/matches/:id/live`. Przez proxy frontu: `/api/matches/:id/live`.
 
 - Po połączeniu serwer wysyła jedno `state_updated` z bieżącym stanem.
-- Po każdej nowej rzutce z `POST /matches/:id/throws`: `throw_registered`, potem zdarzenia domenowe, potem `state_updated`. Wszystkie mają ten sam `eventSeq`.
+- Po każdej nowej rzutce z `POST /matches/:id/throws`: `throw_registered`, przy rzutce do weryfikacji `throw_flagged`, potem zdarzenia domenowe, potem `state_updated`. Wszystkie mają ten sam `eventSeq`, czyli `seq` ostatniego zapisanego wpisu. Rzutka do weryfikacji nie daje zdarzeń domenowych.
+- Po oznaczeniu rzutki: `throw_flagged`, potem `state_updated`, bez zdarzeń domenowych. Po weryfikacji: `throw_verified`, zdarzenia domenowe doliczone weryfikacją, osiągnięcia, potem `state_updated`. W obu paczkach wszystkie wiadomości mają ten sam `eventSeq`. `throw_flagged` i `throw_verified` niosą rzutkę jako `ReviewedThrow`. Przy dwóch weryfikacjach tej samej rzutki naraz `throw_verified` przychodzi raz, od tej, która wygrała.
 - Po `rest-miss`: jedno `throw_registered` na każdą zapisaną rzutkę, każde z `eventSeq` swojej rzutki, potem zdarzenia domenowe i `state_updated` z `eventSeq` ostatniej rzutki. Wcześniejszy `eventSeq` mają tylko `throw_registered` poprzednich rzutek.
 - W meczu 1v1 po zdarzeniach domenowych, a przed `state_updated`, mogą przyjść wiadomości `achievement` (rekord gracza albo pierwsza tura 100+, 120+, 140+ lub 180), z tym samym `eventSeq` co `state_updated`.
 - Po cofnięciu: `throw_undone`, potem `state_updated`. W treningu checkoutów po próbie, pominięciu i cofnięciu tylko `state_updated`.
 - Po wycofaniu gracza z turnieju mecz, który to wycofanie porzuciło, dostaje `state_updated` z ustawionym `abandonment`. Mecz porzucony już wcześniej nie dostaje nic.
 - Nieznana gra: serwer zamyka połączenie z kodem 4404.
+- Telefon łączy się z tokenem kamery w wiadomości `auth`. Z ustawionym hasłem działa to tylko na kanale aktywnej gry kamery. Inna gra, kanał turnieju, nieznany i odłączony token zamykają połączenie z kodem 4401 bez żadnej wiadomości (szczegóły w README serwera).
 
 Zdarzenia domenowe: `turn_completed`, `bust`, `leg_won`, `match_won`, `player_finished`, `casual_finished`. Pełna unia wiadomości to `LiveMessage`.
 
-Turniej ma osobny kanał: `ws://localhost:3000/tournaments/:id/live` (przez proxy frontu `/api/tournaments/:id/live`), z tymi samymi zasadami połączenia i hasła co kanał gry. Jedyna wiadomość to `tournament_updated` z pełnym `TournamentView` (`TournamentLiveMessage`). Serwer wysyła ją po połączeniu, po każdej komendzie turnieju, która coś zapisała, i po każdej zmianie wygranych legów w meczu turnieju (wygrany leg albo cofnięcie rzutki, która go wygrała). Nieznany turniej zamyka połączenie z kodem 4404.
+Turniej ma osobny kanał: `ws://localhost:3000/tournaments/:id/live` (przez proxy frontu `/api/tournaments/:id/live`), z tymi samymi zasadami połączenia i hasła co kanał gry. Jedyna wiadomość to `tournament_updated` z pełnym `TournamentView` (`TournamentLiveMessage`). Serwer wysyła ją po połączeniu, po każdej komendzie turnieju, która coś zapisała, i po każdej zmianie wygranych legów w meczu turnieju (wygrany leg, także po weryfikacji, albo cofnięcie lub oznaczenie rzutki, która go wygrała). Nieznany turniej zamyka połączenie z kodem 4404.
 
 ### Przykład z curl
 
@@ -279,6 +358,7 @@ packages/
   server/   API REST i WebSocket, log zdarzeń w SQLite
   web/      front React (ekran startowy, ekran gry z klawiaturą, statystyki, historia, ustawienia, turnieje z widokiem TV i publicznym linkiem)
   audio/    głos i efekty dźwiękowe z wiadomości na żywo
+  vision/   detekcja: geometria tarczy, homografia, kalibracja, interfejs detektora i ewaluacja
 e2e/        testy end-to-end (Playwright) na konfiguracji produkcyjnej
 deploy/     skrypty wdrożenia i kopie zapasowe (opis w deploy/README.md)
 design/     tokeny motywu i makiety
@@ -286,9 +366,9 @@ spikes/     eksperymenty z kamerą, poza buildem i lintem
 rollout/    manifest planu PR-ów
 ```
 
-Pakiet `vision` i katalog `fixtures` dojdą w etapie 2 (kamera).
+Pakiet `vision` ma czysty kod do przeglądarki (model tarczy w mm, homografię, kalibrację, format klatki, interfejs `Detector` i baseline) oraz narzędzia Node do ewaluacji. Źródła klatek i katalog `fixtures` jeszcze nie istnieją.
 
-README pakietów: [engine](packages/engine/README.md), [schema](packages/schema/README.md), [server](packages/server/README.md), [web](packages/web/README.md), [audio](packages/audio/README.md).
+README pakietów: [engine](packages/engine/README.md), [schema](packages/schema/README.md), [server](packages/server/README.md), [web](packages/web/README.md), [audio](packages/audio/README.md), [vision](packages/vision/README.md).
 
 ## Komendy
 

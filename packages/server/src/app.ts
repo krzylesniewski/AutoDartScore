@@ -3,10 +3,13 @@ import type { TournamentLiveMessage } from '@autoscore/schema';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Kysely } from 'kysely';
 import { registerAccessControl } from './auth/access.js';
+import { hashCameraToken } from './auth/camera-token.js';
 import { createLoginLimiter } from './auth/login-limiter.js';
-import type { AuthConfig } from './config.js';
+import { createCameraPhotoService, type PhotoOptions } from './camera-photo-service.js';
+import { createPairingCodes } from './auth/pairing-codes.js';
+import { DEFAULT_PENDING_CONFIDENCE, type AuthConfig } from './config.js';
 import type { Database } from './db/database.js';
-import { toApiError } from './errors.js';
+import { HttpError, toApiError } from './errors.js';
 import { createLiveHub } from './live-hub.js';
 import { createMatchService } from './match-service.js';
 import { createPublicRateLimiter } from './public/rate-limiter.js';
@@ -14,6 +17,8 @@ import { createPublicResponseCache } from './public/response-cache.js';
 import { createPublicTournamentService } from './public-tournament-service.js';
 import { createReplayCache, REPLAY_CACHE_MAX_MATCHES } from './replay-cache.js';
 import { authRoutes } from './routes/auth.js';
+import { cameraPhotoRoutes } from './routes/camera-photos.js';
+import { cameraRoutes } from './routes/cameras.js';
 import { healthRoutes } from './routes/health.js';
 import { LIVE_MAX_PAYLOAD_BYTES, LIVE_MAX_PENDING_CONNECTIONS, liveRoutes } from './routes/live.js';
 import { matchRoutes } from './routes/matches.js';
@@ -24,6 +29,8 @@ import { tournamentRoutes } from './routes/tournaments.js';
 import { firstSegment, webAppRoutes } from './routes/web-app.js';
 import { createSerialQueue } from './serial-queue.js';
 import { createStatsService } from './stats-service.js';
+import { createCameraPhotoStore } from './store/camera-photo-store.js';
+import { createCameraStore } from './store/camera-store.js';
 import { createStore } from './store/store.js';
 import { createTournamentService } from './tournament-service.js';
 
@@ -39,8 +46,10 @@ export interface AppOptions {
   readonly liveMaxPendingConnections?: number;
   readonly livePingIntervalMs?: number;
   readonly webDir?: string | null; // katalog zbudowanego frontu. null wyłącza serwowanie plików
-  readonly matchLockMinutes?: number; // ile minut po ostatniej rzutce da się cofać w zakończonej grze. Domyślnie 5
+  readonly matchLockMinutes?: number; // ile minut po wpisie kończącym grę da się cofać i oznaczać rzutki. Domyślnie 5
+  readonly pendingConfidence?: number; // trafienie z niższym confidence czeka na weryfikację. Domyślnie DEFAULT_PENDING_CONFIDENCE
   readonly replayCacheSize?: number; // najwięcej gier w pamięci podręcznej odtworzeń. 0 ją wyłącza. Domyślnie REPLAY_CACHE_MAX_MATCHES
+  readonly photos?: PhotoOptions | null; // katalog i limit zdjęć z telefonu. null wyłącza zapis i eksport zdjęć. Domyślnie null
 }
 
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
@@ -57,7 +66,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   await app.register(websocket, { options: { maxPayload: LIVE_MAX_PAYLOAD_BYTES } });
   const auth = options.auth;
   const now = options.now ?? Date.now;
-  await registerAccessControl(app, { auth, corsOrigins: options.corsOrigins ?? null, now, webRoutes });
+  const cameras = createCameraStore(options.db);
+  await registerAccessControl(app, { auth, cameras, corsOrigins: options.corsOrigins ?? null, now, webRoutes });
 
   app.setErrorHandler((error, request, reply) => {
     const { statusCode, body } = toApiError(error);
@@ -73,6 +83,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const store = createStore(options.db);
   const cache = createReplayCache({ store, log: app.log, maxEntries: options.replayCacheSize ?? REPLAY_CACHE_MAX_MATCHES });
   const random = options.random ?? Math.random;
+  const matchLockMs = (options.matchLockMinutes ?? 5) * 60_000;
   // Jedna kolejka dla gier i turniejów, bez wielowejściowości. Zadanie trzymające klucze gier może czekać na klucz
   // turnieju, nigdy odwrotnie. Kilka kluczy gier bierzemy w kolejności posortowanych id. Inaczej dwa zadania
   // mogłyby czekać na siebie nawzajem.
@@ -93,7 +104,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     queue,
     random,
     now,
-    matchLockMs: (options.matchLockMinutes ?? 5) * 60_000,
+    matchLockMs,
+    pendingConfidence: options.pendingConfidence ?? DEFAULT_PENDING_CONFIDENCE,
     cache,
     logger: app.log,
     onLegsChanged: (match) => tournaments.matchLegsChanged(match),
@@ -104,7 +116,34 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     authRoutes(app, { auth, limiter: createLoginLimiter(now), now });
   }
   playerRoutes(app, store);
-  await matchRoutes(app, service);
+  // Osobny limiter, żeby nieudane logowania nie blokowały parowania i odwrotnie.
+  cameraRoutes(app, { store: cameras, codes: createPairingCodes(now), limiter: createLoginLimiter(now), now });
+  const cameraPhotos = createCameraPhotoService({
+    photos: createCameraPhotoStore(options.db),
+    cameras,
+    matches: service,
+    store,
+    cache,
+    options: options.photos ?? null,
+    matchLockMs,
+    now,
+  });
+  async function cameraMatchId(cameraId: string): Promise<string | null> {
+    try {
+      return (await cameraPhotos.activeMatch(cameraId)).match?.id ?? null;
+    } catch (error) {
+      if (error instanceof HttpError && error.statusCode === 404) {
+        return null;
+      }
+      throw error;
+    }
+  }
+  async function cameraMatchIdForToken(token: string): Promise<string | null> {
+    const camera = await cameras.findActiveByTokenHash(hashCameraToken(token));
+    return camera === null ? null : cameraMatchId(camera.id);
+  }
+  cameraPhotoRoutes(app, cameraPhotos, { cameraMatchId });
+  await matchRoutes(app, service, { cameraMatchId });
   await tournamentRoutes(app, tournaments);
   liveRoutes(
     app,
@@ -115,6 +154,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       authTimeoutMs: options.liveAuthTimeoutMs ?? 5000,
       pingIntervalMs: options.livePingIntervalMs ?? 30_000,
       maxPendingConnections: options.liveMaxPendingConnections ?? LIVE_MAX_PENDING_CONNECTIONS,
+      cameraMatchIdForToken,
     },
   );
   const stats = createStatsService({ store, cache, now });

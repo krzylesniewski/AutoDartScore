@@ -1,5 +1,5 @@
 import { LiveMessage } from '@autoscore/schema';
-import type { Achievement, Hit, HitEvent, LiveAuthMessage, MatchSnapshot, RestMissRequest } from '@autoscore/schema';
+import type { Achievement, Hit, HitEvent, LiveAuthMessage, MatchSnapshot, RestMissRequest, ReviewResult } from '@autoscore/schema';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { pl } from '../i18n/pl';
 import { liveSocketUrl } from './api-url';
@@ -9,15 +9,20 @@ import {
   StaleStateRequestError,
   abandonMatch,
   endPractice,
+  flagThrow,
+  getMatch,
   postCheckoutAttempt,
   postCheckoutSkip,
   postRestMiss,
   postThrow,
   resumeMatch,
   undo,
+  verifyThrow,
 } from './client';
+import type { ResolvedNotice } from '../game/resolved-notice';
 import { newEventId } from './event-id';
 import { handleUnauthorized, readToken } from './session';
+import { useFirstChoice } from './use-first-choice';
 
 export const MATCH_NOT_FOUND_CLOSE_CODE = 4404;
 export const UNAUTHORIZED_CLOSE_CODE = 4401;
@@ -37,7 +42,11 @@ export type MatchErrorCode =
   | 'resume_failed'
   | 'end_practice_failed'
   | 'checkout_attempt_failed'
-  | 'checkout_skip_failed';
+  | 'checkout_skip_failed'
+  | 'flag_failed'
+  | 'verify_failed'
+  | 'throw_already_resolved'
+  | 'turn_awaiting_review';
 
 const ERROR_TEXT: Record<MatchErrorCode, string> = {
   throw_failed: pl.throwFailed,
@@ -49,6 +58,10 @@ const ERROR_TEXT: Record<MatchErrorCode, string> = {
   end_practice_failed: pl.endPracticeFailed,
   checkout_attempt_failed: pl.checkoutAttemptFailed,
   checkout_skip_failed: pl.checkoutSkipFailed,
+  flag_failed: pl.flagFailed,
+  verify_failed: pl.verifyFailed,
+  throw_already_resolved: pl.throwAlreadyResolved,
+  turn_awaiting_review: pl.turnAwaitingReview,
 };
 
 export interface LastTurn {
@@ -80,6 +93,8 @@ export interface UseMatch {
   readonly busy: boolean;
   readonly connection: Connection;
   readonly notFound: boolean;
+  // Rzutka rozstrzygnięta na innym urządzeniu. Znika po RESOLVED_NOTICE_MS.
+  readonly resolved: ResolvedNotice | null;
   sendHit(hit: Hit): void;
   sendRestMiss(): void;
   sendUndo(): void;
@@ -88,13 +103,15 @@ export interface UseMatch {
   sendEndPractice(): void;
   sendCheckoutAttempt(success: boolean): void;
   sendCheckoutSkip(): void;
+  sendFlag(throwId: string): void;
+  sendVerify(throwId: string, hit: Hit): void;
 }
 
 function liveUrl(matchId: string): string {
   return liveSocketUrl(API_BASE, `/matches/${encodeURIComponent(matchId)}/live`, location);
 }
 
-function parseMessage(data: unknown): LiveMessage | null {
+export function parseMessage(data: unknown): LiveMessage | null {
   if (typeof data !== 'string') {
     return null;
   }
@@ -104,6 +121,10 @@ function parseMessage(data: unknown): LiveMessage | null {
   } catch {
     return null;
   }
+}
+
+function conflictCode(caught: unknown): string | null {
+  return caught instanceof ApiRequestError && caught.status === 409 ? caught.code : null;
 }
 
 function keypadHit(matchId: string, sequence: number, hit: Hit): HitEvent {
@@ -152,6 +173,8 @@ export function useMatch(matchId: string, onLiveMessage?: (message: LiveMessage)
   const epoch = useRef(0);
   const sequence = useRef(0);
   const liveListener = useRef(onLiveMessage);
+  const firstChoice = useFirstChoice(matchId);
+  const { liveMessage, verifying, verifyFailed, resolvedIn } = firstChoice;
 
   // Callback w refie, żeby nowa funkcja z renderu nie otwierała socketu od nowa.
   useEffect(() => {
@@ -204,6 +227,7 @@ export function useMatch(matchId: string, onLiveMessage?: (message: LiveMessage)
     }
 
     function handle(message: LiveMessage): void {
+      liveMessage(message, stateRef.current);
       switch (message.type) {
         case 'state_updated':
           acceptState(message.state);
@@ -226,6 +250,12 @@ export function useMatch(matchId: string, onLiveMessage?: (message: LiveMessage)
           break;
         case 'throw_undone':
           clearAchievements();
+          break;
+        // Oznaczona przez gracza rzutka przestaje się liczyć, więc jej osiągnięcia są już nieaktualne.
+        case 'throw_flagged':
+          if (message.throw.review?.flaggedBy === 'player') {
+            clearAchievements();
+          }
           break;
         default:
           break;
@@ -277,7 +307,7 @@ export function useMatch(matchId: string, onLiveMessage?: (message: LiveMessage)
       clearTimeout(achievementTimer.current);
       socket?.close();
     };
-  }, [matchId, acceptState, showBanner, showAchievement, clearAchievements]);
+  }, [matchId, acceptState, showBanner, showAchievement, clearAchievements, liveMessage]);
 
   // Komendy idą po kolei, więc szybkie stuknięcia docierają w kolejności stuknięć.
   // Nieudana rzutka podnosi epokę i odrzuca wszystko, co czekało za nią. Inaczej gracz zostałby z krótszą turą,
@@ -295,9 +325,10 @@ export function useMatch(matchId: string, onLiveMessage?: (message: LiveMessage)
     });
   }, []);
 
-  const failThrow = useCallback(() => {
+  // Serwer odrzuca rzutkę kodem 409 turn_pending, gdy tura ma już 3 rzutki, a część czeka na weryfikację.
+  const failThrow = useCallback((caught: unknown) => {
     epoch.current += 1;
-    setErrorCode('throw_failed');
+    setErrorCode(conflictCode(caught) === 'turn_pending' ? 'turn_awaiting_review' : 'throw_failed');
   }, []);
 
   const sendHit = useCallback(
@@ -308,8 +339,8 @@ export function useMatch(matchId: string, onLiveMessage?: (message: LiveMessage)
           const result = await withNetworkRetry(() => postThrow(matchId, event));
           setErrorCode(null);
           acceptState(result.state);
-        } catch {
-          failThrow();
+        } catch (caught) {
+          failThrow(caught);
         }
       });
     },
@@ -333,7 +364,7 @@ export function useMatch(matchId: string, onLiveMessage?: (message: LiveMessage)
   // expectedSeq pochodzi ze stanu w chwili wysłania, bo klawiatura nie czeka na odpowiedź i rzutka stuknięta tuż przed Resztą Miss zmienia eventSeq.
   const sendRestMiss = useCallback(() => {
     const clicked = stateRef.current;
-    if (!clicked) {
+    if (!clicked || clicked.awaitingReview) {
       return;
     }
     const playerId = clicked.currentPlayerId;
@@ -344,6 +375,7 @@ export function useMatch(matchId: string, onLiveMessage?: (message: LiveMessage)
       if (
         !start ||
         start.finished ||
+        start.awaitingReview ||
         start.status !== 'in_progress' ||
         start.currentPlayerId !== playerId ||
         start.currentDarts.length < dartsAtClick
@@ -360,7 +392,7 @@ export function useMatch(matchId: string, onLiveMessage?: (message: LiveMessage)
         if (acceptStale(caught)) {
           return;
         }
-        failThrow();
+        failThrow(caught);
       }
     });
   }, [matchId, enqueue, acceptState, acceptStale, failThrow]);
@@ -463,6 +495,57 @@ export function useMatch(matchId: string, onLiveMessage?: (message: LiveMessage)
     });
   }, [matchId, enqueue, acceptState, acceptStale]);
 
+  const sendReview = useCallback(
+    (send: () => Promise<ReviewResult>, failure: MatchErrorCode, known: Readonly<Partial<Record<string, MatchErrorCode>>>) => {
+      enqueue(async () => {
+        try {
+          const result = await send();
+          setErrorCode(null);
+          acceptState(result.state);
+        } catch (caught) {
+          const code = conflictCode(caught);
+          setErrorCode((code === null ? undefined : known[code]) ?? failure);
+        }
+      });
+    },
+    [enqueue, acceptState],
+  );
+
+  const sendFlag = useCallback(
+    (throwId: string) => {
+      sendReview(() => flagThrow(matchId, throwId), 'flag_failed', { match_locked: 'match_locked' });
+    },
+    [matchId, sendReview],
+  );
+
+  // throw_not_pending: rzutkę rozstrzygnięto albo cofnięto w międzyczasie, na przykład na innym ekranie.
+  // Świeży stan mówi, który to przypadek. Gdy pobranie się nie uda, sprawdzamy stan, który już jest.
+  const sendVerify = useCallback(
+    (throwId: string, hit: Hit) => {
+      verifying(throwId);
+      enqueue(async () => {
+        try {
+          const result = await verifyThrow(matchId, throwId, hit);
+          setErrorCode(null);
+          acceptState(result.state);
+        } catch (caught) {
+          verifyFailed(throwId);
+          const code = conflictCode(caught);
+          if (code !== 'throw_not_pending') {
+            setErrorCode(code === 'match_locked' ? 'match_locked' : 'verify_failed');
+            return;
+          }
+          const fetched = await getMatch(matchId).catch(() => null);
+          if (fetched) {
+            acceptState(fetched);
+          }
+          setErrorCode(resolvedIn(fetched ?? stateRef.current, throwId) ? null : 'throw_already_resolved');
+        }
+      });
+    },
+    [matchId, enqueue, acceptState, verifying, verifyFailed, resolvedIn],
+  );
+
   return {
     state,
     lastTurn,
@@ -473,6 +556,7 @@ export function useMatch(matchId: string, onLiveMessage?: (message: LiveMessage)
     busy,
     connection,
     notFound,
+    resolved: firstChoice.resolved,
     sendHit,
     sendRestMiss,
     sendUndo,
@@ -481,5 +565,7 @@ export function useMatch(matchId: string, onLiveMessage?: (message: LiveMessage)
     sendEndPractice,
     sendCheckoutAttempt,
     sendCheckoutSkip,
+    sendFlag,
+    sendVerify,
   };
 }
