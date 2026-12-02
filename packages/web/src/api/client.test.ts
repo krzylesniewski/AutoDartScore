@@ -5,6 +5,7 @@ import {
   matchLegs,
   publicTournamentMatch,
   publicTournamentView,
+  reviewedThrow,
   scoredTurns,
   snapshot,
   tournamentListItem,
@@ -19,6 +20,7 @@ import {
   archiveTournament,
   correctResult,
   createTournament,
+  flagThrow,
   getMatch,
   getMatchLegs,
   getPublicTournament,
@@ -31,6 +33,7 @@ import {
   setTournamentSharing,
   startFixture,
   undo,
+  verifyThrow,
   withdrawPlayer,
 } from './client';
 import { UNAUTHORIZED_EVENT, clearToken, readToken, saveToken } from './session';
@@ -94,6 +97,61 @@ describe('undo request', () => {
     expect(init?.method).toBe('POST');
     expect(JSON.parse(init?.body as string)).toEqual({ expectedSeq: 7 });
     expect(new Headers(init?.headers).get('content-type')).toBe('application/json');
+  });
+});
+
+describe('review requests', () => {
+  const state = snapshot({ id: 'm 1', eventSeq: 9, awaitingReview: true });
+  const flagged = reviewedThrow('t/2', {
+    status: 'pending',
+    scoring: 'waiting',
+    review: { reason: 'manual', flaggedBy: 'player', candidates: [], resolved: null },
+  });
+
+  function stubReview(entry = flagged) {
+    const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(json(200, { throw: entry, events: [], state })));
+    vi.stubGlobal('fetch', fetch);
+    return fetch;
+  }
+
+  it('posts a flag without a body to the encoded throw path and parses ReviewResult', async () => {
+    const fetch = stubReview();
+    const result = await flagThrow('m 1', 't/2');
+    expect(fetch.mock.calls[0]?.[0]).toBe('/api/matches/m%201/throws/t%2F2/flag');
+    const init = fetch.mock.calls[0]?.[1];
+    expect(init?.method).toBe('POST');
+    expect(init?.body).toBeUndefined();
+    expect(result).toEqual({ throw: flagged, events: [], state });
+  });
+
+  it('posts the chosen field without expectedSeq to verify and parses ReviewResult', async () => {
+    const verified = reviewedThrow('t/2', { value: { segment: 5, multiplier: 1 } });
+    const fetch = stubReview(verified);
+    const result = await verifyThrow('m 1', 't/2', { segment: 5, multiplier: 1 });
+    expect(fetch.mock.calls[0]?.[0]).toBe('/api/matches/m%201/throws/t%2F2/verify');
+    const init = fetch.mock.calls[0]?.[1];
+    expect(init?.method).toBe('POST');
+    expect(JSON.parse(init?.body as string)).toEqual({ segment: 5, multiplier: 1 });
+    expect(new Headers(init?.headers).get('content-type')).toBe('application/json');
+    expect(result.throw).toEqual(verified);
+    expect(result.state).toEqual(state);
+  });
+
+  it('rejects a reply that is not a ReviewResult', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(json(200, { state }))),
+    );
+    await expect(verifyThrow('m1', 't1', { segment: 0, multiplier: 0 })).rejects.toThrow();
+  });
+
+  it('rejects 409 throw_not_pending with its code', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(json(409, { error: 'throw_not_pending', message: 'Throw does not wait for a review' }))),
+    );
+    const caught: unknown = await verifyThrow('m1', 't1', { segment: 20, multiplier: 1 }).catch((error: unknown) => error);
+    expect(caught).toMatchObject({ status: 409, code: 'throw_not_pending' });
   });
 });
 

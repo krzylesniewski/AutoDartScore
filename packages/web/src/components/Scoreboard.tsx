@@ -7,7 +7,7 @@ import { type ScoreboardRowKind, scoreboardRowOffsets } from '../game/scoreboard
 import { pl } from '../i18n/pl';
 import { Avatar, type AvatarSize } from './Avatar';
 import { CardRings } from './CardRings';
-import { BustIcon, PlaceIcon, PlusIcon } from './icons';
+import { BustIcon, PlaceIcon, PlusIcon, WarningIcon } from './icons';
 import { ProgressBar } from './ProgressBar';
 
 const MAX_PLAYERS = 4;
@@ -276,9 +276,17 @@ function CurrentCard({ player, state, layout }: RowProps) {
       </span>
       <span className={`col-start-2 row-start-1 flex min-w-0 flex-col ${classes(layout, 'currentWho')}`}>
         <span className={`truncate font-display leading-none font-bold ${classes(layout, 'currentName')}`}>{player.name}</span>
-        <span className={`truncate leading-tight text-(--color-text-sub) ${classes(layout, 'currentDesc')}`}>
-          {state.checkouts ? throwingNowShort : throwingNow(state.currentDarts.length + 1)}
-        </span>
+        {/* currentDarts nie ma rzutek czekających na weryfikację, więc numer rzutki byłby błędny. */}
+        {state.awaitingReview && !state.checkouts ? (
+          <span className={`flex min-w-0 items-center gap-1.5 leading-tight text-(--color-text-sub) ${classes(layout, 'currentDesc')}`}>
+            <WarningIcon className="shrink-0 text-(--color-accent)" />
+            <span className="truncate">{pl.awaitingReview}</span>
+          </span>
+        ) : (
+          <span className={`truncate leading-tight text-(--color-text-sub) ${classes(layout, 'currentDesc')}`}>
+            {state.checkouts ? throwingNowShort : throwingNow(state.currentDarts.length + 1)}
+          </span>
+        )}
       </span>
       {legs && (
         <LegDots

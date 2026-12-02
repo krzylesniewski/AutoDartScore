@@ -24,6 +24,7 @@ import {
   PublicTournamentStats,
   PublicTournamentView,
   RestMissResult,
+  ReviewResult,
   STALE_STATE,
   StaleStateError,
   StatsOverall,
@@ -43,6 +44,7 @@ import type {
   CreatePlayerRequest,
   CorrectResultRequest,
   CreateTournamentRequest,
+  Hit,
   HitEvent,
   ListPlayersQuery,
   LoginRequest,
@@ -55,6 +57,7 @@ import type {
   TournamentListQuery,
   UpdatePlayerRequest,
   UploadCameraPhotoRequest,
+  VerifyThrowRequest,
   WithdrawPlayerRequest,
 } from '@autoscore/schema';
 import { resolveApiBase } from './api-url';
@@ -269,6 +272,21 @@ export function postRestMiss(matchId: string, body: RestMissRequest): Promise<Re
 
 export function undo(matchId: string, expectedSeq?: number): Promise<UndoResult> {
   return request(`/matches/${encodeURIComponent(matchId)}/undo`, UndoResult, postCommand(expectedSeq));
+}
+
+function throwPath(matchId: string, throwId: string, action: 'flag' | 'verify'): string {
+  return `/matches/${encodeURIComponent(matchId)}/throws/${encodeURIComponent(throwId)}/${action}`;
+}
+
+// Bez expectedSeq: id wskazuje dokładnie jedną rzutkę, a wyścigi serwer odrzuca własnymi kodami 409.
+// Trafienie z kamery, które przyjdzie w międzyczasie, nie może unieważnić wyboru gracza.
+export function flagThrow(matchId: string, throwId: string): Promise<ReviewResult> {
+  return request(throwPath(matchId, throwId, 'flag'), ReviewResult, postCommand(undefined));
+}
+
+export function verifyThrow(matchId: string, throwId: string, hit: Hit): Promise<ReviewResult> {
+  const body: VerifyThrowRequest = { segment: hit.segment, multiplier: hit.multiplier };
+  return request(throwPath(matchId, throwId, 'verify'), ReviewResult, postJson(body));
 }
 
 export function getPlayerStats(playerId: string, filter: StatsFilter, period: StatsPeriod): Promise<PlayerStats> {

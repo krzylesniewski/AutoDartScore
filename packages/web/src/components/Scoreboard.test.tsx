@@ -1,7 +1,7 @@
 import '../theme.css';
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { casual, checkoutHistory, checkoutPractice, checkoutSession, legTurn, player, snapshot } from '../test/snapshots';
+import { casual, checkoutHistory, checkoutPractice, checkoutSession, legTurn, player, reviewedThrow, snapshot } from '../test/snapshots';
 import { Scoreboard } from './Scoreboard';
 
 const THROWING = 'rzuca teraz · rzutka 1 z 3';
@@ -194,6 +194,26 @@ describe('Scoreboard', () => {
     render(<Scoreboard state={snapshot({ currentDarts: [{ segment: 20, multiplier: 1 }] })} />);
     const row = screen.getByText('rzuca teraz · rzutka 2 z 3').closest('li');
     expect(row?.getAttribute('aria-current')).toBe('true');
+  });
+
+  it('shows czeka na weryfikację with an icon instead of the dart count while a dart waits', () => {
+    const state = snapshot({
+      currentDarts: [{ segment: 20, multiplier: 1 }],
+      lastTurnThrows: [
+        reviewedThrow('t1'),
+        reviewedThrow('t2', {
+          status: 'pending',
+          scoring: 'waiting',
+          review: { reason: 'manual', flaggedBy: 'player', candidates: [], resolved: null },
+        }),
+      ],
+      awaitingReview: true,
+    });
+    render(<Scoreboard state={state} />);
+    const text = screen.getByText('czeka na weryfikację');
+    expect(text.parentElement?.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(text.closest('li')?.getAttribute('aria-current')).toBe('true');
+    expect(screen.queryByText(/rzuca teraz/)).toBeNull();
   });
 
   it('shows the thrower without a dart count in checkout practice', () => {
