@@ -1,11 +1,13 @@
 import type { CameraCalibration } from '@autoscore/schema';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createWorkerDetectorClient } from '../camera/detector-worker';
 import { usePhotoCollector, type PhotoCollector } from '../camera/use-photo-collector';
 import { CameraReview, type CameraReviewProps } from './CameraReview';
 import { CameraWorkMode } from './CameraWorkMode';
 
 vi.mock('../camera/use-photo-collector', () => ({ usePhotoCollector: vi.fn() }));
+vi.mock('../camera/detector-worker', () => ({ createWorkerDetectorClient: vi.fn() }));
 // Atrapa bez socketu. Własne testy CameraReview sprawdzają okno.
 vi.mock('./CameraReview', () => ({
   CameraReview: vi.fn((props: CameraReviewProps) => <div data-testid="camera-review" data-match={props.matchId ?? ''} />),
@@ -22,7 +24,17 @@ const calibration: CameraCalibration = {
   ],
 };
 
-const IDLE: PhotoCollector = { match: null, sizeMismatch: false, lastPhoto: null, sent: 0, pending: 0, failed: 0 };
+const IDLE: PhotoCollector = {
+  match: null,
+  liveHits: false,
+  sizeMismatch: false,
+  lastPhoto: null,
+  sent: 0,
+  pending: 0,
+  failed: 0,
+  hits: { sent: 0, pending: 0, failed: 0 },
+  lastRead: null,
+};
 
 function collector(state: Partial<PhotoCollector>): void {
   vi.mocked(usePhotoCollector).mockReturnValue({ ...IDLE, ...state });
@@ -68,13 +80,14 @@ describe('CameraWorkMode', () => {
     expect(review.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('passes the camera, the token, the calibration and the live stream to the collector', () => {
+  it('passes the camera, the token, the calibration, the live stream and the worker detector to the collector', () => {
     renderWorkMode();
     expect(vi.mocked(usePhotoCollector).mock.calls[0]?.[0]).toMatchObject({
       live: true,
       cameraId: '0123456789abcdef',
       token: 'cam-1',
       calibration,
+      detector: createWorkerDetectorClient,
     });
   });
 
@@ -112,12 +125,59 @@ describe('CameraWorkMode', () => {
       'Wysłane zdjęcia: 12',
       'Czeka na wysłanie: 2',
       'Nie wysłano: 1',
+      'Rzuty z kamery wyłączone na laptopie. Telefon tylko robi zdjęcia.',
     ]);
     for (const item of items) {
       expect(item.querySelector('svg')).not.toBeNull();
     }
     expect(screen.getByRole('img', { name: 'Ostatnie zdjęcie' }).getAttribute('src')).toBe('blob:photo/1');
     expect(screen.getByText('Seria 7 · lotka 2')).toBeTruthy();
+  });
+
+  it('keeps the photo hint while the switch is off', () => {
+    collector({ match: { id: 'm1' }, liveHits: false });
+    renderWorkMode();
+    expect(screen.getByText(/Wynik dalej wpisujesz na laptopie\./)).toBeTruthy();
+  });
+
+  it('says that hits go to the match, counts them and shows the last read under the last photo', () => {
+    collector({
+      match: { id: 'm1' },
+      liveHits: true,
+      lastPhoto: { url: 'blob:photo/1', series: 2, dart: 1 },
+      hits: { sent: 4, pending: 1, failed: 2 },
+      lastRead: { hit: { segment: 20, multiplier: 3 }, confidence: 0.874 },
+    });
+    renderWorkMode();
+    expect(screen.getByText(/rozpoznaje pole i wysyła trafienie do gry/)).toBeTruthy();
+    expect(screen.queryByText(/Wynik dalej wpisujesz na laptopie\./)).toBeNull();
+    const items = within(screen.getByRole('list')).getAllByRole('listitem');
+    expect(items.map((item) => item.textContent).slice(-4)).toEqual([
+      'Rzuty z kamery idą do gry',
+      'Wysłane trafienia: 4',
+      'Trafienia czekają na wysłanie: 1',
+      'Nie wysłano trafień: 2',
+    ]);
+    for (const item of items) {
+      expect(item.querySelector('svg')).not.toBeNull();
+    }
+    const read = screen.getByText('Odczyt: T20 · pewność 87 %');
+    const photo = screen.getByRole('img', { name: 'Ostatnie zdjęcie' });
+    expect(photo.compareDocumentPosition(read) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('shows the live hint only with an active match and hides zero hit counts', () => {
+    collector({ liveHits: true });
+    renderWorkMode();
+    expect(screen.getByText(/Wynik dalej wpisujesz na laptopie\./)).toBeTruthy();
+    expect(screen.getByText('Rzuty z kamery idą do gry')).toBeTruthy();
+    expect(screen.queryByText(/trafie/)).toBeNull();
+  });
+
+  it('says when the last dart had no read field', () => {
+    collector({ match: { id: 'm1' }, liveHits: true, lastRead: { hit: null, confidence: 0 } });
+    renderWorkMode();
+    expect(screen.getByText('Nie odczytano pola')).toBeTruthy();
   });
 
   it('warns about a size mismatch and a screen that may dim', () => {
