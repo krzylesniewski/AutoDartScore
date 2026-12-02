@@ -1,4 +1,4 @@
-import { Hit } from '@autoscore/schema';
+import { Hit, ReviewTip } from '@autoscore/schema';
 import { z } from 'zod';
 import type { Detection, Detector } from './detector.js';
 import { summarize } from './evaluation.js';
@@ -15,6 +15,8 @@ const DetectionResult = z.discriminatedUnion('kind', [
     hit: Hit.nullable(),
     confidence: Probability,
     candidates: z.array(Hit.safeExtend({ probability: Probability })),
+    reason: z.enum(['near_wire', 'low_confidence', 'occlusion']).exactOptional(),
+    tip: ReviewTip.exactOptional(),
   }),
   z.object({ kind: z.literal('removal') }),
   z.object({ kind: z.literal('none') }),

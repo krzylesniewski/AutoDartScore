@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "lib": ["ES2023", "DOM", "DOM.Iterable"], "types": [] },
-  "files": ["src/index.ts"]
+  "files": ["src/index.ts", "src/detector-worker.ts"]
 }

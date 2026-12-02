@@ -1,18 +1,19 @@
 # @autoscore/vision
 
-Geometria tarczy, interfejs detektora i ewaluacja detekcji. Pakiet ma model tarczy w mm, homografię z obrazu na płaską tarczę, kalibrację z czterech punktów, format klatki `Frame` i baseline, który odróżnia zmianę po rzucie od szumu, ale nie odczytuje segmentu. Źródeł klatek (kamera, nagranie) jeszcze tu nie ma.
+Geometria tarczy, interfejs detektora i ewaluacja detekcji. Pakiet ma model tarczy w mm, homografię z obrazu na płaską tarczę, kalibrację z czterech punktów, format klatki `Frame`, baseline, który odróżnia zmianę po rzucie od szumu, ale nie odczytuje segmentu, oraz detektor `tip`, który z pary zdjęć i kalibracji odczytuje trafienie z pewnością i kandydatami. Źródeł klatek (kamera, nagranie) jeszcze tu nie ma.
 
 ## Wejścia
 
 | Import | Środowisko | Zawartość |
 |---|---|---|
-| `@autoscore/vision` (`src/index.ts`) | przeglądarka i Node | `Frame`, geometria tarczy, homografia, kalibracja (`calibrationPointsInOrder`, `rotateCalibration`, `viewingAngle`, `boardFramePercent`, `boardOverlay`), `jpegSize`, wycinek tarczy (`boardCrop`), obserwator lotek (`createDartWatcher`), `Detector`, `baselineDetector`, `DETECTORS` |
+| `@autoscore/vision` (`src/index.ts`) | przeglądarka i Node | `Frame`, geometria tarczy, homografia, kalibracja (`calibrationPointsInOrder`, `rotateCalibration`, `viewingAngle`, `boardFramePercent`, `boardOverlay`), `jpegSize`, wycinek tarczy (`boardCrop`), obserwator lotek (`createDartWatcher`), `Detector`, `DEFAULT_PENDING_CONFIDENCE`, `baselineDetector`, detektor `tip` (`createTipDetector`, `tipDetector`, `NEAR_WIRE_MM`), `DETECTORS`, protokół workera detekcji (`handleDetectorRequest`, `attachDetectorWorker`) |
+| `@autoscore/vision/detector-worker` (`src/detector-worker.ts`) | Web Worker | wejście workera z detektorem `tip`, bez eksportów |
 | `@autoscore/vision/node` (`src/node.ts`) | tylko Node | `readJpegFrame`, wczytywanie zestawu testowego, ewaluacja i komenda `eval` |
 
-Główne wejście importuje tylko `@autoscore/schema`, `zod` i własne moduły, bez `node:*` i bez globali Node (`process`, `Buffer`). Pilnują tego dwie rzeczy:
+Główne wejście i wejście workera importują tylko `@autoscore/schema`, `zod` i własne moduły, bez `node:*` i bez globali Node (`process`, `Buffer`). Pilnują tego dwie rzeczy:
 
-- `pnpm typecheck` sprawdza `src/index.ts` drugi raz z `tsconfig.browser.json` (biblioteki DOM, bez typów Node),
-- `browser-entry.test.ts` przechodzi graf importów od `src/index.ts` i sprawdza listę zewnętrznych paczek.
+- `pnpm typecheck` sprawdza `src/index.ts` i `src/detector-worker.ts` drugi raz z `tsconfig.browser.json` (biblioteki DOM, bez typów Node),
+- `browser-entry.test.ts` przechodzi grafy importów od `src/index.ts` i od `src/detector-worker.ts` i sprawdza listę zewnętrznych paczek. Żaden z nich nie sięga po ewaluację (`evaluation.ts`, `run-evaluation.ts`) ani po scenę testową (`synthetic-scene.ts`).
 
 `@autoscore/vision/node` nie eksportuje ponownie głównego wejścia. Czysty kod importuje się z `@autoscore/vision`.
 
@@ -71,11 +72,13 @@ Pomoc przy ręcznej kalibracji (`calibration-geometry.ts`, `board-overlay.ts`, `
 
 `detect({ before, after, calibration })` dostaje parę klatek i kalibrację (albo `null`) i zwraca `Detection`:
 
-- `{ kind: 'dart', hit, confidence, candidates }`: `hit` to `Hit` albo `null` (brak odczytu, zawsze do potwierdzenia), `confidence` od 0 do 1, `candidates` to `Hit` z `probability`, jak `review.candidates` w kontrakcie,
+- `{ kind: 'dart', hit, confidence, candidates, reason?, tip? }`: `hit` to `Hit` albo `null` (brak odczytu, zawsze do potwierdzenia), `confidence` od 0 do 1, `candidates` to `Hit` z `probability`, jak `review.candidates` w kontrakcie. Opcjonalny `reason` (`near_wire`, `low_confidence` albo `occlusion`) i `tip` (czubek w pikselach klatek wejściowych) mają postać `review.reason` i `review.tip` z kontraktu. Pole nieustawione jest pominięte, a nie `undefined`,
 - `{ kind: 'removal' }`: wyjmowanie lotek,
 - `{ kind: 'none' }`: zmiana, która nie jest rzutem.
 
-Nowy detektor dopisujemy do `DETECTORS` w `src/detectors.ts`.
+`DEFAULT_PENDING_CONFIDENCE` (0.8) to domyślny próg pewności, ten sam co domyślne `AUTOSCORE_PENDING_CONFIDENCE` serwera.
+
+Nowy detektor dopisujemy do `DETECTORS` w `src/detectors.ts`. Są tam `baseline` i `tip`.
 
 ### Baseline
 
@@ -84,6 +87,54 @@ Nowy detektor dopisujemy do `DETECTORS` w `src/detectors.ts`.
 Ograniczenie: baseline nigdy nie zwraca `removal`. Spike rozpoznawał wyjmowanie lotek po długości ruchu między klatkami, a para klatek tej informacji nie ma.
 
 Progi baseline (`ANALYSIS_WIDTH`, `ANALYSIS_HEIGHT`, `MIN_EVENT_CHANGE`, `LARGE_CHANGE`, `GLOBAL_SPREAD`, `MIN_ACTIVE_CELLS`) są eksportowane, żeby obserwator lotek używał tych samych wartości.
+
+### Detektor `tip`
+
+`createTipDetector({ nearWireMm?, reviewBelow? })` (`tip-detector.ts`) tworzy detektor o nazwie `tip`. `tipDetector` to ten sam detektor z ustawieniami domyślnymi: `nearWireMm` to `NEAR_WIRE_MM` (2 mm), `reviewBelow` to `DEFAULT_PENDING_CONFIDENCE` (0.8). `nearWireMm` poniżej 0 i `reviewBelow` spoza (0, 1] dają błąd. Detektor odczytuje miejsce wbicia lotki z pary zdjęć „przed” i „po” wycinka tarczy z telefonu. Działa w przeglądarce, bez zależności od Node i bez losowania.
+
+Rozmiary wejścia:
+
+- obie klatki muszą mieć ten sam rozmiar, inaczej błąd jak w `measureChange`,
+- bez kalibracji obowiązują zasady baseline (co najmniej 320×180),
+- z kalibracją klatki muszą mieć rozmiar `imageWidth` × `imageHeight` z kalibracji, a każdy bok co najmniej 64 px (`MIN_CALIBRATED_SIDE`). Węższy wycinek niż 320 px jest dozwolony.
+
+Bez kalibracji detektor klasyfikuje zdarzenie tak jak baseline i nigdy nie odczytuje segmentu. Lotka to wtedy `{ kind: 'dart', hit: null, confidence: 0, candidates: [], reason: 'low_confidence' }`.
+
+Z kalibracją:
+
+1. Reguły baseline na obu klatkach zmniejszonych do 320×180, tak jak w obserwatorze lotek: mała zmiana, zmiana całego kadru albo za mało kratek to `none`.
+2. Maska zmian: największa różnica kanałów R, G, B ponad 30, średnio w komórkach krok × krok px (krok to dłuższy bok przez 512, zaokrąglony, co najmniej 1, czyli 1 px dla 640 i 2 px dla 1024), domknięta filtrem 3×3. Z maski powstają składowe spójne. Liczą się tylko te, które zachodzą na koło r = `BOARD_CROP_RADIUS_MM` (obszar tarczy). Składowej nie przycinamy do koła, bo lotki wystają poza nie.
+3. Czubek, a nie środek lotki: na największej składowej oś główna i profil szerokości wzdłuż niej. Grot i trzonek są cienkie, a lotki szerokie, więc czubek leży na węższym końcu. Koniec ucięty krawędzią kadru nie jest czubkiem. Czubek doprecyzowuje skrajny zmieniony piksel w pełnej rozdzielczości, w małym oknie przy końcu maski. Gdy końców nie da się odróżnić, liczą się oba.
+4. Czubek przechodzi przez homografię kalibracji na płaską tarczę, a `scorePoint` daje `hit`. Czubek dalej niż 170 mm od środka to miss (`segment: 0, multiplier: 0`).
+5. Pewność: niepewność położenia czubka to dysk w pikselach obrazu (promień 2.5 px), większy, gdy końce są nieodróżnialne, lotka krótka albo zmiana rozbita na kawałki. 65 stałych punktów dysku (środek i spirala Vogela) przechodzi na tarczę. Udział punktów w danym polu to jego prawdopodobieństwo. Dysk jest w pikselach, więc wycinek w niskiej rozdzielczości obejmuje więcej mm i sam daje niższą pewność.
+
+Wynik: `confidence` to prawdopodobieństwo `hit`. `candidates` ma najwyżej 3 różne trafienia malejąco, pierwszy to `hit` z `probability` równym `confidence`, a suma nie przekracza 1. `tip` to czubek w pikselach klatek (środek piksela w x + 0.5, y + 0.5), gdy leży w kadrze.
+
+Reguły weryfikacji. Gdy pasuje kilka, wygrywa pierwsza:
+
+1. `occlusion`: nowa lotka jest częściowo zasłonięta. Kryteria: druga składowa w obszarze tarczy ma co najmniej 10 mm² (coś przecina lotkę albo poruszyło się coś jeszcze), czubek leży na krawędzi kadru albo dotyka wcześniejszej lotki. Wcześniejsza lotka to piksele zdjęcia „przed” przy czubku, które odbiegają od typowego koloru swojego pola tarczy w otoczeniu czubka.
+2. `near_wire`: czubek bliżej drutu niż `nearWireMm`. Wśród kandydatów jest trafienie po drugiej stronie najbliższego drutu (za zewnętrzną krawędzią double to miss).
+3. `low_confidence`: każda inna pewność poniżej `reviewBelow`, także gdy oba końce lotki dają różne odczyty (oba są wtedy wśród kandydatów).
+4. Pewność co najmniej `reviewBelow`: bez `reason`.
+
+Przy `occlusion`, `near_wire` i różnych odczytach końców pewność wynosi najwyżej 0.9 × `reviewBelow`, a reszta prawdopodobieństwa przechodzi na wymagany odczyt (druga strona drutu, drugi koniec). Zmiana bez użytecznej składowej w obszarze tarczy daje `hit: null`, `confidence: 0`, puste `candidates` i `reason: 'low_confidence'` (albo `occlusion`, gdy składowej nie da się zmierzyć, a dotyka krawędzi kadru).
+
+Ewaluacja syntetyczna (`tip-detector-synthetic.test.ts`): 62 pary z `synthetic-scene.ts`, telefon po obu stronach, tarcza widziana pod kątem około 46°. 47 wyraźnych lotek (wszystkie 20 single, 8 double, 8 treble, 4 Outer Bull, 4 Bull, 3 miss, co najmniej 3 mm od drutu) jest poprawnych, 7 lotek do 1 mm od drutu i 4 zasłonięte są do potwierdzenia, 4 zdarzenia `none` są poprawne. Błędnych: 0. Ograniczenia:
+
+- obrazy są syntetyczne: płaskie kolory, równomierny szum, bez cieni, odbić, rozmycia i JPEG-a, a lotka ma kolory odróżnialne od tarczy,
+- w `fixtures/` nie ma jeszcze zdjęć z telefonu, więc progi nie są strojone na prawdziwych zdjęciach,
+- lotka na zdjęciu leży po stronie dalszej od telefonu. Przy krawędzi tarczy po tej stronie wycinek obcina większość lotki i reguły baseline dają `none`, tak samo jak w obserwatorze lotek.
+
+### Worker detekcji
+
+`@autoscore/vision/detector-worker` to wejście Web Workera. Woła tylko `attachDetectorWorker(self)` z detektorem `tip`. Strona tworzy go jako worker modułowy (`new Worker(url, { type: 'module' })`). Na razie nic go nie uruchamia.
+
+Protokół (`detector-worker-protocol.ts`):
+
+- żądanie `DetectorRequest`: `{ id, before, after, calibration }`, klatki w formacie `Frame`, `calibration` może być `null`,
+- odpowiedź `DetectorResponse`: `{ id, detection }` albo `{ id, error }`, z tym samym `id` co żądanie.
+
+Błąd detektora i klatka, której `data.length` nie wynosi `width * height * 4`, dają `{ id, error }` z komunikatem błędu, a nie nieobsłużone odrzucenie. `handleDetectorRequest(request, detector?)` obsługuje jedno żądanie i nigdy nie odrzuca. `attachDetectorWorker(scope, detector?)` podpina go pod zdarzenie `message` zakresu `DetectorWorkerScope` (globalny `self` workera albo atrapa w testach).
 
 ## Wycinek tarczy
 
@@ -149,7 +200,7 @@ Bez katalogu `fixtures/` komenda kończy się kodem 1 i błędem `Cannot read fi
 
 | Flaga | Domyślnie | Znaczenie |
 |---|---|---|
-| `--detector <nazwa>` | `baseline` | Detektor z `DETECTORS`. Nieznana nazwa daje błąd z listą dostępnych. |
+| `--detector <nazwa>` | `baseline` | Detektor z `DETECTORS` (`baseline` albo `tip`). Nieznana nazwa daje błąd z listą dostępnych. |
 | `--fixtures <katalog>` | `fixtures/` w repo | Katalog z sesjami. |
 | `--threshold <liczba>` | `0.8` | Próg pewności od 0 do 1. Lotka poniżej progu trafia do potwierdzenia. |
 | `--json <plik>` | brak | Zapis raportu w JSON. |
@@ -174,3 +225,5 @@ pnpm --filter @autoscore/vision test
 ```
 
 Testy zapisują małe pliki JPEG i sesje w katalogu tymczasowym i usuwają je po sobie. Żaden test nie czyta katalogu `fixtures/` w repo.
+
+Testy detektora `tip` biorą pary zdjęć z `synthetic-scene.ts`, tylko w pamięci. Moduł nie jest eksportowany z żadnego wejścia pakietu. `createScene({ side, viewingAngle?, height?, width? })` ustawia aparat 600 mm od środka tarczy, z lewej albo z prawej, i daje kalibrację w pikselach obrazu. `renderPair(scene, { dart?, earlier?, occluder?, brightness?, seed? })` rysuje tarczę z szumem z ziarnem, nową lotkę na zdjęciu „po”, wcześniejsze lotki na obu zdjęciach i lotkę zasłaniającą nową. Pustą tarczę rysuje raz na stronę i rozmiar.
