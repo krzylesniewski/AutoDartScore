@@ -89,7 +89,9 @@ export function CalibrationFileScreen() {
               />
             </div>
             <div className="flex flex-col gap-4">
-              {result.status === 'valid' && <CalibrationChecklist angle={result.angle} framePercent={result.framePercent} />}
+              {result.status === 'valid' && (
+                <CalibrationChecklist angle={result.angle} framePercent={result.framePercent} precision={result.precision} />
+              )}
               <button
                 type="button"
                 disabled={result.status !== 'valid'}

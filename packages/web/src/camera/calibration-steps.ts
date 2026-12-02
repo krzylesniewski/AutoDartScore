@@ -3,6 +3,7 @@ import {
   boardFramePercent,
   boardOverlay,
   calibrationPointsInOrder,
+  readingPrecision,
   rotateCalibration,
   viewingAngle,
   type BoardOverlay,
@@ -30,7 +31,15 @@ export interface CalibrationDraft {
 export type CalibrationResult =
   | { status: 'incomplete' }
   | { status: 'invalid'; reason: 'shape' | 'outside' }
-  | { status: 'valid'; calibration: CameraCalibration; overlay: BoardOverlay; angle: number; framePercent: number };
+  | {
+      status: 'valid';
+      calibration: CameraCalibration;
+      overlay: BoardOverlay;
+      angle: number;
+      framePercent: number;
+      // mm tarczy na piksel obrazu z readingPrecision.
+      precision: number;
+    };
 
 export const EMPTY_DRAFT: CalibrationDraft = { points: [null, null, null, null], active: 0, rotation: 0 };
 
@@ -74,14 +83,18 @@ export function evaluateDraft(draft: CalibrationDraft, size: Size): CalibrationR
     return { status: 'incomplete' };
   }
   const points: [Point, Point, Point, Point] = [p1, p2, p3, p4];
-  if (!calibrationPointsInOrder(points)) {
+  return evaluateCalibration({ imageWidth: size.width, imageHeight: size.height, points }, draft.rotation);
+}
+
+// Cztery znane punkty i liczba naciśnięć „20 nie tutaj”. Wspólne dla wskazania palcem i wyniku automatu, więc oba wyglądają tak samo.
+export function evaluateCalibration(calibration: CameraCalibration, rotation: number): CalibrationResult {
+  if (!calibrationPointsInOrder(calibration.points)) {
     return { status: 'invalid', reason: 'shape' };
   }
-  const tapped: CameraCalibration = { imageWidth: size.width, imageHeight: size.height, points };
   let rotated: CameraCalibration;
   try {
     // Bez obrotu punkty zostają dokładnie takie, jak je wskazano, bez szumu z homografii.
-    rotated = draft.rotation === 0 ? tapped : rotateCalibration(tapped, draft.rotation);
+    rotated = rotation === 0 ? calibration : rotateCalibration(calibration, rotation);
   } catch {
     return { status: 'invalid', reason: 'shape' };
   }
@@ -91,13 +104,14 @@ export function evaluateDraft(draft: CalibrationDraft, size: Size): CalibrationR
   }
   // Czworokąt w dobrej kolejności może dalej dać obraz koła, który nie jest elipsą.
   try {
-    const calibration = parsed.data;
+    const valid = parsed.data;
     return {
       status: 'valid',
-      calibration,
-      overlay: boardOverlay(calibration),
-      angle: viewingAngle(calibration),
-      framePercent: boardFramePercent(calibration),
+      calibration: valid,
+      overlay: boardOverlay(valid),
+      angle: viewingAngle(valid),
+      framePercent: boardFramePercent(valid),
+      precision: readingPrecision(valid),
     };
   } catch {
     return { status: 'invalid', reason: 'shape' };
