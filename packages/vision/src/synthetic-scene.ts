@@ -6,8 +6,8 @@ import { CALIBRATION_BOARD_POINTS, calibrationHomography } from './calibration.j
 import { FRAME_BYTES_PER_PIXEL, type Frame } from './frame.js';
 import { applyHomography } from './homography.js';
 
-// Wsparcie testów: syntetyczne pary zdjęć „przed” i „po” z tarczą widzianą z boku. Nie jest częścią
-// wejść pakietu.
+// Wsparcie testów: syntetyczne pary zdjęć „przed” i „po” z tarczą widzianą z boku. Eksportowane dla testów
+// e2e, aplikacja go nie importuje.
 
 export type PhoneSide = 'left' | 'right';
 

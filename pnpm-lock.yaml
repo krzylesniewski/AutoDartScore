@@ -193,6 +193,9 @@ importers:
       '@autoscore/schema':
         specifier: workspace:*
         version: link:../packages/schema
+      '@autoscore/vision':
+        specifier: workspace:*
+        version: link:../packages/vision
       '@playwright/test':
         specifier: ^1.65.1
         version: 1.65.1
