@@ -1,8 +1,10 @@
 import { MISS_SEGMENT, type Hit, type ReviewedThrow } from '@autoscore/schema';
 import { useId } from 'react';
+import type { ThrowPhoto } from '../camera/use-throw-photo';
 import { hitLabel } from '../game/hit-label';
-import { reviewCandidates } from '../game/review-candidates';
+import { isNoRead, reviewCandidates } from '../game/review-candidates';
 import { pl } from '../i18n/pl';
+import { DartPhoto } from './DartPhoto';
 import { Dialog } from './Dialog';
 import { WarningIcon } from './icons';
 import { ReviewCandidateButton } from './ReviewCandidateButton';
@@ -14,22 +16,31 @@ export interface UncertainDartDialogProps {
   onPick(hit: Hit): void;
   onOther(): void;
   onClose(): void;
+  photo?: ThrowPhoto | null; // zdjęcie lotki z telefonu, gdy rzutka je ma i już dotarło
 }
 
 const MISS: Hit = { segment: MISS_SEGMENT, multiplier: 0 };
 
 const choice = 'sc-btn h-auto min-h-14 rounded-(--radius-button) px-4 py-2 text-[22px] font-bold';
 
-export function UncertainDartDialog({ entry, dartNumber, disabled, onPick, onOther, onClose }: UncertainDartDialogProps) {
+function sentence(entry: ReviewedThrow, label: string): string {
+  if (isNoRead(entry)) {
+    return pl.uncertainDartNoRead;
+  }
+  return entry.review?.flaggedBy === 'system' ? pl.uncertainDartCamera(label) : pl.uncertainDartPlayer(label);
+}
+
+export function UncertainDartDialog({ entry, dartNumber, disabled, onPick, onOther, onClose, photo = null }: UncertainDartDialogProps) {
   const titleId = useId();
   const textId = useId();
   const candidatesId = useId();
   const label = hitLabel(entry.value);
   const candidates = reviewCandidates(entry);
   const reviewed = entry.review;
-  const confirmShown = !candidates.some(
-    (candidate) => candidate.segment === entry.value.segment && candidate.multiplier === entry.value.multiplier,
-  );
+  // Pole bez odczytu nie jest odczytem, więc nie ma czego potwierdzać.
+  const confirmShown =
+    !isNoRead(entry) &&
+    !candidates.some((candidate) => candidate.segment === entry.value.segment && candidate.multiplier === entry.value.multiplier);
 
   return (
     <Dialog labelledBy={titleId} describedBy={textId} className="gap-5" onClose={onClose}>
@@ -49,8 +60,9 @@ export function UncertainDartDialog({ entry, dartNumber, disabled, onPick, onOth
         {reviewed && <p className="text-[15px] leading-snug text-(--color-text-muted)">{pl.reviewReason[reviewed.reason]}</p>}
       </div>
       <p id={textId} className="relative text-[17px] leading-snug text-(--color-text-sub)">
-        {reviewed?.flaggedBy === 'system' ? pl.uncertainDartCamera(label) : pl.uncertainDartPlayer(label)}
+        {sentence(entry, label)}
       </p>
+      {photo && <DartPhoto photo={photo} tip={reviewed?.tip} dartNumber={dartNumber} />}
       {candidates.length > 0 && (
         <section aria-labelledby={candidatesId} className="relative flex flex-col gap-2">
           <h3 id={candidatesId} className="font-display text-[15px] font-semibold tracking-[0.04em] text-(--color-text-muted) uppercase">

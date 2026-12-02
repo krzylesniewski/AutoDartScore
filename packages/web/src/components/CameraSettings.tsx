@@ -1,12 +1,12 @@
 import type { Camera } from '@autoscore/schema';
 import { useCallback, useEffect, useState } from 'react';
-import { listCameras } from '../api/client';
+import { listCameras, updateCamera } from '../api/client';
 import { formatActivity } from '../game/activity-date';
 import { useNow } from '../game/use-now';
 import { pl } from '../i18n/pl';
 import { CameraPhotoStatus } from './CameraPhotoStatus';
 import { DisconnectCameraDialog } from './DisconnectCameraDialog';
-import { PhoneIcon, PlusIcon } from './icons';
+import { CameraIcon, PhoneIcon, PlusIcon, TargetIcon } from './icons';
 import { Notice } from './Notice';
 import { PairPhoneDialog, type PairPhoneDialogProps } from './PairPhoneDialog';
 
@@ -21,6 +21,8 @@ export function CameraSettings({ page }: CameraSettingsProps) {
   const [reload, setReload] = useState(0);
   const [pairing, setPairing] = useState(false);
   const [disconnecting, setDisconnecting] = useState<string | null>(null);
+  const [switching, setSwitching] = useState<ReadonlySet<string>>(new Set());
+  const [switchFailed, setSwitchFailed] = useState(false);
   const now = new Date(useNow(false));
 
   // Przy odświeżeniu stara lista zostaje na ekranie, aż przyjdzie nowa.
@@ -48,6 +50,32 @@ export function CameraSettings({ page }: CameraSettingsProps) {
   function disconnected(): void {
     setDisconnecting(null);
     refresh();
+  }
+
+  // Wiersz zmienia się dopiero po odpowiedzi serwera, więc po błędzie zostaje stara wartość.
+  function toggleLiveHits(camera: Camera): void {
+    setSwitchFailed(false);
+    setSwitching((ids) => new Set(ids).add(camera.id));
+    const done = () =>
+      setSwitching((ids) => {
+        const next = new Set(ids);
+        next.delete(camera.id);
+        return next;
+      });
+    updateCamera(camera.id, { liveHits: !camera.liveHits }).then(
+      (updated) => {
+        done();
+        setList((current) =>
+          current.status === 'ready'
+            ? { status: 'ready', cameras: current.cameras.map((item) => (item.id === updated.id ? updated : item)) }
+            : current,
+        );
+      },
+      () => {
+        done();
+        setSwitchFailed(true);
+      },
+    );
   }
 
   return (
@@ -80,6 +108,22 @@ export function CameraSettings({ page }: CameraSettingsProps) {
                     {pl.cameraPairedAt(formatActivity(camera.pairedAt, now))} · {pl.cameraLastSeen(formatActivity(camera.lastSeenAt, now))}
                   </span>
                   <CameraPhotoStatus cameraId={camera.id} name={name} />
+                  <button
+                    type="button"
+                    aria-pressed={camera.liveHits}
+                    aria-label={pl.cameraLiveHitsNamed(name)}
+                    disabled={switching.has(camera.id)}
+                    onClick={() => toggleLiveHits(camera)}
+                    className="sc-btn sc-btn--outline mt-1.5 min-h-11 self-start px-4"
+                  >
+                    {camera.liveHits ? (
+                      <TargetIcon className="shrink-0 text-(--color-status-ok)" />
+                    ) : (
+                      <CameraIcon className="shrink-0 text-(--color-text-muted)" />
+                    )}
+                    {pl.cameraLiveHits}
+                    <span className="text-(--color-text-sub)">{camera.liveHits ? pl.cameraLiveHitsOn : pl.cameraLiveHitsOff}</span>
+                  </button>
                 </div>
                 <button
                   type="button"
@@ -94,6 +138,8 @@ export function CameraSettings({ page }: CameraSettingsProps) {
           })}
         </ul>
       )}
+      {list.status === 'ready' && list.cameras.length > 0 && <p className="text-[15px] text-(--color-text-sub)">{pl.cameraLiveHitsHint}</p>}
+      {switchFailed && <Notice text={pl.cameraLiveHitsFailed} />}
       <button type="button" onClick={() => setPairing(true)} className="sc-btn sc-btn--outline min-h-11 self-start">
         <PlusIcon />
         {pl.cameraAddPhone}
