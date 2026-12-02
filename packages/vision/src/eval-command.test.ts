@@ -139,5 +139,5 @@ describe('eval-cli', () => {
       cwd: resolve(import.meta.dirname, '..'),
     });
     await expect(run).rejects.toMatchObject({ code: 1, stderr: 'Unknown detector "nope". Available: baseline\n' });
-  });
+  }, 30_000); // spawns node with jiti; a cold CI runner can take longer than the 5 s default
 });
