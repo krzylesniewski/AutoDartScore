@@ -128,7 +128,6 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     matchLockMs,
     now,
   });
-  cameraPhotoRoutes(app, cameraPhotos);
   async function cameraMatchId(cameraId: string): Promise<string | null> {
     try {
       return (await cameraPhotos.activeMatch(cameraId)).match?.id ?? null;
@@ -143,6 +142,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     const camera = await cameras.findActiveByTokenHash(hashCameraToken(token));
     return camera === null ? null : cameraMatchId(camera.id);
   }
+  cameraPhotoRoutes(app, cameraPhotos, { cameraMatchId });
   await matchRoutes(app, service, { cameraMatchId });
   await tournamentRoutes(app, tournaments);
   liveRoutes(

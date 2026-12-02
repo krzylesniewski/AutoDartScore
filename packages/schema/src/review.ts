@@ -47,6 +47,7 @@ export const ReviewedThrow = z.object({
   status: ThrowStatus,
   scoring: ThrowScoring,
   review: ThrowReview.nullable(), // null, gdy rzutki nigdy nie oznaczono
+  photoId: z.uuid().optional(), // tylko gdy trafienie je miało
 });
 export type ReviewedThrow = z.infer<typeof ReviewedThrow>;
 

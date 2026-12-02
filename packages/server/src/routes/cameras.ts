@@ -1,4 +1,11 @@
-import { CameraCalibration, PairCameraRequest, type Camera, type CameraPairingCode, type PairCameraResponse } from '@autoscore/schema';
+import {
+  CameraCalibration,
+  PairCameraRequest,
+  UpdateCameraRequest,
+  type Camera,
+  type CameraPairingCode,
+  type PairCameraResponse,
+} from '@autoscore/schema';
 import type { FastifyInstance } from 'fastify';
 import { createCameraId, createCameraToken, hashCameraToken } from '../auth/camera-token.js';
 import type { LoginLimiter } from '../auth/login-limiter.js';
@@ -14,7 +21,7 @@ export interface CameraRouteOptions {
 }
 
 // Trasy, na których działa token kamery, jako "<METODA> <trasa>". Każda inna trasa daje mu 403 camera_forbidden.
-// Odczyt gry i weryfikacja rzutki działają tylko dla aktywnej gry kamery, co sprawdzają same trasy gier.
+// Trasy gier działają tylko dla aktywnej gry kamery, co sprawdzają same trasy. Przełącznik trafień zmienia tylko laptop.
 export const CAMERA_ROUTES: ReadonlySet<string> = new Set([
   'GET /cameras/me',
   'GET /cameras/:cameraId/calibration',
@@ -22,7 +29,9 @@ export const CAMERA_ROUTES: ReadonlySet<string> = new Set([
   'GET /cameras/:cameraId/active-match',
   'POST /cameras/:cameraId/photos',
   'GET /matches/:id',
+  'POST /matches/:id/throws',
   'POST /matches/:id/throws/:throwId/verify',
+  'GET /matches/:id/throws/:throwId/photo',
 ]);
 
 interface CameraIdParams {
@@ -71,6 +80,19 @@ export function cameraRoutes(app: FastifyInstance, { store, codes, limiter, now 
       throw unauthorized();
     }
     return request.camera;
+  });
+
+  app.patch<CameraIdParams>('/cameras/:cameraId', async (request): Promise<Camera> => {
+    const { cameraId } = request.params;
+    const parsed = UpdateCameraRequest.safeParse(request.body);
+    if (!parsed.success) {
+      throw invalidRequest(parsed.error.issues);
+    }
+    const camera = await store.setLiveHits(cameraId, parsed.data.liveHits);
+    if (camera === null) {
+      throw notFound(`Camera ${cameraId}`);
+    }
+    return camera;
   });
 
   app.delete<CameraIdParams>('/cameras/:cameraId', async (request, reply) => {

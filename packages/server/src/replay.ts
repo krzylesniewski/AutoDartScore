@@ -276,6 +276,7 @@ export function replayLog(match: StoredMatch, log: MatchLog, extra: readonly Thr
       status: pending ? 'pending' : 'confirmed',
       scoring,
       review: reviews.get(throwId) ?? null,
+      ...(stored.photoId === undefined ? {} : { photoId: stored.photoId }),
     });
   }
   const throws = replay.counted.flatMap((throwId) => log.throws.get(throwId) ?? []);

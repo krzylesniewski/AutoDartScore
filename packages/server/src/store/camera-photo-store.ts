@@ -18,7 +18,9 @@ export interface CameraPhotoExportRecord {
 
 export interface CameraPhotoStore {
   insert(photo: StoredCameraPhoto): Promise<void>;
+  // Także usunięte zdjęcie, żeby ponowne wysłanie tego samego id nie zapisało go drugi raz.
   find(id: string): Promise<StoredCameraPhoto | null>;
+  findLive(id: string): Promise<StoredCameraPhoto | null>;
   // Bez usuniętych, w kolejności received_at, id.
   list(cameraId: string, matchId?: string): Promise<StoredCameraPhoto[]>;
   // Najstarsze nieusunięte zdjęcie ze wszystkich kamer, kandydat do usunięcia przez limit.
@@ -92,6 +94,11 @@ export function createCameraPhotoStore(db: Kysely<Database>): CameraPhotoStore {
 
     async find(id) {
       const row = await db.selectFrom('camera_photos').selectAll().where('id', '=', id).executeTakeFirst();
+      return row === undefined ? null : toPhoto(row);
+    },
+
+    async findLive(id) {
+      const row = await db.selectFrom('camera_photos').selectAll().where('id', '=', id).where('deleted_at', 'is', null).executeTakeFirst();
       return row === undefined ? null : toPhoto(row);
     },
 

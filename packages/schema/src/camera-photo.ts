@@ -38,8 +38,10 @@ export const CameraPhoto = z.object({
 });
 export type CameraPhoto = z.infer<typeof CameraPhoto>;
 
+// liveHits to stan przełącznika „Rzuty z kamery” tego telefonu.
 export const CameraActiveMatch = z.object({
   match: z.object({ id: z.string().min(1) }).nullable(),
+  liveHits: z.boolean(),
 });
 export type CameraActiveMatch = z.infer<typeof CameraActiveMatch>;
 

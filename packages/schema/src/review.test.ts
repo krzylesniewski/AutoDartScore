@@ -107,8 +107,15 @@ describe('ReviewedThrow', () => {
     ['sequence', -1],
     ['id', ''],
     ['review', undefined],
+    ['photoId', 'zdjecie'],
+    ['photoId', null],
   ])('rejects an invalid %s', (field, value) => {
     expect(ReviewedThrow.safeParse({ ...reviewed, [field]: value }).success).toBe(false);
+  });
+
+  it('round-trips a throw with a photo id', () => {
+    const withPhoto = { ...reviewed, photoId: '9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d' };
+    expect(ReviewedThrow.parse(withPhoto)).toEqual(withPhoto);
   });
 });
 

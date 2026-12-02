@@ -12,6 +12,8 @@ import {
   CameraPhotoExportDeletion,
   CameraPhotoSummary,
   PairCameraResponse,
+  phoneHitSource,
+  ThrowResult,
   type CameraCalibration,
 } from '@autoscore/schema';
 import { loadFixtureSessions } from '@autoscore/vision/node';
@@ -25,6 +27,7 @@ import {
   D,
   endPractice,
   getMatch,
+  hitEvent,
   LEG_301,
   MISS,
   S,
@@ -32,6 +35,7 @@ import {
   T,
   throwDarts,
   undo,
+  verifyThrow,
   type Dart,
   type TestApp,
 } from '../test-helpers.js';
@@ -250,7 +254,7 @@ describe('GET /cameras/:cameraId/active-match', () => {
     const app = await start();
     const { camera, token } = await pairCamera(app);
     const response = await activeMatch(app, camera.id, bearer(token));
-    expect(CameraActiveMatch.parse(response.json())).toEqual({ match: null });
+    expect(CameraActiveMatch.parse(response.json())).toEqual({ match: null, liveHits: true });
   });
 
   it('picks the game changed last and skips a checkout practice and free run', async () => {
@@ -259,18 +263,18 @@ describe('GET /cameras/:cameraId/active-match', () => {
     const first = await newMatch(app);
     clock.now += 1000;
     const second = await newMatch(app);
-    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: second } });
+    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: second }, liveHits: true });
 
     clock.now += 1000;
     await throwDarts(app, first, [S(1)]);
-    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: first } });
+    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: first }, liveHits: true });
 
     clock.now += 1000;
     await checkoutPractice(app);
     players += 1;
     const solo = await createPlayer(app, `Darek ${players}`);
     await createGame(app, { type: 'practice', practiceMode: 'free_run', playerIds: [solo.id] });
-    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: first } });
+    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: first }, liveHits: true });
   });
 
   it('keeps offering a 1v1 match between legs and drops it once the match is finished', async () => {
@@ -278,14 +282,14 @@ describe('GET /cameras/:cameraId/active-match', () => {
     const { camera, token } = await pairCamera(app);
     const bestOf3 = await newMatch(app, (ids) => ({ type: 'match', playerIds: ids, startingScore: 301, bestOf: 3 }));
     await throwDarts(app, bestOf3, LEG_301);
-    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: bestOf3 } });
+    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: bestOf3 }, liveHits: true });
 
     clock.now += 1000;
     const bestOf1 = await newMatch(app);
     await throwDarts(app, bestOf1, LEG_301.slice(0, 4));
-    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: bestOf1 } });
+    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: bestOf1 }, liveHits: true });
     await throwDarts(app, bestOf1, LEG_301.slice(4));
-    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: bestOf3 } });
+    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: bestOf3 }, liveHits: true });
   });
 });
 
@@ -451,7 +455,7 @@ describe('photos disabled', () => {
       expect(response.statusCode).toBe(503);
       expect(errorCode(response)).toBe('photos_disabled');
     }
-    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: matchId } });
+    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: matchId }, liveHits: true });
     expect((await summary(app, camera.id)).json()).toEqual({ photos: 0, labelled: 0, bytes: 0 });
   });
 });
@@ -563,6 +567,53 @@ describe('GET /cameras/:cameraId/photos/export', () => {
       camera: 'iPhone przy tarczy',
       recordedAt: new Date(startMs).toISOString(),
     });
+  });
+
+  it('marks the source and the verification of every dart in labels.json', async () => {
+    const app = await start();
+    const { camera, token } = await pairCamera(app);
+    const matchId = await newMatch(app);
+    const phone = phoneHitSource(camera.id);
+    const postAsPhone = async (dart: Dart, confidence: number) => {
+      const response = await app.inject({
+        method: 'POST',
+        url: `/matches/${matchId}/throws`,
+        headers: bearer(token),
+        payload: hitEvent(matchId, dart, { source: phone, confidence }),
+      });
+      expect(response.statusCode).toBe(201);
+      return ThrowResult.parse(response.json()).throw.id;
+    };
+
+    await leg301Photos(app, camera.id, matchId);
+    // Tura 1: klawiatura, nietknięty odczyt telefonu i odczyt telefonu poprawiony przez gracza.
+    await throwDarts(app, matchId, [T(20)]);
+    await postAsPhone(T(20), 0.95);
+    const corrected = await postAsPhone(T(5), 0.4);
+    expect((await verifyThrow(app, matchId, corrected, T(20))).statusCode).toBe(200);
+    // Tura 3: odczyt telefonu potwierdzony bez zmiany, potem nietknięty, potem klawiatura.
+    await throwDarts(app, matchId, [MISS, MISS, MISS]);
+    const confirmed = await postAsPhone(T(20), 0.3);
+    expect((await verifyThrow(app, matchId, confirmed, T(20))).statusCode).toBe(200);
+    await postAsPhone(T(17), 0.9);
+    await throwDarts(app, matchId, [D(5)]);
+
+    const response = await exportZip(app, camera.id);
+    const entry = unzip(response.rawPayload).find((candidate) => candidate.name === `phone-${matchId}/labels.json`);
+    const labels = JSON.parse(String(entry?.data)) as { events: { id: string; source: string; verified: boolean }[] };
+    expect(labels.events.map(({ id, source, verified }) => [id, source, verified])).toEqual([
+      ['t001-d1', 'manual', true],
+      ['t001-d2', phone, false],
+      ['t001-d3', phone, true],
+      ['t003-d1', phone, true],
+      ['t003-d2', phone, false],
+      ['t003-d3', 'manual', true],
+    ]);
+    const sessions = await loadFixtureSessions(await extract(response.rawPayload));
+    expect(sessions[0]?.events.map((event) => [event.source, event.verified])).toEqual(
+      labels.events.map(({ source, verified }) => [source, verified]),
+    );
+    expect(sessions[0]?.events[2]?.expected).toEqual({ kind: 'dart', segment: 20, multiplier: 3, turn: 1 });
   });
 
   // Trzy legi LEG_301 (startujący wygrywa, starty na przemian), więc mecz kończy się 2:1 po turze 9.

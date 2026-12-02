@@ -1,4 +1,4 @@
-import { Kysely, SqliteDialect } from 'kysely';
+import { Kysely, SqliteDialect, type Generated } from 'kysely';
 import { nodeSqliteDatabase } from './node-sqlite.js';
 
 // Wartości logiczne trzymamy jako integer 0/1, a daty jako tekst ISO, żeby schemat dał się przenieść na PostgreSQL.
@@ -45,6 +45,7 @@ export interface ThrowsTable {
   detected_at: string;
   received_at: string;
   review: string | null; // HitReview jako JSON, tylko gdy trafienie je miało
+  photo_id: string | null; // zdjęcie lotki z telefonu, tylko gdy trafienie je miało
 }
 
 export type MatchEventType =
@@ -133,6 +134,7 @@ export interface CamerasTable {
   paired_at: string;
   last_seen_at: string;
   disconnected_at: string | null;
+  live_hits: Generated<number>; // 1, gdy trafienia z tego telefonu idą do gry. Domyślnie 1
 }
 
 // Wiersze tylko dopisujemy, aktualna kalibracja ma najwyższy seq. p1-p4 idą w kolejności punktów z CameraCalibration.

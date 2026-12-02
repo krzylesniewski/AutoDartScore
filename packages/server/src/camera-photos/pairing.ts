@@ -1,5 +1,5 @@
-import { MISS_SEGMENT, type CameraCalibration, type Hit } from '@autoscore/schema';
-import type { MatchTurn } from './match-turns.js';
+import { MISS_SEGMENT, type CameraCalibration } from '@autoscore/schema';
+import type { MatchTurn, TurnDart } from './match-turns.js';
 
 export interface PairablePhoto {
   readonly id: string;
@@ -25,6 +25,8 @@ export interface PhotoEvent<P extends PairablePhoto> {
   readonly before: P;
   readonly after: P;
   readonly expected: PhotoLabel;
+  readonly source: string; // jak TurnDart.source
+  readonly verified: boolean; // jak TurnDart.verified
 }
 
 export interface PhotoSession<P extends PairablePhoto> {
@@ -36,7 +38,7 @@ export interface PhotoSession<P extends PairablePhoto> {
 
 interface Pair<P extends PairablePhoto> {
   readonly turn: number;
-  readonly hits: readonly Hit[];
+  readonly hits: readonly TurnDart[];
   readonly photos: ReadonlyMap<number, P>; // po numerze lotki w serii, 0 to pusta tarcza
 }
 
@@ -68,7 +70,7 @@ export function photoSessions<P extends PairablePhoto>(
     if (!byDart.has(0)) {
       continue;
     }
-    hits.forEach((hit, index) => {
+    hits.forEach(({ hit, source, verified }, index) => {
       const dart = index + 1;
       const after = byDart.get(dart);
       const before = byDart.get(index);
@@ -83,6 +85,8 @@ export function photoSessions<P extends PairablePhoto>(
         before,
         after,
         expected: { kind: 'dart', segment: hit.segment, multiplier: hit.multiplier, turn },
+        source,
+        verified,
       });
     });
   }
@@ -111,7 +115,7 @@ function matchPairs<P extends PairablePhoto>(matchTurns: readonly MatchTurn[], p
     .sort(([a], [b]) => a - b)
     .map(([, darts]) => darts);
   const turns = matchTurns
-    .map(({ turn, darts }) => ({ turn, hits: darts.filter((hit) => hit.segment !== MISS_SEGMENT) }))
+    .map(({ turn, darts }) => ({ turn, hits: darts.filter((dart) => dart.hit.segment !== MISS_SEGMENT) }))
     .filter(({ hits }) => hits.length > 0);
   if (series.length !== turns.length) {
     return null;

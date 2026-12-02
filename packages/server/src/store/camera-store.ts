@@ -19,12 +19,14 @@ export interface CameraStore {
   findActive(id: string): Promise<Camera | null>;
   touch(id: string, at: string): Promise<void>;
   disconnect(id: string, at: string): Promise<boolean>;
+  // null dla nieznanej albo odłączonej kamery.
+  setLiveHits(id: string, liveHits: boolean): Promise<Camera | null>;
   saveCalibration(cameraId: string, calibration: CameraCalibration, at: string): Promise<CameraCalibration | null>;
   findCalibration(cameraId: string): Promise<CameraCalibration | null>;
 }
 
 function toCamera(row: Selectable<CamerasTable>): Camera {
-  return { id: row.id, name: row.name, pairedAt: row.paired_at, lastSeenAt: row.last_seen_at };
+  return { id: row.id, name: row.name, pairedAt: row.paired_at, lastSeenAt: row.last_seen_at, liveHits: row.live_hits === 1 };
 }
 
 function toCalibration(row: Selectable<CameraCalibrationsTable>): CameraCalibration {
@@ -48,7 +50,7 @@ export function createCameraStore(db: Kysely<Database>): CameraStore {
 
   return {
     async create({ id, name, tokenHash, pairedAt }) {
-      const row = { id, name, token_hash: tokenHash, paired_at: pairedAt, last_seen_at: pairedAt, disconnected_at: null };
+      const row = { id, name, token_hash: tokenHash, paired_at: pairedAt, last_seen_at: pairedAt, disconnected_at: null, live_hits: 1 };
       await db.insertInto('cameras').values(row).execute();
       return toCamera(row);
     },
@@ -91,6 +93,19 @@ export function createCameraStore(db: Kysely<Database>): CameraStore {
         .where('disconnected_at', 'is', null)
         .executeTakeFirst();
       return result.numUpdatedRows > 0n;
+    },
+
+    async setLiveHits(id, liveHits) {
+      const result = await db
+        .updateTable('cameras')
+        .set({ live_hits: liveHits ? 1 : 0 })
+        .where('id', '=', id)
+        .where('disconnected_at', 'is', null)
+        .executeTakeFirst();
+      if (result.numUpdatedRows === 0n) {
+        return null;
+      }
+      return this.findActive(id);
     },
 
     // Kamerę sprawdzamy przed zapisem, bo wiersz nieznanej kamery złamałby klucz obcy i dał 500.

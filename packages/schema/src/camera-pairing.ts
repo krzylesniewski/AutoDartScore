@@ -6,8 +6,12 @@ export const Camera = z.object({
   name: z.string().min(1).nullable(),
   pairedAt: z.iso.datetime(),
   lastSeenAt: z.iso.datetime(),
+  liveHits: z.boolean(), // przełącznik „Rzuty z kamery” na laptopie
 });
 export type Camera = z.infer<typeof Camera>;
+
+export const UpdateCameraRequest = z.object({ liveHits: z.boolean() });
+export type UpdateCameraRequest = z.infer<typeof UpdateCameraRequest>;
 
 export const CameraPairingCode = z.object({
   code: z.string().min(1),

@@ -39,7 +39,7 @@ async function replayOf(matchId: string): Promise<ReplayedMatch> {
 // Tury jako [numer, rzutki] albo null dla gry niezakończonej.
 async function turnsOf(matchId: string) {
   const turns = finishedMatchTurns(await replayOf(matchId));
-  return turns === null ? null : turns.map(({ turn, darts }) => [turn, darts.map(({ segment, multiplier }) => [segment, multiplier])]);
+  return turns === null ? null : turns.map(({ turn, darts }) => [turn, darts.map(({ hit }) => [hit.segment, hit.multiplier])]);
 }
 
 async function game(payload: (players: string[]) => object, players = 2): Promise<{ id: string; players: string[] }> {

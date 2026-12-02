@@ -610,7 +610,7 @@ describe('migrateToLatest', () => {
     try {
       const cameras = await app.inject({ method: 'GET', url: '/cameras' });
       expect(cameras.statusCode).toBe(200);
-      expect(cameras.json()).toEqual([{ id: '0123456789abcdef', name: 'iPhone', pairedAt, lastSeenAt: pairedAt }]);
+      expect(cameras.json()).toEqual([{ id: '0123456789abcdef', name: 'iPhone', pairedAt, lastSeenAt: pairedAt, liveHits: true }]);
     } finally {
       await app.close();
       await db.destroy();
@@ -871,6 +871,87 @@ describe('migrateToLatest', () => {
       ]);
       const queue = await app.inject({ method: 'GET', url: '/matches/m1/review-queue' });
       expect(queue.json()).toEqual({ matchId: 'm1', eventSeq: 3, throws: [] });
+    } finally {
+      await app.close();
+      await db.destroy();
+    }
+  });
+
+  it('turns live hits on for a camera paired under 0013_throw_review and leaves older throws without a photo', async () => {
+    const db = openDatabase(':memory:');
+    await migrateTo(db, '0013_throw_review');
+    const at = '2026-12-02T18:00:00.000Z';
+    await db
+      .insertInto('cameras')
+      .values({ id: '0123456789abcdef', name: 'iPhone', token_hash: 'h'.repeat(64), paired_at: at, last_seen_at: at, disconnected_at: null })
+      .execute();
+    await db
+      .insertInto('players')
+      .values([
+        { id: 'p1', name: 'Anna', avatar: null, color: 1, guest: 0, created_at: at },
+        { id: 'p2', name: 'Bartek', avatar: null, color: 2, guest: 0, created_at: at },
+      ])
+      .execute();
+    await db
+      .insertInto('matches')
+      .values({
+        id: 'm1',
+        type: 'match',
+        practice_mode: null,
+        starting_score: 301,
+        legs_to_win: 1,
+        first_player_index: 0,
+        counts_to_stats: 1,
+        checkout_range: null,
+        checkout_seed: null,
+        checkout_rule: null,
+        created_at: at,
+      })
+      .execute();
+    await db
+      .insertInto('match_players')
+      .values([
+        { match_id: 'm1', player_id: 'p1', position: 0 },
+        { match_id: 'm1', player_id: 'p2', position: 1 },
+      ])
+      .execute();
+    await db
+      .insertInto('throws')
+      .values({
+        id: 't1',
+        match_id: 'm1',
+        event_id: '4b8e7a61-2c0f-4f5e-9d1a-6c3b2a1f0e9d',
+        source: 'keypad',
+        sequence: 0,
+        segment: 20,
+        multiplier: 3,
+        confidence: 1,
+        detected_at: at,
+        received_at: at,
+        review: null,
+      })
+      .execute();
+    await db.insertInto('match_events').values({ match_id: 'm1', seq: 1, type: 'throw', throw_id: 't1', created_at: at }).execute();
+
+    await migrateToLatest(db);
+    const tables = await db.introspection.getTables();
+    const column = (table: string, name: string) =>
+      tables
+        .find((candidate) => candidate.name === table)
+        ?.columns.filter((candidate) => candidate.name === name)
+        .map((candidate) => [candidate.name, candidate.dataType.toLowerCase(), candidate.isNullable, candidate.hasDefaultValue]);
+    expect(column('cameras', 'live_hits')).toEqual([['live_hits', 'integer', false, true]]);
+    expect(column('throws', 'photo_id')).toEqual([['photo_id', 'text', true, false]]);
+    expect(await db.selectFrom('cameras').select(['id', 'live_hits']).execute()).toEqual([{ id: '0123456789abcdef', live_hits: 1 }]);
+    expect(await db.selectFrom('throws').select(['id', 'photo_id']).execute()).toEqual([{ id: 't1', photo_id: null }]);
+
+    const app = await buildApp({ db, auth: null });
+    try {
+      const cameras = await app.inject({ method: 'GET', url: '/cameras' });
+      expect(cameras.json()).toEqual([{ id: '0123456789abcdef', name: 'iPhone', pairedAt: at, lastSeenAt: at, liveHits: true }]);
+      const state = (await app.inject({ method: 'GET', url: '/matches/m1' })).json<MatchSnapshot>();
+      expect(state.lastTurnThrows).toHaveLength(1);
+      expect(state.lastTurnThrows[0]).not.toHaveProperty('photoId');
     } finally {
       await app.close();
       await db.destroy();

@@ -36,6 +36,8 @@ export interface CameraPhotoService {
   export(cameraId: string): Promise<{ exportId: string; zip: AsyncGenerator<Uint8Array> }>;
   findExport(cameraId: string, exportId: string): Promise<CameraPhotoExport>;
   deleteExport(cameraId: string, exportId: string): Promise<CameraPhotoExportDeletion>;
+  // JPEG zdjęcia lotki przypiętego do rzutki. Zdjęcie może dotrzeć po rzutce, więc do tego czasu jest 404.
+  throwPhoto(matchId: string, throwId: string): Promise<Buffer>;
 }
 
 interface Dependencies {
@@ -240,7 +242,7 @@ export function createCameraPhotoService({
         const data = await readFile(path.join(dir, photo.file));
         yield { name: `${session.name}/${name}`, modifiedAt: new Date(photo.receivedAt), data };
       }
-      labels.push({ id: event.id, before, after, expected: event.expected });
+      labels.push({ id: event.id, before, after, expected: event.expected, source: event.source, verified: event.verified });
     }
     const modifiedAt = new Date(now());
     const file = { session: session.name, recordedAt: session.firstPhoto.takenAt, camera, events: labels };
@@ -265,15 +267,12 @@ export function createCameraPhotoService({
   return {
     // Trening checkoutów nie przyjmuje rzutek, a Free run się nie kończy, więc ich zdjęć nie da się oznaczyć.
     async activeMatch(cameraId) {
-      await activeCamera(cameraId);
+      const camera = await activeCamera(cameraId);
       const active = (await matches.list({ status: 'unfinished' })).find(
         (item) => item.status === 'in_progress' && item.practiceMode !== 'checkouts' && item.practiceMode !== 'free_run',
       );
       const match = active === undefined ? null : await store.findMatch(active.id);
-      if (match === null) {
-        return { match: null };
-      }
-      return { match: { id: match.id } };
+      return { match: match === null ? null : { id: match.id }, liveHits: camera.liveHits };
     },
 
     upload(cameraId, body) {
@@ -403,6 +402,32 @@ export function createCameraPhotoService({
         }
         return { photos: list.length, bytes: sumBytes(list) };
       });
+    },
+
+    async throwPhoto(matchId, throwId) {
+      if (options === null) {
+        throw photosDisabled();
+      }
+      const match = await store.findMatch(matchId);
+      if (match === null) {
+        throw notFound(`Match ${matchId}`);
+      }
+      const photoId = (await cache.one(match)).log.throws.get(throwId)?.photoId;
+      if (photoId === undefined) {
+        throw notFound(`Photo of throw ${throwId}`);
+      }
+      const photo = await photos.findLive(photoId);
+      if (photo === null || photo.matchId !== matchId) {
+        throw notFound(`Photo of throw ${throwId}`);
+      }
+      try {
+        return await readFile(path.join(options.dir, photo.file));
+      } catch (error) {
+        if (isMissingFile(error)) {
+          throw notFound(`Photo of throw ${throwId}`);
+        }
+        throw error;
+      }
     },
   };
 }

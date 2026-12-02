@@ -63,6 +63,12 @@ describe('parseEvalArgs', () => {
     expect(options.fixturesDir).toBe(resolve(import.meta.dirname, '../../../fixtures'));
     expect(options.threshold).toBe(0.8);
     expect(options.jsonPath).toBeNull();
+    expect(options.allSources).toBe(false);
+  });
+
+  it('turns on --all-sources and rejects a value for it', () => {
+    expect(parseEvalArgs(['--all-sources']).allSources).toBe(true);
+    expect(() => parseEvalArgs(['--all-sources=tak'])).toThrow("Option '--all-sources' does not take an argument");
   });
 
   it('resolves relative paths from the cwd', () => {
@@ -124,6 +130,43 @@ describe('runEvalCommand', () => {
     );
     await expect(runEvalCommand(['--detector', 'fake', '--threshold', '1.5'], silent(), DETECTORS)).rejects.toThrow('Invalid --threshold');
     await expect(runEvalCommand(['--compare', 'old.json'], silent(), DETECTORS)).rejects.toThrow("Unknown option '--compare'");
+  });
+
+  it('skips unverified camera reads by default, says how many, and counts them with --all-sources', async () => {
+    const phoneDir = join(dir, 'phone-fixtures');
+    const sessionDir = join(phoneDir, 'phone-m1');
+    await mkdir(sessionDir, { recursive: true });
+    await writeFile(join(sessionDir, 'dark.jpg'), jpeg(40));
+    await writeFile(join(sessionDir, 'light.jpg'), jpeg(220));
+    const dart = { kind: 'dart', segment: 20, multiplier: 1 };
+    await writeFile(
+      join(sessionDir, 'labels.json'),
+      JSON.stringify({
+        session: 'phone-m1',
+        events: [
+          { id: 't001-d1', before: 'dark.jpg', after: 'light.jpg', expected: dart, source: 'manual', verified: true },
+          { id: 't001-d2', before: 'dark.jpg', after: 'light.jpg', expected: dart, source: 'phone-0123456789abcdef', verified: false },
+          { id: 't001-d3', before: 'dark.jpg', after: 'light.jpg', expected: dart, source: 'phone-0123456789abcdef', verified: true },
+        ],
+      }),
+    );
+
+    const out = silent();
+    const report = await runEvalCommand(['--detector', 'fake', '--fixtures', phoneDir], out, DETECTORS);
+    expect(report.events.map((event) => event.id)).toEqual(['t001-d1', 't001-d3']);
+    expect(out.lines).toHaveLength(2);
+    expect(out.lines[1]).toBe('Pominięte lotki z kamery bez potwierdzenia: 1 (--all-sources liczy wszystkie)');
+
+    const all = silent();
+    const full = await runEvalCommand(['--detector', 'fake', '--fixtures', phoneDir, '--all-sources'], all, DETECTORS);
+    expect(full.events).toHaveLength(3);
+    expect(all.lines).toHaveLength(1);
+  });
+
+  it('prints no skip line for labels without source and verified', async () => {
+    const out = silent();
+    await runEvalCommand(['--detector', 'fake', '--fixtures', fixturesDir], out, DETECTORS);
+    expect(out.lines).toHaveLength(1);
   });
 
   it('fails on a fixtures directory without sessions', async () => {
