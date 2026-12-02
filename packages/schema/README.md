@@ -7,7 +7,7 @@ Kontrakt projektu: schematy Zod i typy TypeScript wspólne dla wszystkich pakiet
 `hit.ts`:
 
 - `Hit`: `{ segment, multiplier }` ze sprawdzeniem kombinacji,
-- `HitEvent`: zdarzenie trafienia wysyłane do API (`eventId`, `matchId`, `source`, `sequence`, `segment`, `multiplier`, `confidence`, `detectedAt` i opcjonalne `review`),
+- `HitEvent`: zdarzenie trafienia wysyłane do API (`eventId`, `matchId`, `source`, `sequence`, `segment`, `multiplier`, `confidence`, `detectedAt`, opcjonalne `review` i opcjonalne `photoId` zdjęcia lotki z telefonu),
 - `HitReview`: opis niepewnej rzutki od detektora. `reason` to `ReviewReason` bez `manual`, `candidates` to najwyżej 10 `ReviewCandidate` (domyślnie pusta lista), opcjonalne `frames` (`ReviewFrames`) i `tip` (`ReviewTip`),
 - `ReviewReason` (`low_confidence`, `near_wire`, `detector_disagreement`, `occlusion`, `manual`), `ReviewCandidate` (`segment`, `multiplier`, `probability` od 0 do 1, z tym samym sprawdzeniem kombinacji co `Hit`), `ReviewFrames` (`before`, `after`: niepuste ścieżki względne, bez `/` na początku i bez segmentu `..`), `ReviewTip` (`{ x, y }`, skończone liczby od 0),
 - `Segment`, `Multiplier`, `HitSource`,
@@ -31,7 +31,7 @@ Kodowanie trafienia: miss to 0×0, Outer Bull to 25×1 (25 pkt), Bull to 25×2 (
 
 `match-api.ts`: `CreateMatchRequest`, `ThrowRecord`, `MatchSnapshot`, `MatchSnapshotPlayer`, `LegTurn`, `CheckoutSession`, `Abandonment`, `ExpectedSeq`, `CommandRequest`, `AbandonMatchRequest`, `MatchListQuery`, `MatchListItem`, `CheckoutAttemptRequest`, `ThrowResult`, `REST_MISS_SOURCE`, `RestMissRequest`, `RestMissResult`, `UndoResult`, `ReviewResult`, `ReviewQueue`, `ApiError`, `STALE_STATE`, `StaleStateError`, `HealthResponse`.
 
-- `ThrowRecord` ma opcjonalne `review` (`HitReview`), tylko gdy trafienie je miało. `segment` i `multiplier` to zawsze pierwotny odczyt.
+- `ThrowRecord` ma opcjonalne `review` (`HitReview`) i `photoId`, tylko gdy trafienie je miało. `segment` i `multiplier` to zawsze pierwotny odczyt.
 - `MatchSnapshot.lastTurnThrows` to do 3 `ReviewedThrow` ostatniej tury, która ma choć jedną rzutkę, a `awaitingReview` jest `true`, gdy któraś rzutka ma `scoring: 'waiting'`. `finishedAt` to czas wpisu w logu, który zakończył grę: rzutki albo weryfikacji.
 - `ReviewResult` (`throw`, `events`, `state`) to odpowiedź na oznaczenie i weryfikację, a `ReviewQueue` (`matchId`, `eventSeq`, `throws`) to rzutki czekające na weryfikację w kolejności z logu.
 
@@ -59,7 +59,7 @@ Zapytania statystyk (`PlayerStatsQuery`, `RankingsQuery`, `PlayerFormQuery`, `Ov
 
 `auth.ts`: `LoginRequest` (hasło bez przycinania spacji), `LoginResponse` (`token`, `expiresAt`), `LiveAuthMessage` (pierwsza wiadomość klienta na WebSocket, `{ type: 'auth', token }`).
 
-`camera-pairing.ts`: `Camera` (`id` z 16 małych znaków szesnastkowych, `name` albo `null`, gdy telefon nie podał nazwy, `pairedAt`, `lastSeenAt`), `CameraPairingCode` (`code`, `expiresAt`, odpowiedź `POST /cameras/pairing`), `PairCameraRequest` (`code` do 200 znaków, opcjonalne `name` 1-40 znaków po przycięciu spacji), `PairCameraResponse` (`token` urządzenia i `camera`).
+`camera-pairing.ts`: `Camera` (`id` z 16 małych znaków szesnastkowych, `name` albo `null`, gdy telefon nie podał nazwy, `pairedAt`, `lastSeenAt`, `liveHits` jako przełącznik „Rzuty z kamery”), `UpdateCameraRequest` (`liveHits`, body `PATCH /cameras/:cameraId`), `CameraPairingCode` (`code`, `expiresAt`, odpowiedź `POST /cameras/pairing`), `PairCameraRequest` (`code` do 200 znaków, opcjonalne `name` 1-40 znaków po przycięciu spacji), `PairCameraResponse` (`token` urządzenia i `camera`).
 
 `live.ts`: `LiveMessage`, unia wiadomości WebSocket. Obejmuje `StateUpdated`, `ThrowRegistered`, `ThrowUndone`, `ThrowFlagged` i `ThrowVerified` (z rzutką jako `ReviewedThrow`), `Achievement` (rodzaj z `AchievementKind`, `value` i `previous`, które jest `null` tylko dla `first_*`) i zdarzenia domenowe, każde z polami `matchId` i `eventSeq`.
 

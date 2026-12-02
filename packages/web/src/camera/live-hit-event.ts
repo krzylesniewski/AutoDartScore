@@ -16,8 +16,8 @@ export interface LiveHitMeta {
 
 // Trafienie z odczytu detektora. null dla wyjęcia i braku lotki, bo wtedy nic nie wysyłamy. Brak odczytu (także błąd
 // albo przekroczony czas detektora, czyli detection null) idzie jako pudło z pewnością 0, więc serwer odkłada je do
-// potwierdzenia i nic nie jest zgadywane. review idzie też przy pewnym odczycie, żeby późniejsze ręczne oznaczenie
-// miało kandydatów i czubek.
+// potwierdzenia przy każdym progu poza 0 (próg 0 to jawne wyłączenie weryfikacji). review idzie też przy pewnym
+// odczycie, żeby późniejsze ręczne oznaczenie miało kandydatów i czubek.
 export function liveHitEvent(detection: Detection | null, meta: LiveHitMeta): HitEvent | null {
   if (detection !== null && detection.kind !== 'dart') {
     return null;
