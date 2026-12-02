@@ -19,6 +19,7 @@ vi.mock('../api/client', async (importOriginal) => ({
 // jsdom nie ma kanwy, więc zdjęcie i klatkę analizy podaje atrapa. Każde ujęcie ma inną klatkę, po wartości pikseli.
 vi.mock('./board-photo', () => ({
   captureBoardShot: vi.fn(),
+  jpegBlob: vi.fn(() => new Blob()),
   sampleWatchFrame: vi.fn((_video: unknown, _crop: unknown, _canvas: unknown, timestamp: number) => ({
     width: 320,
     height: 180,
@@ -334,7 +335,7 @@ describe('usePhotoCollector with live hits', () => {
     liveHits = true;
     const slow = () =>
       new Promise<Detection>((resolve) => {
-        setTimeout(() => resolve({ ...READ, hit: { segment: 1, multiplier: 1 } } as Detection), 3000);
+        setTimeout(() => resolve({ ...READ, hit: { segment: 1, multiplier: 1 } }), 3000);
       });
     const { factory } = detectorOf([slow, READ]);
     renderCollector(factory);

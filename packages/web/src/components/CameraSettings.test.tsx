@@ -60,7 +60,7 @@ beforeEach(() => {
         return deleteReply();
       }
       if (method === 'PATCH') {
-        const body = JSON.parse(String(init.body)) as { liveHits: boolean };
+        const body = JSON.parse(init.body as string) as { liveHits: boolean };
         patches.push({ url, body });
         return patchReply(url, body);
       }
@@ -111,9 +111,9 @@ describe('CameraSettings', () => {
     expect(off.getAttribute('aria-pressed')).toBe('false');
     expect(off.textContent).toBe('Rzuty z kameryWyłączone');
     expect(on.className).toContain('min-h-11');
-    expect(
-      screen.getAllByText('Telefon wysyła rozpoznane trafienia do gry. Wyłącz, żeby wpisywać rzuty tylko na laptopie.'),
-    ).toHaveLength(1);
+    expect(screen.getAllByText('Telefon wysyła rozpoznane trafienia do gry. Wyłącz, żeby wpisywać rzuty tylko na laptopie.')).toHaveLength(
+      1,
+    );
   });
 
   it('turns live hits off with PATCH and shows the state from the answer', async () => {

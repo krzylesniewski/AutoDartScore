@@ -20,6 +20,8 @@ import { CameraScreen } from './CameraScreen';
 
 // jsdom nie ma kanwy ani klatek wideo, więc zdjęcie z kamery podaje atrapa.
 vi.mock('../camera/capture-frame', () => ({ captureVideoFrame: vi.fn() }));
+// Prawdziwy worker detektora to import ?worker z Vite. Testy kroku go nie uruchamiają.
+vi.mock('../camera/detector-worker', () => ({ createWorkerDetectorClient: vi.fn() }));
 // Automat w tych testach nigdy nie znajduje tarczy, więc kalibracja idzie ścieżką „Wskażę palcem”.
 vi.mock('../camera/board-detection-runner', () => ({
   createBoardDetectionRunner: () => ({
@@ -36,7 +38,13 @@ function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 }
 
-const camera = { id: '0123456789abcdef', name: null, pairedAt: '2026-11-30T18:00:00.000Z', lastSeenAt: '2026-11-30T18:00:00.000Z' };
+const camera = {
+  id: '0123456789abcdef',
+  name: null,
+  pairedAt: '2026-11-30T18:00:00.000Z',
+  lastSeenAt: '2026-11-30T18:00:00.000Z',
+  liveHits: true,
+};
 const INVALID = 'Kod wygasł albo został już użyty. Na laptopie wybierz „Nowy kod” i zeskanuj go ponownie.';
 const DISCONNECTED = 'Telefon został odłączony. Sparuj go ponownie kodem z laptopa.';
 const WAKE_LOCK = 'Ekran może zgasnąć. Wyłącz automatyczną blokadę: Ustawienia → Ekran i jasność → Automatyczna blokada → Nigdy.';

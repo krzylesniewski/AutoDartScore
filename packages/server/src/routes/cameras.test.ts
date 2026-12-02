@@ -189,7 +189,12 @@ describe('camera token scope', () => {
   it('gets 403 on PATCH of its own camera and keeps the switch', async () => {
     const app = await start();
     const { token, camera } = await pairCamera(app);
-    const response = await app.inject({ method: 'PATCH', url: `/cameras/${camera.id}`, headers: bearer(token), payload: { liveHits: false } });
+    const response = await app.inject({
+      method: 'PATCH',
+      url: `/cameras/${camera.id}`,
+      headers: bearer(token),
+      payload: { liveHits: false },
+    });
     expect(response.statusCode).toBe(403);
     expect(errorCode(response)).toBe('camera_forbidden');
     expect(await listCameras(app)).toEqual([camera]);

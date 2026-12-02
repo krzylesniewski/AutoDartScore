@@ -129,7 +129,7 @@ Ewaluacja syntetyczna (`tip-detector-synthetic.test.ts`): 62 pary z `synthetic-s
 
 ### Worker detekcji
 
-`@autoscore/vision/detector-worker` to wejście Web Workera. Woła tylko `attachDetectorWorker(self)` z detektorem `tip`. Strona tworzy go jako worker modułowy (`new Worker(url, { type: 'module' })`). Na razie nic go nie uruchamia.
+`@autoscore/vision/detector-worker` to wejście Web Workera. Woła tylko `attachDetectorWorker(self)` z detektorem `tip`. Strona tworzy go jako worker modułowy (`new Worker(url, { type: 'module' })`). Uruchamia go telefon w trybie pracy (rzuty z kamery) i w „Sprawdź lotkę” w kroku kalibracji (`packages/web/src/camera/detector-worker.ts`, import `?worker` z Vite), dopiero przy pierwszej lotce.
 
 Protokół (`detector-worker-protocol.ts`):
 
@@ -184,6 +184,7 @@ Sesja to podkatalog z `labels.json`. Inne podkatalogi i pliki (np. `README.md`) 
 
 - `session` musi być nazwą katalogu sesji. Opcjonalne pola sesji to `recordedAt`, `camera` i `note`.
 - Zdarzenie ma unikalne `id`, nazwy plików `before` i `after` w katalogu sesji (bez `/`, `\` i `..`), `expected` i opcjonalnie `afterTime` (s) oraz `comment`.
+- Opcjonalne `source` i `verified` mówią, skąd jest etykieta lotki. Eksport zdjęć z serwera wpisuje je przy każdym zdarzeniu: `source` to `manual` dla wpisu z klawiatury albo `phone-<id kamery>` dla trafienia z telefonu, a `verified` jest `true` dla wpisu ręcznego i dla trafienia z telefonu rozstrzygniętego przez gracza. Etykieta bez tych pól liczy się jak ręczna i potwierdzona, więc starsze sesje działają bez zmian.
 - `expected.kind`:
   - `dart`: wbita lotka z `segment` i `multiplier` w kodowaniu `Hit` z `@autoscore/schema`, opcjonalnie z `turn` i `comment`. Lotka poza polem punktowym to `segment: 0, multiplier: 0`,
   - `removal`: wyjmowanie lotek,
@@ -206,6 +207,9 @@ Bez katalogu `fixtures/` komenda kończy się kodem 1 i błędem `Cannot read fi
 | `--fixtures <katalog>` | `fixtures/` w repo | Katalog z sesjami. |
 | `--threshold <liczba>` | `0.8` | Próg pewności od 0 do 1. Lotka poniżej progu trafia do potwierdzenia. |
 | `--json <plik>` | brak | Zapis raportu w JSON. |
+| `--all-sources` | wyłączone | Liczy też lotki z kamery bez potwierdzenia gracza. |
+
+Domyślnie ewaluacja pomija lotki z `source` innym niż `manual` i `verified: false` (`selectEvaluatedEvents` w `event-filter.ts`), bo ich etykieta to odczyt tego samego detektora, który ewaluacja ocenia. Zdarzenia `removal` i `none` liczą się zawsze, a sesja, w której nic nie zostało, odpada. Gdy coś pominięto, komenda wypisuje „Pominięte lotki z kamery bez potwierdzenia: N (--all-sources liczy wszystkie)”.
 
 Ścieżki względne liczą się od katalogu roboczego, pod `pnpm --filter` to `packages/vision`. Nieznana flaga, nieznany detektor, zły próg, brak sesji, błędny `labels.json` albo `calibration.json` i błąd detektora kończą komendę kodem 1, z komunikatem na stderr. Błędne detekcje nie są błędem: kod 0 znaczy, że ewaluacja się odbyła.
 

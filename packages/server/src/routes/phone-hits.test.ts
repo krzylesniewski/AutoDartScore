@@ -32,8 +32,8 @@ type App = TestApp['app'];
 const PHOTO_ID = '0b8f7a52-6d55-4c1e-9d2a-1f0e3c4b5a69';
 const TIP = { x: 212.5, y: 140 };
 const CANDIDATES = [
-  { segment: 20, multiplier: 3, probability: 0.55 },
-  { segment: 5, multiplier: 3, probability: 0.3 },
+  { segment: 20, multiplier: 3 as const, probability: 0.55 },
+  { segment: 5, multiplier: 3 as const, probability: 0.3 },
 ];
 
 let t: TestApp | null = null;
@@ -194,7 +194,7 @@ describe('camera hits on POST /matches/:id/throws', () => {
     const other = await postAsCamera(app, token, matchId, { ...hit, photoId: randomUUID() });
     expect(other.statusCode).toBe(409);
     expect(errorCode(other)).toBe('event_id_conflict');
-    const { photoId: _photoId, ...withoutPhoto } = hit;
+    const withoutPhoto = Object.fromEntries(Object.entries(hit).filter(([key]) => key !== 'photoId'));
     expect((await postAsCamera(app, token, matchId, withoutPhoto)).statusCode).toBe(409);
     expect(await countRows(t!.db, 'throws')).toBe(1);
   });
@@ -243,7 +243,10 @@ describe('uncertain camera hits', () => {
     const app = await start();
     const { token, camera } = await pairCamera(app);
     const matchId = await newMatch(app);
-    const hit = phoneHit(camera.id, matchId, [20, 3], { confidence: 0.5, review: { reason: 'near_wire', candidates: CANDIDATES, tip: TIP } });
+    const hit = phoneHit(camera.id, matchId, [20, 3], {
+      confidence: 0.5,
+      review: { reason: 'near_wire', candidates: CANDIDATES, tip: TIP },
+    });
     expect((await postAsCamera(app, token, matchId, hit)).statusCode).toBe(201);
 
     const [pending] = (await queueOf(app, matchId)).throws;

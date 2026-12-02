@@ -91,7 +91,7 @@ describe('createHitUploads', () => {
     expect(queue.stats()).toEqual({ sent: 1, pending: 0, failed: 1 });
   });
 
-  it('caps the waiting hits and drops the oldest one waiting', async () => {
+  it('caps the waiting hits and drops the oldest one waiting', () => {
     const server = fakeServer();
     server.replies.push(() => new Promise(() => undefined));
     const queue = createHitUploads({ send: server.send });

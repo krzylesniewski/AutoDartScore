@@ -34,7 +34,9 @@ export function fakeDetectorWorker(detector: Detector): FakeDetectorWorker {
 }
 
 // Detektor z wynikami po kolei. Funkcja dostaje wejście i może rzucić albo zwrócić wynik.
-export function stubDetector(results: (Detection | ((input: DetectorInput) => Promise<Detection>))[]): Detector & { inputs: DetectorInput[] } {
+export function stubDetector(
+  results: (Detection | ((input: DetectorInput) => Promise<Detection>))[],
+): Detector & { inputs: DetectorInput[] } {
   const inputs: DetectorInput[] = [];
   return {
     name: 'stub',

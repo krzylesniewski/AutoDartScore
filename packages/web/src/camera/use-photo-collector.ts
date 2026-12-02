@@ -2,7 +2,7 @@ import type { CameraActiveMatch, CameraCalibration } from '@autoscore/schema';
 import { boardCrop, createDartWatcher, type BoardCrop, type Frame, type WatchEvent } from '@autoscore/vision';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { getCameraActiveMatch, uploadCameraPhoto } from '../api/client';
-import { captureBoardShot, sampleWatchFrame, type BoardShot } from './board-photo';
+import { captureBoardShot, jpegBlob, sampleWatchFrame, type BoardShot } from './board-photo';
 import type { DetectorClient } from './detector-client';
 import type { HitUploadStats } from './hit-uploads';
 import { createPhotoUploads, type PhotoUploads, type PhotoUploadStats } from './photo-uploads';
@@ -42,10 +42,6 @@ interface Capture {
   readonly takenAt: string;
   readonly calibration: CameraCalibration;
   readonly shot: Promise<BoardShot>;
-}
-
-function jpegBlob(base64: string): Blob {
-  return new Blob([Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))], { type: 'image/jpeg' });
 }
 
 function cropOf(calibration: CameraCalibration): BoardCrop | null {

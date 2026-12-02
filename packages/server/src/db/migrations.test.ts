@@ -883,7 +883,14 @@ describe('migrateToLatest', () => {
     const at = '2026-12-02T18:00:00.000Z';
     await db
       .insertInto('cameras')
-      .values({ id: '0123456789abcdef', name: 'iPhone', token_hash: 'h'.repeat(64), paired_at: at, last_seen_at: at, disconnected_at: null })
+      .values({
+        id: '0123456789abcdef',
+        name: 'iPhone',
+        token_hash: 'h'.repeat(64),
+        paired_at: at,
+        last_seen_at: at,
+        disconnected_at: null,
+      })
       .execute();
     await db
       .insertInto('players')

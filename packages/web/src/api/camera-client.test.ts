@@ -113,7 +113,9 @@ describe('laptop camera requests', () => {
 
   it('gets the photo of a throw as a blob with the app token', async () => {
     saveToken('app');
-    const fetch = stub(() => new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), { status: 200, headers: { 'content-type': 'image/jpeg' } }));
+    const fetch = stub(
+      () => new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), { status: 200, headers: { 'content-type': 'image/jpeg' } }),
+    );
     const blob = await getThrowPhoto('m 1', 't/1');
     expect(new Uint8Array(await blob.arrayBuffer())).toEqual(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]));
     expect(fetch.mock.calls[0]?.[0]).toBe('/api/matches/m%201/throws/t%2F1/photo');

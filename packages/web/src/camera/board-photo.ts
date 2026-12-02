@@ -19,7 +19,7 @@ export async function captureBoardShot(video: HTMLVideoElement, crop: BoardCrop,
     return { frame: null, image: null };
   }
   context.drawImage(video, crop.x, crop.y, crop.width, crop.height, 0, 0, crop.outputWidth, crop.outputHeight);
-  let frame: Frame | null = null;
+  let frame: Frame | null;
   try {
     const data = context.getImageData(0, 0, crop.outputWidth, crop.outputHeight);
     frame = { width: data.width, height: data.height, data: new Uint8Array(data.data.buffer), timestamp };
@@ -44,6 +44,10 @@ function encodeJpeg(canvas: HTMLCanvasElement): Promise<string> {
       BOARD_PHOTO_QUALITY,
     );
   });
+}
+
+export function jpegBlob(base64: string): Blob {
+  return new Blob([Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))], { type: 'image/jpeg' });
 }
 
 // Mała klatka analizy z tego samego wycinka. Canvas podaje wywołujący, żeby nie tworzyć nowego 4 razy na sekundę.

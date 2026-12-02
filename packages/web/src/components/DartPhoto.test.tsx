@@ -25,7 +25,11 @@ describe('DartPhoto', () => {
     const svg = screen.getByRole('img', { name: 'Zdjęcie lotki 3 z kamery' });
     expect(svg.getAttribute('viewBox')).toBe('340 240 320 320');
     const image = svg.querySelector('image');
-    expect([image?.getAttribute('href'), image?.getAttribute('width'), image?.getAttribute('height')]).toEqual(['blob:dart/1', '1000', '800']);
+    expect([image?.getAttribute('href'), image?.getAttribute('width'), image?.getAttribute('height')]).toEqual([
+      'blob:dart/1',
+      '1000',
+      '800',
+    ]);
     const ring = svg.querySelector('circle');
     expect(ring?.getAttribute('aria-hidden')).toBe('true');
     expect([ring?.getAttribute('cx'), ring?.getAttribute('cy')]).toEqual(['500', '400']);

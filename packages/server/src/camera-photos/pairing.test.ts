@@ -109,10 +109,14 @@ describe('photoSessions', () => {
       { hit: Hit.parse({ segment: 5, multiplier: 1 }), source: phone, verified: false },
       { hit: Hit.parse({ segment: 1, multiplier: 1 }), source: phone, verified: true },
     ];
-    const sessions = photoSessions(MATCH, [{ turn: 1, darts: darts.slice(0, 3) }, { turn: 2, darts: darts.slice(3) }], [
-      ...series(1, 2),
-      ...series(2, 1),
-    ]);
+    const sessions = photoSessions(
+      MATCH,
+      [
+        { turn: 1, darts: darts.slice(0, 3) },
+        { turn: 2, darts: darts.slice(3) },
+      ],
+      [...series(1, 2), ...series(2, 1)],
+    );
     expect(sessions.flatMap((session) => session.events.map(({ id, source, verified }) => [id, source, verified]))).toEqual([
       ['t001-d1', 'manual', true],
       ['t001-d2', phone, false],

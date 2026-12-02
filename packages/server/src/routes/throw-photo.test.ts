@@ -63,7 +63,27 @@ async function pairCamera(app: App): Promise<PairCameraResponse> {
 
 // Najmniejszy JPEG, który czyta jpegSize: SOI, SOF0 z rozmiarem, EOI.
 function jpeg(width: number, height: number): Buffer {
-  const sof = [0xff, 0xc0, 0x00, 0x11, 0x08, height >> 8, height & 0xff, width >> 8, width & 0xff, 0x03, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1];
+  const sof = [
+    0xff,
+    0xc0,
+    0x00,
+    0x11,
+    0x08,
+    height >> 8,
+    height & 0xff,
+    width >> 8,
+    width & 0xff,
+    0x03,
+    1,
+    0x22,
+    0,
+    2,
+    0x11,
+    1,
+    3,
+    0x11,
+    1,
+  ];
   return Buffer.from([0xff, 0xd8, ...sof, 0xff, 0xd9]);
 }
 
@@ -89,7 +109,7 @@ function getPhoto(app: App, matchId: string, throwId: string, headers: Record<st
   return app.inject({ method: 'GET', url: `/matches/${matchId}/throws/${throwId}/photo`, headers });
 }
 
-async function expectNotFound(response: Awaited<ReturnType<typeof getPhoto>>): Promise<void> {
+function expectNotFound(response: Awaited<ReturnType<typeof getPhoto>>): void {
   expect(response.statusCode).toBe(404);
   expect(errorCode(response)).toBe('not_found');
 }
@@ -138,15 +158,15 @@ describe('GET /matches/:id/throws/:throwId/photo', () => {
   it('gives 404 for an unknown match and an unknown throw', async () => {
     const app = await start();
     const { matchId, throwId } = await photographedThrow(app);
-    await expectNotFound(await getPhoto(app, 'nie-ma', throwId));
-    await expectNotFound(await getPhoto(app, matchId, 'nie-ma'));
+    expectNotFound(await getPhoto(app, 'nie-ma', throwId));
+    expectNotFound(await getPhoto(app, matchId, 'nie-ma'));
   });
 
   it('gives 404 for a throw without a photo id', async () => {
     const app = await start();
     const { matchId } = await photographedThrow(app);
     const keypad = await postHit(app, matchId, { sequence: 1 });
-    await expectNotFound(await getPhoto(app, matchId, keypad));
+    expectNotFound(await getPhoto(app, matchId, keypad));
   });
 
   it('gives 404 while the photo has not arrived and 200 once it does', async () => {
@@ -154,7 +174,7 @@ describe('GET /matches/:id/throws/:throwId/photo', () => {
     const { camera, matchId } = await photographedThrow(app);
     const photoId = randomUUID();
     const throwId = await postHit(app, matchId, { source: phoneHitSource(camera.camera.id), photoId, sequence: 1 });
-    await expectNotFound(await getPhoto(app, matchId, throwId));
+    expectNotFound(await getPhoto(app, matchId, throwId));
     await uploadPhoto(app, camera.camera.id, matchId, photoId);
     expect((await getPhoto(app, matchId, throwId)).statusCode).toBe(200);
   });
@@ -163,7 +183,7 @@ describe('GET /matches/:id/throws/:throwId/photo', () => {
     const app = await start();
     const { matchId, photoId, throwId } = await photographedThrow(app);
     await t!.db.updateTable('camera_photos').set({ deleted_at: new Date().toISOString() }).where('id', '=', photoId).execute();
-    await expectNotFound(await getPhoto(app, matchId, throwId));
+    expectNotFound(await getPhoto(app, matchId, throwId));
   });
 
   it('gives 404 for a photo of another match', async () => {
@@ -172,14 +192,14 @@ describe('GET /matches/:id/throws/:throwId/photo', () => {
     const other = (await createGame(app, { type: 'match', playerIds: players, startingScore: 301 })).id;
     const foreign = await uploadPhoto(app, camera.camera.id, other);
     const throwId = await postHit(app, matchId, { photoId: foreign, sequence: 1 });
-    await expectNotFound(await getPhoto(app, matchId, throwId));
+    expectNotFound(await getPhoto(app, matchId, throwId));
   });
 
   it('gives 404 when the file is gone from disk', async () => {
     const app = await start();
     const { camera, matchId, photoId, throwId } = await photographedThrow(app);
     await rm(join(dir, camera.camera.id, `${photoId}.jpg`));
-    await expectNotFound(await getPhoto(app, matchId, throwId));
+    expectNotFound(await getPhoto(app, matchId, throwId));
   });
 
   it('gives 503 photos_disabled without photo storage', async () => {

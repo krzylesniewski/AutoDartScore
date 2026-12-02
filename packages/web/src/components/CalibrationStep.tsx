@@ -3,12 +3,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { getCameraCalibration, saveCameraCalibration } from '../api/client';
 import { draftFromCalibration, EMPTY_DRAFT, evaluateDraft, isEmptyDraft, type CalibrationDraft } from '../camera/calibration-steps';
 import { captureVideoFrame, type CapturedImage } from '../camera/capture-frame';
+import { createWorkerDetectorClient } from '../camera/detector-worker';
 import { useAutoCalibration } from '../camera/use-auto-calibration';
 import type { CameraStreamState } from '../camera/use-camera-stream';
 import { pl } from '../i18n/pl';
 import { AutoCalibrationView } from './AutoCalibrationView';
 import { CalibrationChecklist } from './CalibrationChecklist';
 import { CalibrationEditor } from './CalibrationEditor';
+import { DartCheck } from './DartCheck';
 import { CameraIcon, CheckIcon, TargetIcon, WarningIcon } from './icons';
 import { Notice } from './Notice';
 
@@ -44,6 +46,7 @@ export function CalibrationStep({ stream, cameraId, token, screenMayDim, onColle
   const [captureFailed, setCaptureFailed] = useState(false);
   const [saved, setSaved] = useState<CameraCalibration | null>(null);
   const [save, setSave] = useState<SaveState>('idle');
+  const [checking, setChecking] = useState(false);
   const requested = useRef<string | null>(null);
   const video = useRef<HTMLVideoElement>(null);
 
@@ -168,13 +171,23 @@ export function CalibrationStep({ stream, cameraId, token, screenMayDim, onColle
     <Notice tone="status" text={pl.cameraWakeLockMissing} icon={<WarningIcon className="shrink-0 text-(--color-accent)" />} />
   );
 
-  // Zdjęcia liczą się w przestrzeni zapisanej kalibracji, więc tryb pracy rusza dopiero po zapisie.
+  // Zdjęcia liczą się w przestrzeni zapisanej kalibracji, więc tryb pracy i sprawdzanie lotki ruszają dopiero po zapisie.
   const collectButton = saved && live && (
-    <button type="button" onClick={() => onCollect(saved)} className="sc-btn sc-btn--primary min-h-11 self-start">
-      <CameraIcon />
-      {pl.photoCollect}
-    </button>
+    <div className="flex flex-wrap gap-3">
+      <button type="button" onClick={() => onCollect(saved)} className="sc-btn sc-btn--primary min-h-11">
+        <CameraIcon />
+        {pl.photoCollect}
+      </button>
+      <button type="button" onClick={() => setChecking(true)} className="sc-btn sc-btn--outline min-h-11">
+        <TargetIcon />
+        {pl.dartCheck}
+      </button>
+    </div>
   );
+
+  if (checking && saved && live) {
+    return <DartCheck stream={live} calibration={saved} detector={createWorkerDetectorClient} onClose={() => setChecking(false)} />;
+  }
 
   const saveButton = (
     <button

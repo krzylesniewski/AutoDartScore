@@ -53,7 +53,9 @@ async function flush(ms = 0): Promise<void> {
 }
 
 function renderPhoto(load: LoadThrowPhoto, initial: ReviewedThrow | null = entry('t1')) {
-  return renderHook(({ target }: { target: ReviewedThrow | null }) => useThrowPhoto('m1', target, load), { initialProps: { target: initial } });
+  return renderHook(({ target }: { target: ReviewedThrow | null }) => useThrowPhoto('m1', target, load), {
+    initialProps: { target: initial },
+  });
 }
 
 describe('useThrowPhoto', () => {

@@ -48,7 +48,11 @@ describe('liveHitEvent', () => {
   });
 
   it.each([
-    ['a dart without a read field', { kind: 'dart', hit: null, confidence: 0.2, candidates: [], reason: 'occlusion' } as const, 'occlusion'],
+    [
+      'a dart without a read field',
+      { kind: 'dart', hit: null, confidence: 0.2, candidates: [], reason: 'occlusion' } as const,
+      'occlusion',
+    ],
     ['a detector error or timeout', null, 'low_confidence'],
   ])('sends %s as a miss with confidence 0 and no candidates', (_name, detection, reason) => {
     const hit = liveHitEvent(detection, meta);
