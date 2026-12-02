@@ -94,6 +94,24 @@ describe('runEvaluation', () => {
     expect(report.hits).toMatchObject({ scored: 1, correct: 1 });
   });
 
+  it('keeps the review reason and the tip in the report', async () => {
+    const session = await loadFixtureSession(await writeSession('review'));
+    const dart = {
+      kind: 'dart',
+      hit: { segment: 20, multiplier: 1 },
+      confidence: 0.6,
+      candidates: [
+        { segment: 20, multiplier: 1, probability: 0.6 },
+        { segment: 1, multiplier: 1, probability: 0.4 },
+      ],
+      reason: 'near_wire',
+      tip: { x: 12.5, y: 3 },
+    };
+    const report = await runEvaluation([session], fakeDetector([dart, NONE]), { threshold: 0.8 });
+    expect(report.events[0]?.detection).toEqual(dart);
+    expect(report.events[0]?.outcome).toBe('pending');
+  });
+
   it('rejects frames that do not match the calibration size', async () => {
     const calibration = {
       imageWidth: 1920,
@@ -126,6 +144,8 @@ describe('runEvaluation', () => {
       'candidates[0].probability',
     ],
     ['an unknown kind', { kind: 'bounce' }, 'kind'],
+    ['the manual review reason', { kind: 'dart', hit: null, confidence: 0, candidates: [], reason: 'manual' }, 'reason'],
+    ['a negative tip', { kind: 'dart', hit: null, confidence: 0, candidates: [], tip: { x: -1, y: 4 } }, 'tip.x'],
   ])('stops on %s and names the event', async (_, detection, field) => {
     const session = await loadFixtureSession(await writeSession(`invalid-${++invalidCount}`));
     const run = runEvaluation([session], fakeDetector([NONE, detection]), { threshold: 0.8 });

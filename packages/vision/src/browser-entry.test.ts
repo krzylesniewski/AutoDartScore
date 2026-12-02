@@ -67,13 +67,16 @@ describe('browser entry', () => {
       'board.ts',
       'calibration-geometry.ts',
       'calibration.ts',
+      'change-mask.ts',
       'dart-watcher.ts',
+      'detector-worker-protocol.ts',
       'detector.ts',
       'detectors.ts',
       'frame.ts',
       'homography.ts',
       'index.ts',
       'jpeg-size.ts',
+      'tip-detector.ts',
     ]);
   });
 
@@ -82,8 +85,24 @@ describe('browser entry', () => {
     expect(external).toContain('@autoscore/schema');
   });
 
-  it('does not reach the Node tools', () => {
-    for (const file of ['jpeg-frame.ts', 'fixtures.ts', 'eval-command.ts']) {
+  it('does not reach the Node tools or the test scene', () => {
+    for (const file of ['jpeg-frame.ts', 'fixtures.ts', 'eval-command.ts', 'evaluation.ts', 'run-evaluation.ts', 'synthetic-scene.ts']) {
+      expect(reached).not.toContain(file);
+    }
+  });
+});
+
+describe('detector worker entry', () => {
+  const { files, external } = importGraph(join(import.meta.dirname, 'detector-worker.ts'));
+  const reached = [...files].map((file) => relative(import.meta.dirname, file));
+
+  it('imports only @autoscore/schema and zod from outside the package', () => {
+    expect([...external].filter((specifier) => !ALLOWED.includes(specifier))).toEqual([]);
+    expect(reached).toContain('tip-detector.ts');
+  });
+
+  it('does not reach the Node tools or the test scene', () => {
+    for (const file of ['jpeg-frame.ts', 'fixtures.ts', 'eval-command.ts', 'evaluation.ts', 'run-evaluation.ts', 'synthetic-scene.ts']) {
       expect(reached).not.toContain(file);
     }
   });

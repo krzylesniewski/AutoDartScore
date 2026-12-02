@@ -3,9 +3,6 @@ import type { Hit } from '@autoscore/schema';
 import type { Detection } from './detector.js';
 import type { ExpectedEvent } from './fixtures.js';
 
-// Robocza wartość z planu. Serwer dostanie własną zmienną AUTOSCORE_PENDING_CONFIDENCE.
-export const DEFAULT_PENDING_CONFIDENCE = 0.8;
-
 export type Outcome = 'correct' | 'pending' | 'wrong' | 'unscored';
 export type EventKind = ExpectedEvent['kind'];
 

@@ -78,7 +78,7 @@ describe('parseEvalArgs', () => {
   });
 
   it('rejects an unknown detector and lists the available ones', () => {
-    expect(() => parseEvalArgs(['--detector', 'nope'])).toThrow('Unknown detector "nope". Available: baseline');
+    expect(() => parseEvalArgs(['--detector', 'nope'])).toThrow('Unknown detector "nope". Available: baseline, tip');
     expect(() => parseEvalArgs(['--detector', 'toString'])).toThrow('Unknown detector "toString"');
   });
 
@@ -138,6 +138,6 @@ describe('eval-cli', () => {
     const run = promisify(execFile)(process.execPath, ['--import', 'jiti/register', 'src/eval-cli.ts', '--detector', 'nope'], {
       cwd: resolve(import.meta.dirname, '..'),
     });
-    await expect(run).rejects.toMatchObject({ code: 1, stderr: 'Unknown detector "nope". Available: baseline\n' });
+    await expect(run).rejects.toMatchObject({ code: 1, stderr: 'Unknown detector "nope". Available: baseline, tip\n' });
   }, 30_000); // spawns node with jiti; a cold CI runner can take longer than the 5 s default
 });

@@ -1,9 +1,10 @@
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { DEFAULT_PENDING_CONFIDENCE } from './detector.js';
 import type { Detector } from './detector.js';
 import { DETECTORS } from './detectors.js';
-import { DEFAULT_PENDING_CONFIDENCE, formatReport } from './evaluation.js';
+import { formatReport } from './evaluation.js';
 import type { EvaluationReport } from './evaluation.js';
 import { loadFixtureSessions } from './fixtures.js';
 import { runEvaluation } from './run-evaluation.js';

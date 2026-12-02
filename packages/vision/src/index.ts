@@ -11,3 +11,5 @@ export * from './baseline-detector.js';
 export * from './detectors.js';
 export * from './board-crop.js';
 export * from './dart-watcher.js';
+export * from './tip-detector.js';
+export * from './detector-worker-protocol.js';
