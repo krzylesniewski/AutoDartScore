@@ -398,6 +398,16 @@ export function uploadCameraPhoto(cameraId: string, body: UploadCameraPhotoReque
   return send(`/cameras/${encodeURIComponent(cameraId)}/photos`, CameraPhoto, withToken(postJson(body), token), () => undefined);
 }
 
+// Serwer wpuszcza token kamery tylko do aktywnej gry tej kamery. Każda inna gra daje 403 camera_forbidden.
+export function getMatchAsCamera(matchId: string, token: string): Promise<MatchSnapshot> {
+  return send(`/matches/${encodeURIComponent(matchId)}`, MatchSnapshot, withToken({}, token), () => undefined);
+}
+
+export function verifyThrowAsCamera(matchId: string, throwId: string, hit: Hit, token: string): Promise<ReviewResult> {
+  const body: VerifyThrowRequest = { segment: hit.segment, multiplier: hit.multiplier };
+  return send(throwPath(matchId, throwId, 'verify'), ReviewResult, withToken(postJson(body), token), () => undefined);
+}
+
 export function getCameraPhotoSummary(cameraId: string): Promise<CameraPhotoSummary> {
   return request(`/cameras/${encodeURIComponent(cameraId)}/photos`, CameraPhotoSummary);
 }

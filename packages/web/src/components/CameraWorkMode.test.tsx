@@ -2,9 +2,14 @@ import type { CameraCalibration } from '@autoscore/schema';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePhotoCollector, type PhotoCollector } from '../camera/use-photo-collector';
+import { CameraReview, type CameraReviewProps } from './CameraReview';
 import { CameraWorkMode } from './CameraWorkMode';
 
 vi.mock('../camera/use-photo-collector', () => ({ usePhotoCollector: vi.fn() }));
+// Atrapa bez socketu. Własne testy CameraReview sprawdzają okno.
+vi.mock('./CameraReview', () => ({
+  CameraReview: vi.fn((props: CameraReviewProps) => <div data-testid="camera-review" data-match={props.matchId ?? ''} />),
+}));
 
 const calibration: CameraCalibration = {
   imageWidth: 1920,
@@ -49,6 +54,20 @@ afterEach(() => {
 });
 
 describe('CameraWorkMode', () => {
+  it('gives the review window no match while none is active', () => {
+    renderWorkMode();
+    expect(vi.mocked(CameraReview).mock.lastCall?.[0]).toEqual({ matchId: null, token: 'cam-1' });
+  });
+
+  it('gives the review window the active match and the camera token before the preview', () => {
+    collector({ match: { id: 'm_42' } });
+    renderWorkMode();
+    expect(vi.mocked(CameraReview).mock.lastCall?.[0]).toEqual({ matchId: 'm_42', token: 'cam-1' });
+    const review = screen.getByTestId('camera-review');
+    const preview = screen.getByLabelText('Podgląd kamery');
+    expect(review.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('passes the camera, the token, the calibration and the live stream to the collector', () => {
     renderWorkMode();
     expect(vi.mocked(usePhotoCollector).mock.calls[0]?.[0]).toMatchObject({

@@ -6,7 +6,8 @@ import {
   RestMissRequest,
   VerifyThrowRequest,
 } from '@autoscore/schema';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { cameraForbidden } from '../auth/camera-scope.js';
 import { invalidRequest } from '../errors.js';
 import type { MatchService } from '../match-service.js';
 import { commandSeq, lenientCommands } from './command-body.js';
@@ -19,7 +20,19 @@ interface ThrowParams {
   Params: { id: string; throwId: string };
 }
 
-export async function matchRoutes(app: FastifyInstance, service: MatchService): Promise<void> {
+export interface MatchRouteOptions {
+  // Id aktywnej gry kamery albo null, gdy kamera nie ma gry albo jest odłączona.
+  cameraMatchId(cameraId: string): Promise<string | null>;
+}
+
+export async function matchRoutes(app: FastifyInstance, service: MatchService, { cameraMatchId }: MatchRouteOptions): Promise<void> {
+  // Token kamery widzi tylko grę, którą telefon fotografuje.
+  async function ownCameraMatch(request: FastifyRequest<{ Params: { id: string } }>): Promise<void> {
+    if (request.camera !== null && (await cameraMatchId(request.camera.id)) !== request.params.id) {
+      throw cameraForbidden();
+    }
+  }
+
   app.post('/matches', async (request, reply) => {
     const parsed = CreateMatchRequest.safeParse(request.body);
     if (!parsed.success) {
@@ -36,7 +49,7 @@ export async function matchRoutes(app: FastifyInstance, service: MatchService): 
     return service.list(parsed.data);
   });
 
-  app.get<MatchParams>('/matches/:id', async (request) => service.get(request.params.id));
+  app.get<MatchParams>('/matches/:id', { preHandler: ownCameraMatch }, async (request) => service.get(request.params.id));
 
   app.post<MatchParams>('/matches/:id/throws', async (request, reply) => {
     const { statusCode, result } = await service.registerThrow(request.params.id, request.body);
@@ -68,7 +81,7 @@ export async function matchRoutes(app: FastifyInstance, service: MatchService): 
     return reply.code(statusCode).send(result);
   });
 
-  app.post<ThrowParams>('/matches/:id/throws/:throwId/verify', async (request) => {
+  app.post<ThrowParams>('/matches/:id/throws/:throwId/verify', { preHandler: ownCameraMatch }, async (request) => {
     const parsed = VerifyThrowRequest.safeParse(request.body);
     if (!parsed.success) {
       throw invalidRequest(parsed.error.issues);

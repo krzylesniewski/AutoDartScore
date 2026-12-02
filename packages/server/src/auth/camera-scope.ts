@@ -6,7 +6,7 @@ export interface ScopedRequest {
   readonly params: unknown;
 }
 
-function cameraForbidden(): HttpError {
+export function cameraForbidden(): HttpError {
   return new HttpError(403, 'camera_forbidden', 'Camera token is not allowed here');
 }
 

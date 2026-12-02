@@ -1,15 +1,15 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ApiError, Camera, CameraPairingCode, PairCameraResponse, type MatchSnapshot, type Player } from '@autoscore/schema';
+import { ApiError, Camera, CameraPairingCode, PairCameraResponse, ThrowResult, type MatchSnapshot, type Player } from '@autoscore/schema';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CAMERA_LAST_SEEN_INTERVAL_MS } from '../auth/access.js';
 import { hashCameraToken } from '../auth/camera-token.js';
 import { TOKEN_TTL_MS, createToken } from '../auth/credentials.js';
 import { MAX_FAILURES_PER_CLIENT } from '../auth/login-limiter.js';
 import { PAIRING_CODE_TTL_MS } from '../auth/pairing-codes.js';
-import { setup, type TestApp } from '../test-helpers.js';
-import { UNAUTHORIZED_CLOSE_CODE } from './live.js';
+import { hitEvent, setup, type TestApp } from '../test-helpers.js';
+import { MATCH_NOT_FOUND_CLOSE_CODE, UNAUTHORIZED_CLOSE_CODE } from './live.js';
 
 const auth = { password: 'tajne', tokenSecret: 's'.repeat(32) };
 const startMs = Date.parse('2026-11-30T18:00:00.000Z');
@@ -35,6 +35,7 @@ afterEach(async () => {
   }
   await t?.close();
   t = null;
+  vi.useRealTimers();
 });
 
 async function start(options: Parameters<typeof setup>[0] = {}): Promise<App> {
@@ -208,38 +209,117 @@ describe('camera token scope', () => {
     expect(response.statusCode).toBe(401);
     expect(errorCode(response)).toBe('unauthorized');
   });
+});
 
-  it('is rejected as the WebSocket auth message with 4401', async () => {
-    const app = await start();
-    const { token } = await pairCamera(app);
-    const ids: string[] = [];
+describe('camera token on the WebSocket', () => {
+  interface LiveClient {
+    readonly messages: { type: string }[];
+    closeCode: number | null;
+  }
+
+  // Goście, bo imiona gości się nie sprawdzają, a test zakłada kilka gier.
+  async function createMatch(app: App): Promise<string> {
+    const playerIds: string[] = [];
     for (const name of ['Anna', 'Bartek']) {
-      const response = await app.inject({ method: 'POST', url: '/players', headers: asApp, payload: { name } });
-      ids.push(response.json<Player>().id);
+      const response = await app.inject({ method: 'POST', url: '/players', headers: asApp, payload: { name, guest: true } });
+      expect(response.statusCode).toBe(201);
+      playerIds.push(response.json<Player>().id);
     }
     const created = await app.inject({
       method: 'POST',
       url: '/matches',
       headers: asApp,
-      payload: { type: 'match', playerIds: ids, startingScore: 301 },
+      payload: { type: 'match', playerIds, startingScore: 301 },
     });
     expect(created.statusCode).toBe(201);
+    return created.json<MatchSnapshot>().id;
+  }
 
-    const client = { messages: [] as unknown[], closeCode: null as number | null };
+  async function connect(app: App, url: string, token: string): Promise<LiveClient> {
+    const client: LiveClient = { messages: [], closeCode: null };
     const socket: TestSocket = await app.injectWS(
-      `/matches/${created.json<MatchSnapshot>().id}/live`,
+      url,
       {},
       {
         onInit(ws: TestSocket) {
-          ws.on('message', (data) => client.messages.push(JSON.parse(data.toString())));
+          ws.on('message', (data) => client.messages.push(JSON.parse(data.toString()) as { type: string }));
           ws.on('close', (code) => (client.closeCode = code));
         },
       },
     );
     sockets.push(socket);
     socket.send(JSON.stringify({ type: 'auth', token }));
+    return client;
+  }
+
+  async function expectRejected(app: App, url: string, token: string): Promise<void> {
+    const client = await connect(app, url, token);
     await vi.waitFor(() => expect(client.closeCode).toBe(UNAUTHORIZED_CLOSE_CODE));
     expect(client.messages).toEqual([]);
+  }
+
+  it('subscribes to its active match and receives the verify of another device', async () => {
+    const app = await start();
+    const { token } = await pairCamera(app);
+    const matchId = await createMatch(app);
+    const posted = await app.inject({
+      method: 'POST',
+      url: `/matches/${matchId}/throws`,
+      headers: asApp,
+      payload: hitEvent(matchId, [5, 1], { source: 'camera-1', confidence: 0.5 }),
+    });
+    expect(posted.statusCode).toBe(201);
+    const throwId = ThrowResult.parse(posted.json()).throw.id;
+
+    const client = await connect(app, `/matches/${matchId}/live`, token);
+    await vi.waitFor(() => expect(client.messages).toHaveLength(1));
+    expect(client.messages[0]?.type).toBe('state_updated');
+
+    const verified = await app.inject({
+      method: 'POST',
+      url: `/matches/${matchId}/throws/${throwId}/verify`,
+      headers: asApp,
+      payload: { segment: 12, multiplier: 1 },
+    });
+    expect(verified.statusCode).toBe(200);
+    await vi.waitFor(() =>
+      expect(client.messages.map((message) => message.type)).toEqual(['state_updated', 'throw_verified', 'state_updated']),
+    );
+    expect(client.closeCode).toBeNull();
+  });
+
+  it('closes with 4401 for another match and the tournament route', async () => {
+    const app = await start();
+    const { token } = await pairCamera(app);
+    // Baza zapisuje czas z zegara ściennego, a dwie gry z tej samej milisekundy dałyby losową aktywną grę.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-01T18:00:00.000Z'));
+    const older = await createMatch(app);
+    vi.setSystemTime(new Date('2026-12-01T18:01:00.000Z'));
+    const active = await createMatch(app);
+    vi.useRealTimers();
+    await expectRejected(app, `/matches/${older}/live`, token);
+    // Id aktywnej gry na trasie turnieju, żeby odrzucenie wynikało z trasy, a nie z id.
+    await expectRejected(app, `/tournaments/${active}/live`, token);
+  });
+
+  it('closes with 4401 for a disconnected camera and a token that was never issued', async () => {
+    const app = await start();
+    const { token, camera } = await pairCamera(app);
+    const matchId = await createMatch(app);
+    expect((await disconnect(app, camera.id)).statusCode).toBe(204);
+    await expectRejected(app, `/matches/${matchId}/live`, token);
+    await expectRejected(app, `/matches/${matchId}/live`, 'cam.nieznany');
+  });
+
+  it('keeps the app token working on the match and the tournament route', async () => {
+    const app = await start();
+    await pairCamera(app);
+    const matchId = await createMatch(app);
+    const client = await connect(app, `/matches/${matchId}/live`, appToken);
+    await vi.waitFor(() => expect(client.messages.map((message) => message.type)).toEqual(['state_updated']));
+    const tournament = await connect(app, '/tournaments/nie-ma/live', appToken);
+    await vi.waitFor(() => expect(tournament.closeCode).toBe(MATCH_NOT_FOUND_CLOSE_CODE));
   });
 });
 

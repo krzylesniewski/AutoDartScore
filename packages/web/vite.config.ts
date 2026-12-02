@@ -11,6 +11,7 @@ const DOM_TESTS = [
   'src/camera/capture-frame.test.ts',
   'src/camera/board-photo.test.ts',
   'src/camera/use-photo-collector.test.ts',
+  'src/camera/use-camera-review.test.ts',
   'src/api/use-match.test.ts',
   'src/components/shortcut-target.test.ts',
   'src/game/checkout-hints.test.ts',

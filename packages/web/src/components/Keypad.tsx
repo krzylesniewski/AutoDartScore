@@ -59,10 +59,11 @@ const frequentKey = `sc-chip min-h-11 min-w-11 px-0 text-lg leading-none ${keyBa
 
 export interface KeypadProps {
   onHit(hit: Hit): void;
-  onRestMiss(): void;
-  onUndo(): void;
+  // Bez onRestMiss nie ma klawisza „Reszta Miss”, a bez onUndo klawisza „Cofnij” i cofania Backspace'em.
+  onRestMiss?: () => void;
+  onUndo?: () => void;
   disabled: boolean;
-  undoDisabled: boolean;
+  undoDisabled?: boolean;
   // Pierwsza rzutka podpowiedzi zamknięcia dla Enter albo null, gdy nie ma czego wpisać.
   checkout: Hit | null;
   frequent?: FrequentHits | null;
@@ -83,9 +84,11 @@ interface Keys {
   restMiss(className: string): ReactNode;
   undo(className: string): ReactNode;
   frequent(blockClassName: string, keysClassName: string): ReactNode;
+  // Ile z klawiszy „Reszta Miss” i „Cofnij” nie ma. Ich miejsce zajmuje Miss.
+  readonly missingSideKeys: 0 | 1 | 2;
 }
 
-export function Keypad({ onHit, onRestMiss, onUndo, disabled, undoDisabled, checkout, frequent = null }: KeypadProps) {
+export function Keypad({ onHit, onRestMiss, onUndo, disabled, undoDisabled = false, checkout, frequent = null }: KeypadProps) {
   const [multiplier, setMultiplier] = useState<Multiplier>(1);
   // Kopia w refie, bo skrót może w jednym zdarzeniu wpisać dwie liczby (2 i 5), a druga ma już widzieć S po pierwszej.
   const currentMultiplier = useRef<Multiplier>(1);
@@ -108,7 +111,7 @@ export function Keypad({ onHit, onRestMiss, onUndo, disabled, undoDisabled, chec
   }
 
   function restMiss(): void {
-    onRestMiss();
+    onRestMiss?.();
     selectMultiplier(1);
   }
 
@@ -122,13 +125,13 @@ export function Keypad({ onHit, onRestMiss, onUndo, disabled, undoDisabled, chec
 
   useKeypadShortcuts({
     enabled: !disabled,
-    undoEnabled: !undoDisabled,
+    undoEnabled: onUndo !== undefined && !undoDisabled,
     onMiss: () => missKey.current?.press(),
     onMultiplier: (value) => multiplierKeys.current.get(value)?.press(),
     onNumber: (segment) => segmentKeys.current.get(segment)?.press(),
     onOuterBull: () => outerBullKey.current?.press(),
     onBull: () => bullKey.current?.press(),
-    onUndo,
+    onUndo: () => onUndo?.(),
     onEnterCheckout: enterCheckout,
   });
 
@@ -212,12 +215,14 @@ export function Keypad({ onHit, onRestMiss, onUndo, disabled, undoDisabled, chec
         {pl.miss}
       </KeypadKey>
     ),
-    restMiss: (className) => (
-      <KeypadKey disabled={disabled} flashOnPress onPress={restMiss} className={`${className} ${restMissClass}`} idleTone={restMissTone}>
-        {pl.restMiss}
-      </KeypadKey>
-    ),
-    undo: (className) => <UndoButton onUndo={onUndo} disabled={undoDisabled} className={className} />,
+    restMiss: (className) =>
+      onRestMiss && (
+        <KeypadKey disabled={disabled} flashOnPress onPress={restMiss} className={`${className} ${restMissClass}`} idleTone={restMissTone}>
+          {pl.restMiss}
+        </KeypadKey>
+      ),
+    undo: (className) => onUndo && <UndoButton onUndo={onUndo} disabled={undoDisabled} className={className} />,
+    missingSideKeys: ((onRestMiss ? 0 : 1) + (onUndo ? 0 : 1)) as Keys['missingSideKeys'],
     // Klawisz wysyła swoje trafienie bez względu na przełącznik S/D/T.
     frequent: (blockClassName, keysClassName) =>
       frequent && frequent.hits.length > 0 ? (
@@ -261,6 +266,9 @@ function handleIn<K>(handles: Map<K, KeypadKeyHandle>, id: K): (handle: KeypadKe
 // Poniżej lg: S/D/T nad kołem, Miss, Reszta Miss i Cofnij pod nim. Od lg trzy kolumny o wysokości koła.
 // Najczęstsze trafienia są tylko od lg, nad Miss. Etykieta i dwa rzędy po trzy klawisze 44 px mieszczą się w 160 px.
 // Kolumna obok koła: 124 px Najczęstszych, Miss, Reszta Miss i Cofnij po 56 px i trzy odstępy 12 px mieszczą się w 330 px.
+// Poniżej lg Miss dostaje szerokość brakujących klawiszy obok, bez pustych komórek.
+const RING_SIDE_ROW = ['grid-cols-[3fr_2fr_2fr]', 'grid-cols-[5fr_2fr]', 'grid-cols-1'] as const;
+
 function RingKeypad({ keys }: { keys: Keys }) {
   const centreKey = `min-w-0 flex-1 rounded-(--radius-pill) ${ringText}`;
   const centreHeight = { height: `max(${MIN_KEY_PX}px, ${RING_CENTER_HEIGHT_PERCENT}cqi)` };
@@ -293,7 +301,7 @@ function RingKeypad({ keys }: { keys: Keys }) {
           {keys.bull(centreKey, centreHeight)}
         </div>
       </div>
-      <div className="grid grid-cols-[3fr_2fr_2fr] gap-2 lg:flex lg:flex-col lg:gap-3">
+      <div className={`grid ${RING_SIDE_ROW[keys.missingSideKeys]} gap-2 lg:flex lg:flex-col lg:gap-3`}>
         {keys.frequent('hidden h-31 shrink-0 flex-col gap-2 lg:flex', 'grid flex-1 grid-cols-3 grid-rows-2 gap-2')}
         {keys.miss('h-14 lg:h-auto lg:min-h-14 lg:flex-1')}
         {keys.restMiss('h-14 shrink-0')}
@@ -305,6 +313,8 @@ function RingKeypad({ keys }: { keys: Keys }) {
 
 // 1-20 w kolejności z tarczy: 5 kolumn poniżej lg, 10 od lg.
 const gridKey = 'rounded-(--radius-button) text-(length:--text-heading)';
+// Miss zajmuje resztę rzędu po brakujących klawiszach „Reszta Miss” i „Cofnij”.
+const GRID_MISS_SPAN = ['col-span-2', 'col-span-4 lg:col-span-4', 'col-span-6 lg:col-span-6'] as const;
 
 function GridKeypad({ keys }: { keys: Keys }) {
   return (
@@ -317,7 +327,7 @@ function GridKeypad({ keys }: { keys: Keys }) {
       <div className="grid grid-cols-6 gap-2 lg:grid-cols-10">
         {keys.outerBull(`col-span-3 h-14 lg:col-span-2 lg:h-[62px] ${gridKey}`)}
         {keys.bull(`col-span-3 h-14 lg:col-span-2 lg:h-[62px] ${gridKey}`)}
-        {keys.miss('col-span-2 h-14 lg:h-[62px]')}
+        {keys.miss(`${GRID_MISS_SPAN[keys.missingSideKeys]} h-14 lg:h-[62px]`)}
         {keys.restMiss('col-span-2 h-14 lg:h-[62px]')}
         {keys.undo('col-span-2 h-14 lg:h-[62px]')}
       </div>

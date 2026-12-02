@@ -914,4 +914,7 @@ export const pl = {
   flagThrowOption: (dart: number, label: string) => `Lotka ${dart}: ${label}`,
   correctingDart: (dart: number) => `Wpisz na klawiaturze właściwe pole lotki ${dart}.`,
   resolvePendingFirst: 'Najpierw rozstrzygnij lotkę do potwierdzenia.',
+  reviewResolvedElsewhere: (dart: number, label: string) => `Lotka ${dart}: wybrano ${label} na innym urządzeniu.`,
+  reviewResolvedElsewhereNoDart: (label: string) => `Wybrano ${label} na innym urządzeniu.`,
+  reviewOpenDart: (dart: number) => `Lotka ${dart}: do potwierdzenia`,
 } as const;
