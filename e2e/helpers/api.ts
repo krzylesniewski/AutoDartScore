@@ -2,6 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { expect, type APIRequestContext, type APIResponse } from '@playwright/test';
 import type {
   AbandonMatchRequest,
+  Camera,
+  CameraCalibration,
+  CameraPairingCode,
   CreateMatchRequest,
   CreatePlayerRequest,
   FrequentHitsResponse,
@@ -230,4 +233,36 @@ export async function finishAndArchiveTournamentByApi(request: APIRequestContext
   }
   expect(view.status, `tournament ${tournamentId} after withdrawals`).toBe('finished');
   await archiveTournamentByApi(request, token, tournamentId);
+}
+
+export async function createPairingCodeByApi(request: APIRequestContext, token: string): Promise<CameraPairingCode> {
+  const response = await request.post('/cameras/pairing', { headers: authorization(token) });
+  await expect(response).toBeOK();
+  return (await response.json()) as CameraPairingCode;
+}
+
+export async function listCamerasByApi(request: APIRequestContext, token: string): Promise<Camera[]> {
+  const response = await request.get('/cameras', { headers: authorization(token) });
+  await expect(response).toBeOK();
+  return (await response.json()) as Camera[];
+}
+
+export async function saveCalibrationByApi(
+  request: APIRequestContext,
+  token: string,
+  cameraId: string,
+  calibration: CameraCalibration,
+): Promise<CameraCalibration> {
+  const response = await request.put(`/cameras/${encodeURIComponent(cameraId)}/calibration`, {
+    headers: authorization(token),
+    data: calibration,
+  });
+  await expect(response).toBeOK();
+  return (await response.json()) as CameraCalibration;
+}
+
+// 404 przy sprzątaniu znaczy, że kamera jest już odłączona.
+export async function disconnectCameraByApi(request: APIRequestContext, token: string, cameraId: string): Promise<void> {
+  const response = await request.delete(`/cameras/${encodeURIComponent(cameraId)}`, { headers: authorization(token) });
+  expect([204, 404], `disconnect ${cameraId}: ${await response.text()}`).toContain(response.status());
 }

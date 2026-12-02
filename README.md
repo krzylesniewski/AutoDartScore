@@ -1,6 +1,6 @@
 # AUTO Score
 
-AUTO Score automatycznie liczy wynik w darcie. Dziś trafienia wpisuje się ręcznie na klawiaturze w aplikacji (symulator trafień). Później źródłem trafień będzie kamera USB. Wyjście to wynik na żywo, głosowy odczyt wyniku i efekty dźwiękowe. Projekt działa lokalnie: serwer, baza i front stoją na jednym komputerze w sieci domowej, bez internetu. Da się go też wdrożyć na serwer za wspólnym hasłem, zobacz [deploy/README.md](deploy/README.md).
+AUTO Score automatycznie liczy wynik w darcie. Trafienia wpisuje się ręcznie na klawiaturze w aplikacji (symulator trafień). Drugim źródłem trafień jest na razie telefon przy tarczy jako kamera, a kamera USB zostaje w planie jako zapas. Wyjście to wynik na żywo, głosowy odczyt wyniku i efekty dźwiękowe. Projekt działa lokalnie: serwer, baza i front stoją na jednym komputerze w sieci domowej, bez internetu. Da się go też wdrożyć na serwer za wspólnym hasłem, zobacz [deploy/README.md](deploy/README.md).
 
 ## Stan projektu
 
@@ -34,13 +34,52 @@ Jeszcze nie ma:
 Plan ma 8 etapów:
 
 1. Mac bez kamery: silnik, API, front z symulatorem, statystyki, audio.
-2. Mac i jedna kamera USB.
+2. Kamera przy tarczy: na razie telefon, kamera USB jako zapas.
 3. Redesign wyglądu „Scena”.
 4. Wzmocnienie po audycie kodu.
 5. Turnieje.
 6. Dwie kamery USB.
 7. Mini PC.
 8. Wersja online.
+
+## Telefon jako kamera
+
+iPhone przy tarczy fotografuje lotki i wysyła trafienia do gry w trakcie. Trasy, formaty i liczniki opisują [README serwera](packages/server/README.md) i [README frontu](packages/web/README.md).
+
+### Ustawienie telefonu
+
+1. Na laptopie otwórz „Ustawienia” i w sekcji „Kamera” wybierz „Dodaj telefon”.
+2. Zeskanuj kod QR aparatem iPhone'a i otwórz link w Safari. Kod jest ważny 5 minut i działa raz. Nowy kod zastępuje poprzedni.
+3. Postaw telefon z boku tarczy, około 1 m od ściany, i obróć go o około 45° w stronę tarczy. Linia rzutu jest 2,37 m od ściany, więc telefon nie stoi na drodze rzutek.
+4. Przejdź kroki kreatora:
+   - „Ustaw telefon”: rysunek ustawienia z góry.
+   - „Kadr”: „Włącz kamerę” i przybliżenie „1x”, „1,5x”, „2x”, „3x” albo „Dopasuj”.
+   - „Kalibracja”: telefon sam szuka tarczy. „20 nie tutaj” przesuwa numerację pól o jedno pole. Gdy automat nie znajdzie tarczy, „Wskażę palcem” pozwala wskazać cztery punkty na zdjęciu. „Zapisz ustawienie” zapisuje kalibrację. Potem „Sprawdź lotkę” pokazuje odczyt wbitej lotki bez wysyłania czegokolwiek na serwer, a „Zbieraj zdjęcia” włącza tryb pracy.
+
+W trybie pracy zdjęcia i trafienia idą do ostatnio zmienionej gry w trakcie, poza treningiem „Końcówki” i Free run. Niepewną lotkę rozstrzyga ten, kto pierwszy wybierze, na laptopie albo na telefonie. Przełącznik „Rzuty z kamery” w ustawieniach wyłącza trafienia z telefonu, a zdjęcia dalej się zbierają. Ręczny wpis i „Cofnij” zawsze wygrywają z kamerą. „Odłącz” w ustawieniach unieważnia token telefonu, więc żeby go znowu użyć, trzeba go sparować od nowa.
+
+### Wymagania przeglądarki
+
+- iPhone z Safari. Android z Chrome nie jest testowany.
+- Kamera działa tylko przez HTTPS, czyli pod adresem produkcyjnym z [deploy/README.md](deploy/README.md). Po zwykłym `http` z sieci domowej telefon się sparuje, ale zamiast kamery pokaże prośbę o HTTPS.
+- Pod `localhost` albo `127.0.0.1` laptop nie pokazuje kodu QR, tylko prośbę o otwarcie aplikacji po adresie w sieci.
+- Kamera włącza się dopiero po dotknięciu „Włącz kamerę”, bo iOS wymaga gestu.
+- Póki kamera działa, telefon trzyma ekran włączony przez Screen Wake Lock. Przeglądarka bez tej funkcji pokazuje uwagę, a wtedy trzeba wyłączyć automatyczną blokadę: Ustawienia → Ekran i jasność → Automatyczna blokada → Nigdy.
+
+### Prywatność zdjęć
+
+- Z telefonu wychodzi tylko wycinek z tarczą i małym marginesem (promień o 10 % większy od zewnętrznej krawędzi pierścienia double), jako JPEG z dłuższym bokiem do 1024 px. Reszta kadru zostaje na telefonie.
+- Zdjęcia leżą tylko na serwerze aplikacji, w katalogu `AUTOSCORE_PHOTOS_DIR`. Po przekroczeniu `AUTOSCORE_PHOTOS_MAX_MB` (domyślnie 500) serwer usuwa najstarsze.
+- Zdjęcia gry, której nie da się już połączyć z rzutkami, na przykład porzuconej, serwer usuwa sam.
+- Token kamery działa tylko na trasach kamery, a odczyt gry i weryfikacja rzutki tylko w aktywnej grze tej kamery.
+
+### Eksport zestawu
+
+- „Pobierz zdjęcia (ZIP)” przy telefonie w sekcji „Kamera” daje plik w formacie sesji `/fixtures`: zdjęcia lotek, `labels.json` i `calibration.json` wycinka.
+- Etykiety mają tylko zakończone gry, w których serie zdjęć zgadzają się z turami. Gra dostaje etykiety w całości albo wcale.
+- Każda lotka w etykietach ma źródło (`manual` albo `phone-<id kamery>`) i znacznik `verified`. Wpis ręczny jest zawsze potwierdzony, a trafienie z telefonu tylko po rozstrzygnięciu w oknie niepewnej lotki.
+- Po pobraniu „Usuń pobrane zdjęcia z serwera” usuwa tylko zdjęcia z tego pliku.
+- O tym, co trafi do `/fixtures`, decyduje autor projektu.
 
 ## Wymagania
 
@@ -102,6 +141,7 @@ Front ma trasy w hashu adresu. Nieznana trasa przekierowuje na `#/`. Kolumna „
 | `#/stats/:playerId` | Karta gracza | tak |
 | `#/history` | Historia gier | tak |
 | `#/settings` | Ustawienia urządzenia | tak |
+| `#/calibration` | Kalibracja z pliku | tak |
 | `#/tournaments` | Zakończone turnieje. Trwający turniej przekierowuje na swój ekran | tak |
 | `#/tournaments/new` | Kreator turnieju | tak |
 | `#/tournaments/:id` | Turniej: tabela, drabinka, kolejka meczów i statystyki | tak |
@@ -109,6 +149,7 @@ Front ma trasy w hashu adresu. Nieznana trasa przekierowuje na `#/`. Kolumna „
 | `#/tournaments/:id/tv` | Widok TV turnieju | tak |
 | `#/t/:id` | Publiczny podgląd turnieju, tylko do odczytu | nie |
 | `#/t/:id/matches/:matchId` | Publiczny mecz turnieju | nie |
+| `#/camera` | Telefon jako kamera: parowanie kodem, kreator i tryb pracy | nie, telefon dostaje token kamery z kodu |
 
 ## API w skrócie
 

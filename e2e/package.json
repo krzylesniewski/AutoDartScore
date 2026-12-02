@@ -8,6 +8,7 @@
   },
   "devDependencies": {
     "@autoscore/schema": "workspace:*",
+    "@autoscore/vision": "workspace:*",
     "@playwright/test": "^1.65.1"
   }
 }

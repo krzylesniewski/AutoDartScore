@@ -5,7 +5,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./node": "./src/node.ts",
-    "./detector-worker": "./src/detector-worker.ts"
+    "./detector-worker": "./src/detector-worker.ts",
+    "./synthetic-scene": "./src/synthetic-scene.ts"
   },
   "scripts": {
     "test": "vitest run",

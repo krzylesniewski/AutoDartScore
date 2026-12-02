@@ -53,6 +53,7 @@ export default defineConfig({
       AUTOSCORE_MATCH_LOCK_MINUTES: '',
       AUTOSCORE_PHOTOS_DIR: path.join(dataDir, 'photos'),
       AUTOSCORE_PHOTOS_MAX_MB: '',
+      AUTOSCORE_PENDING_CONFIDENCE: '',
     },
   },
 });
