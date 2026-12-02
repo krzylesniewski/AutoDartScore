@@ -717,3 +717,99 @@ describe('camera token', () => {
     }
   });
 });
+
+describe('camera token on its active match', () => {
+  async function pairCamera(): Promise<{ authorization: string }> {
+    const issued = await t.app.inject({ method: 'POST', url: '/cameras/pairing' });
+    const { code } = CameraPairingCode.parse(issued.json());
+    const paired = await t.app.inject({ method: 'POST', url: '/cameras/pair', payload: { code } });
+    return { authorization: `Bearer ${PairCameraResponse.parse(paired.json()).token}` };
+  }
+
+  function getAsCamera(headers: { authorization: string }, matchId: string) {
+    return t.app.inject({ method: 'GET', url: `/matches/${matchId}`, headers });
+  }
+
+  function verifyAsCamera(headers: { authorization: string }, matchId: string, throwId: string, [segment, multiplier]: Dart) {
+    return t.app.inject({ method: 'POST', url: `/matches/${matchId}/throws/${throwId}/verify`, headers, payload: { segment, multiplier } });
+  }
+
+  it('reads the match and verifies a pending dart', async () => {
+    const asCamera = await pairCamera();
+    const { id } = await match301();
+    const pending = await postPending(id, S(5));
+
+    const read = await getAsCamera(asCamera, id);
+    expect(read.statusCode).toBe(200);
+    expect(read.json()).toMatchObject({ id, awaitingReview: true });
+
+    const response = await verifyAsCamera(asCamera, id, pending.throw.id, S(12));
+    expect(response.statusCode).toBe(200);
+    expect(ReviewResult.parse(response.json()).throw).toMatchObject({
+      status: 'confirmed',
+      value: { segment: 12, multiplier: 1 },
+      review: { resolved: { segment: 12, multiplier: 1, by: 'player' } },
+    });
+  });
+
+  it('keeps flag and the review queue forbidden on the active match', async () => {
+    const asCamera = await pairCamera();
+    const { id } = await match301();
+    const pending = await postPending(id, S(5));
+    const before = await rows();
+    const flagged = await t.app.inject({ method: 'POST', url: `/matches/${id}/throws/${pending.throw.id}/flag`, headers: asCamera });
+    expectError(flagged, 403, 'camera_forbidden');
+    expectError(await t.app.inject({ method: 'GET', url: `/matches/${id}/review-queue`, headers: asCamera }), 403, 'camera_forbidden');
+    expect(await rows()).toEqual(before);
+  });
+
+  it('gets 403 camera_forbidden on another match and writes nothing', async () => {
+    const asCamera = await pairCamera();
+    // Baza zapisuje czas z zegara ściennego, a dwie gry z tej samej milisekundy dałyby losową aktywną grę.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-01T18:00:00.000Z'));
+    const { id, anna, bartek } = await match301();
+    const pending = await postPending(id, S(5));
+    vi.setSystemTime(new Date('2026-12-01T18:01:00.000Z'));
+    // Nowsza gra staje się aktywną grą kamery.
+    const newer = await createGame(t.app, { type: 'match', playerIds: [anna, bartek], startingScore: 301 });
+    const before = await rows();
+
+    expectError(await getAsCamera(asCamera, id), 403, 'camera_forbidden');
+    expectError(await verifyAsCamera(asCamera, id, pending.throw.id, S(12)), 403, 'camera_forbidden');
+    expect(await rows()).toEqual(before);
+    expect((await getMatch(t.app, id)).awaitingReview).toBe(true);
+    expect((await getAsCamera(asCamera, newer.id)).statusCode).toBe(200);
+  });
+
+  it('gets 403 camera_forbidden on a finished match', async () => {
+    const asCamera = await pairCamera();
+    const { id } = await match301();
+    await throwDarts(t.app, id, LEG_301);
+    expect((await getMatch(t.app, id)).status).toBe('finished');
+    expectError(await getAsCamera(asCamera, id), 403, 'camera_forbidden');
+  });
+
+  it('lets only the first of two verifies at once decide', async () => {
+    const asCamera = await pairCamera();
+    const { id } = await match301();
+    const pending = await postPending(id, S(5));
+    const messages = await subscribe(id);
+
+    const responses = await Promise.all([
+      verifyThrow(t.app, id, pending.throw.id, S(1)),
+      verifyAsCamera(asCamera, id, pending.throw.id, S(12)),
+    ]);
+    expect(responses.map((response) => response.statusCode).sort()).toEqual([200, 409]);
+    const lost = responses.find((response) => response.statusCode === 409);
+    expect(lost === undefined ? null : ApiError.parse(lost.json()).error).toBe('throw_not_pending');
+
+    const entries = await reviewEntries(id);
+    expect(entries.filter((entry) => entry.type === 'throw_verified')).toHaveLength(1);
+    await vi.waitFor(() => expect(messages).toHaveLength(2));
+    // Chwila zapasu na spóźnioną wiadomość z przegranej weryfikacji, której być nie powinno.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const delivered = await received(messages, 2);
+    expect(delivered.map((message) => message.type)).toEqual(['throw_verified', 'state_updated']);
+  });
+});

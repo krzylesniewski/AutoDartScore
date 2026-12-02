@@ -3,12 +3,13 @@ import type { TournamentLiveMessage } from '@autoscore/schema';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Kysely } from 'kysely';
 import { registerAccessControl } from './auth/access.js';
+import { hashCameraToken } from './auth/camera-token.js';
 import { createLoginLimiter } from './auth/login-limiter.js';
 import { createCameraPhotoService, type PhotoOptions } from './camera-photo-service.js';
 import { createPairingCodes } from './auth/pairing-codes.js';
 import { DEFAULT_PENDING_CONFIDENCE, type AuthConfig } from './config.js';
 import type { Database } from './db/database.js';
-import { toApiError } from './errors.js';
+import { HttpError, toApiError } from './errors.js';
 import { createLiveHub } from './live-hub.js';
 import { createMatchService } from './match-service.js';
 import { createPublicRateLimiter } from './public/rate-limiter.js';
@@ -117,20 +118,32 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   playerRoutes(app, store);
   // Osobny limiter, żeby nieudane logowania nie blokowały parowania i odwrotnie.
   cameraRoutes(app, { store: cameras, codes: createPairingCodes(now), limiter: createLoginLimiter(now), now });
-  cameraPhotoRoutes(
-    app,
-    createCameraPhotoService({
-      photos: createCameraPhotoStore(options.db),
-      cameras,
-      matches: service,
-      store,
-      cache,
-      options: options.photos ?? null,
-      matchLockMs,
-      now,
-    }),
-  );
-  await matchRoutes(app, service);
+  const cameraPhotos = createCameraPhotoService({
+    photos: createCameraPhotoStore(options.db),
+    cameras,
+    matches: service,
+    store,
+    cache,
+    options: options.photos ?? null,
+    matchLockMs,
+    now,
+  });
+  cameraPhotoRoutes(app, cameraPhotos);
+  async function cameraMatchId(cameraId: string): Promise<string | null> {
+    try {
+      return (await cameraPhotos.activeMatch(cameraId)).match?.id ?? null;
+    } catch (error) {
+      if (error instanceof HttpError && error.statusCode === 404) {
+        return null;
+      }
+      throw error;
+    }
+  }
+  async function cameraMatchIdForToken(token: string): Promise<string | null> {
+    const camera = await cameras.findActiveByTokenHash(hashCameraToken(token));
+    return camera === null ? null : cameraMatchId(camera.id);
+  }
+  await matchRoutes(app, service, { cameraMatchId });
   await tournamentRoutes(app, tournaments);
   liveRoutes(
     app,
@@ -141,6 +154,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       authTimeoutMs: options.liveAuthTimeoutMs ?? 5000,
       pingIntervalMs: options.livePingIntervalMs ?? 30_000,
       maxPendingConnections: options.liveMaxPendingConnections ?? LIVE_MAX_PENDING_CONNECTIONS,
+      cameraMatchIdForToken,
     },
   );
   const stats = createStatsService({ store, cache, now });

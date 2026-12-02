@@ -14,12 +14,15 @@ export interface CameraRouteOptions {
 }
 
 // Trasy, na których działa token kamery, jako "<METODA> <trasa>". Każda inna trasa daje mu 403 camera_forbidden.
+// Odczyt gry i weryfikacja rzutki działają tylko dla aktywnej gry kamery, co sprawdzają same trasy gier.
 export const CAMERA_ROUTES: ReadonlySet<string> = new Set([
   'GET /cameras/me',
   'GET /cameras/:cameraId/calibration',
   'PUT /cameras/:cameraId/calibration',
   'GET /cameras/:cameraId/active-match',
   'POST /cameras/:cameraId/photos',
+  'GET /matches/:id',
+  'POST /matches/:id/throws/:throwId/verify',
 ]);
 
 interface CameraIdParams {

@@ -1,7 +1,8 @@
-import { HitEvent, RestMissRequest, type LiveMessage, type MatchSnapshot } from '@autoscore/schema';
+import { HitEvent, RestMissRequest, type LiveMessage, type MatchSnapshot, type ThrowReview } from '@autoscore/schema';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reviewedThrow, snapshot } from '../test/snapshots';
+import { RESOLVED_NOTICE_MS } from '../game/resolved-notice';
 import { REQUEST_TIMEOUT_MS } from './client';
 import { useMatch, type UseMatch } from './use-match';
 
@@ -646,3 +647,153 @@ describe('useMatch review', () => {
 async function flushQueue(): Promise<void> {
   await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 }
+
+describe('useMatch first choice', () => {
+  const MATCH_URL = `/api/matches/${MATCH_ID}`;
+  const flaggedBySystem: ThrowReview = { reason: 'low_confidence', flaggedBy: 'system', candidates: [], resolved: null };
+  const pendingThrow = reviewedThrow('t_1', { source: 'camera-1', status: 'pending', scoring: 'waiting', review: flaggedBySystem });
+  const awaiting = snapshot({ id: MATCH_ID, eventSeq: 5, lastTurnThrows: [reviewedThrow('t_0'), pendingThrow], awaitingReview: true });
+  const picked = { segment: 12, multiplier: 1 } as const;
+  const verifiedThrow = reviewedThrow('t_1', {
+    source: 'camera-1',
+    value: picked,
+    review: { ...flaggedBySystem, resolved: { ...picked, by: 'player', at: '2026-10-15T18:31:00.000Z' } },
+  });
+  const verifiedState = snapshot({ id: MATCH_ID, eventSeq: 6, lastTurnThrows: [reviewedThrow('t_0'), verifiedThrow] });
+  const notice = { throwId: 't_1', dartNumber: 2, label: '12' };
+
+  function conflict(): Promise<Response> {
+    return Promise.resolve(json(409, { error: 'throw_not_pending', message: 'any server text' }));
+  }
+
+  function verifiedElsewhere(): void {
+    FakeWebSocket.instances.at(-1)?.serverSend({ type: 'throw_verified', matchId: MATCH_ID, eventSeq: 6, throw: verifiedThrow });
+    deliver(verifiedState);
+  }
+
+  it('fetches the match after 409 and shows what was picked when the dart is resolved', async () => {
+    respond = (call) => (call.url === MATCH_URL ? Promise.resolve(json(200, verifiedState)) : conflict());
+    const { result } = render();
+    deliver(awaiting);
+    act(() => {
+      result.current.sendVerify('t_1', { segment: 5, multiplier: 1 });
+    });
+    await settled(result);
+    expect(calls.map((call) => call.url)).toEqual([VERIFY_URL, MATCH_URL]);
+    expect(result.current.state).toEqual(verifiedState);
+    expect(result.current.resolved).toEqual(notice);
+    expect(result.current.error).toBeNull();
+    expect(result.current.errorCode).toBeNull();
+  });
+
+  it('keeps throw_already_resolved when the fetched state has no such dart', async () => {
+    const undone = snapshot({ id: MATCH_ID, eventSeq: 7, lastTurnThrows: [reviewedThrow('t_0')] });
+    respond = (call) => (call.url === MATCH_URL ? Promise.resolve(json(200, undone)) : conflict());
+    const { result } = render();
+    deliver(awaiting);
+    act(() => {
+      result.current.sendVerify('t_1', { segment: 5, multiplier: 1 });
+    });
+    await settled(result);
+    expect(result.current.state).toEqual(undone);
+    expect(result.current.resolved).toBeNull();
+    expect(result.current.errorCode).toBe('throw_already_resolved');
+  });
+
+  it('looks the dart up in the held state when the fetch fails', async () => {
+    respond = (call) => (call.url === MATCH_URL ? serverError() : conflict());
+    const { result } = render();
+    // Stan po wyborze na innym urządzeniu doszedł już socketem, a odpowiedź 409 przyszła po nim.
+    deliver(verifiedState);
+    act(() => {
+      result.current.sendVerify('t_1', { segment: 5, multiplier: 1 });
+    });
+    await settled(result);
+    expect(calls.map((call) => call.url)).toEqual([VERIFY_URL, MATCH_URL]);
+    expect(result.current.resolved).toEqual(notice);
+    expect(result.current.errorCode).toBeNull();
+  });
+
+  it('shows a throw_verified sent by another device with the dart number from the state before it', () => {
+    const { result } = render();
+    deliver(awaiting);
+    act(() => {
+      verifiedElsewhere();
+    });
+    expect(result.current.state).toEqual(verifiedState);
+    expect(result.current.resolved).toEqual(notice);
+  });
+
+  it('shows nothing for its own verify when the 200 comes before throw_verified', async () => {
+    respond = () => Promise.resolve(json(200, { throw: verifiedThrow, events: [], state: verifiedState }));
+    const { result } = render();
+    deliver(awaiting);
+    act(() => {
+      result.current.sendVerify('t_1', picked);
+    });
+    await settled(result);
+    act(() => {
+      verifiedElsewhere();
+    });
+    expect(result.current.resolved).toBeNull();
+  });
+
+  it('shows nothing for its own verify when throw_verified comes before the 200', async () => {
+    let reply: (response: Response) => void = () => undefined;
+    respond = () => new Promise((resolve) => (reply = resolve));
+    const { result } = render();
+    deliver(awaiting);
+    act(() => {
+      result.current.sendVerify('t_1', picked);
+    });
+    await waitFor(() => expect(calls).toHaveLength(1));
+    act(() => {
+      verifiedElsewhere();
+    });
+    expect(result.current.resolved).toBeNull();
+    act(() => {
+      reply(json(200, { throw: verifiedThrow, events: [], state: verifiedState }));
+    });
+    await settled(result);
+    expect(result.current.resolved).toBeNull();
+  });
+
+  it('shows a dart re-flagged after its own verify and then verified elsewhere', async () => {
+    respond = () => Promise.resolve(json(200, { throw: verifiedThrow, events: [], state: verifiedState }));
+    const { result } = render();
+    deliver(awaiting);
+    act(() => {
+      result.current.sendVerify('t_1', picked);
+    });
+    await settled(result);
+    const reflagged = snapshot({ id: MATCH_ID, eventSeq: 7, lastTurnThrows: [reviewedThrow('t_0'), pendingThrow], awaitingReview: true });
+    act(() => {
+      FakeWebSocket.instances.at(-1)?.serverSend({ type: 'throw_flagged', matchId: MATCH_ID, eventSeq: 7, throw: pendingThrow });
+      deliver(reflagged);
+      FakeWebSocket.instances.at(-1)?.serverSend({ type: 'throw_verified', matchId: MATCH_ID, eventSeq: 8, throw: verifiedThrow });
+    });
+    expect(result.current.resolved).toEqual(notice);
+  });
+
+  it('clears the notice after RESOLVED_NOTICE_MS', () => {
+    vi.useFakeTimers();
+    try {
+      const { result } = render();
+      deliver(awaiting);
+      act(() => {
+        verifiedElsewhere();
+      });
+      expect(result.current.resolved).toEqual(notice);
+      act(() => {
+        vi.advanceTimersByTime(RESOLVED_NOTICE_MS - 1);
+      });
+      expect(result.current.resolved).toEqual(notice);
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(result.current.resolved).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

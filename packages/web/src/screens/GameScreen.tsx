@@ -23,12 +23,13 @@ import { Scoreboard } from '../components/Scoreboard';
 import { TurnPanel } from '../components/TurnPanel';
 import { UncertainDartDialog } from '../components/UncertainDartDialog';
 import { UndoButton } from '../components/UndoButton';
-import { LockIcon, WarningIcon } from '../components/icons';
+import { CheckIcon, LockIcon, WarningIcon } from '../components/icons';
 import { canEndPractice } from '../game/can-end-practice';
 import { checkoutCardShown } from '../game/checkout-card-shown';
 import { checkoutControls } from '../game/checkout-practice';
 import { readCheckoutHintsEnabled } from '../game/checkout-hints';
 import { checkoutRoute } from '../game/checkout-route';
+import { resolvedNoticeText } from '../game/resolved-notice';
 import { reviewTurn } from '../game/review-turn';
 import { formatCountdown } from '../game/undo-window';
 import { useUndoWindow } from '../game/use-undo-window';
@@ -61,6 +62,7 @@ export function GameScreen({ matchId }: { matchId: string }) {
     sendCheckoutSkip,
     sendFlag,
     sendVerify,
+    resolved,
   } = useMatch(matchId, audio.onLiveMessage);
   // Zabawa i trening potrzebują podsumowania dopiero po końcu gry. Free run nigdy się nie kończy.
   const stats = useMatchSummary(matchId, state?.eventSeq ?? null, state !== null && (state.type === 'match' || state.finished));
@@ -328,6 +330,14 @@ export function GameScreen({ matchId }: { matchId: string }) {
               <div className="flex flex-col gap-3 empty:hidden lg:absolute lg:inset-x-0 lg:top-0 lg:z-20">
                 {connection === 'closed' && <Notice text={pl.connectionLost} appearance="raised" />}
                 {shownError && <Notice text={shownError} appearance="raised" />}
+                {resolved && (
+                  <Notice
+                    text={resolvedNoticeText(resolved)}
+                    tone="status"
+                    appearance="raised"
+                    icon={<CheckIcon className="text-(--color-text-sub)" />}
+                  />
+                )}
                 {correctingId !== null && (
                   <Notice text={pl.correctingDart(dartNumber(correctingId))} tone="status" appearance="raised">
                     <button type="button" onClick={() => setCorrectingId(null)} className={`${noticeLink} cursor-pointer`}>

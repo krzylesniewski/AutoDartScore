@@ -2,6 +2,7 @@ import type { CameraCalibration } from '@autoscore/schema';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { usePhotoCollector } from '../camera/use-photo-collector';
 import { pl } from '../i18n/pl';
+import { CameraReview } from './CameraReview';
 import { CameraIcon, CheckIcon, ClockIcon, TargetIcon, WarningIcon } from './icons';
 import { Notice } from './Notice';
 
@@ -56,6 +57,7 @@ export function CameraWorkMode({ stream, cameraId, token, calibration, screenMay
         {pl.photoWorkTitle}
       </h1>
       <p className={note}>{pl.photoWorkHint}</p>
+      <CameraReview matchId={match?.id ?? null} token={token} />
       {stream ? (
         <div className="relative aspect-video w-full max-w-[min(100%,90dvh)] self-center overflow-hidden rounded-(--radius-card) bg-(--color-bg) shadow-(--shadow-inset-line)">
           <video ref={video} autoPlay muted playsInline aria-label={pl.cameraPreview} className="size-full object-contain" />

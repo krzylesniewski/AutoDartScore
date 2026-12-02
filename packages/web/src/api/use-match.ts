@@ -10,6 +10,7 @@ import {
   abandonMatch,
   endPractice,
   flagThrow,
+  getMatch,
   postCheckoutAttempt,
   postCheckoutSkip,
   postRestMiss,
@@ -18,8 +19,10 @@ import {
   undo,
   verifyThrow,
 } from './client';
+import type { ResolvedNotice } from '../game/resolved-notice';
 import { newEventId } from './event-id';
 import { handleUnauthorized, readToken } from './session';
+import { useFirstChoice } from './use-first-choice';
 
 export const MATCH_NOT_FOUND_CLOSE_CODE = 4404;
 export const UNAUTHORIZED_CLOSE_CODE = 4401;
@@ -90,6 +93,8 @@ export interface UseMatch {
   readonly busy: boolean;
   readonly connection: Connection;
   readonly notFound: boolean;
+  // Rzutka rozstrzygnięta na innym urządzeniu. Znika po RESOLVED_NOTICE_MS.
+  readonly resolved: ResolvedNotice | null;
   sendHit(hit: Hit): void;
   sendRestMiss(): void;
   sendUndo(): void;
@@ -106,7 +111,7 @@ function liveUrl(matchId: string): string {
   return liveSocketUrl(API_BASE, `/matches/${encodeURIComponent(matchId)}/live`, location);
 }
 
-function parseMessage(data: unknown): LiveMessage | null {
+export function parseMessage(data: unknown): LiveMessage | null {
   if (typeof data !== 'string') {
     return null;
   }
@@ -168,6 +173,8 @@ export function useMatch(matchId: string, onLiveMessage?: (message: LiveMessage)
   const epoch = useRef(0);
   const sequence = useRef(0);
   const liveListener = useRef(onLiveMessage);
+  const firstChoice = useFirstChoice(matchId);
+  const { liveMessage, verifying, verifyFailed, resolvedIn } = firstChoice;
 
   // Callback w refie, żeby nowa funkcja z renderu nie otwierała socketu od nowa.
   useEffect(() => {
@@ -220,6 +227,7 @@ export function useMatch(matchId: string, onLiveMessage?: (message: LiveMessage)
     }
 
     function handle(message: LiveMessage): void {
+      liveMessage(message, stateRef.current);
       switch (message.type) {
         case 'state_updated':
           acceptState(message.state);
@@ -299,7 +307,7 @@ export function useMatch(matchId: string, onLiveMessage?: (message: LiveMessage)
       clearTimeout(achievementTimer.current);
       socket?.close();
     };
-  }, [matchId, acceptState, showBanner, showAchievement, clearAchievements]);
+  }, [matchId, acceptState, showBanner, showAchievement, clearAchievements, liveMessage]);
 
   // Komendy idą po kolei, więc szybkie stuknięcia docierają w kolejności stuknięć.
   // Nieudana rzutka podnosi epokę i odrzuca wszystko, co czekało za nią. Inaczej gracz zostałby z krótszą turą,
@@ -511,14 +519,31 @@ export function useMatch(matchId: string, onLiveMessage?: (message: LiveMessage)
   );
 
   // throw_not_pending: rzutkę rozstrzygnięto albo cofnięto w międzyczasie, na przykład na innym ekranie.
+  // Świeży stan mówi, który to przypadek. Gdy pobranie się nie uda, sprawdzamy stan, który już jest.
   const sendVerify = useCallback(
     (throwId: string, hit: Hit) => {
-      sendReview(() => verifyThrow(matchId, throwId, hit), 'verify_failed', {
-        match_locked: 'match_locked',
-        throw_not_pending: 'throw_already_resolved',
+      verifying(throwId);
+      enqueue(async () => {
+        try {
+          const result = await verifyThrow(matchId, throwId, hit);
+          setErrorCode(null);
+          acceptState(result.state);
+        } catch (caught) {
+          verifyFailed(throwId);
+          const code = conflictCode(caught);
+          if (code !== 'throw_not_pending') {
+            setErrorCode(code === 'match_locked' ? 'match_locked' : 'verify_failed');
+            return;
+          }
+          const fetched = await getMatch(matchId).catch(() => null);
+          if (fetched) {
+            acceptState(fetched);
+          }
+          setErrorCode(resolvedIn(fetched ?? stateRef.current, throwId) ? null : 'throw_already_resolved');
+        }
       });
     },
-    [matchId, sendReview],
+    [matchId, enqueue, acceptState, verifying, verifyFailed, resolvedIn],
   );
 
   return {
@@ -531,6 +556,7 @@ export function useMatch(matchId: string, onLiveMessage?: (message: LiveMessage)
     busy,
     connection,
     notFound,
+    resolved: firstChoice.resolved,
     sendHit,
     sendRestMiss,
     sendUndo,

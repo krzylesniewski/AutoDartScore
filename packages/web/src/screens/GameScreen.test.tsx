@@ -1043,6 +1043,35 @@ describe('dart waiting for review', () => {
     expect(await screen.findByText('Ta rzutka jest już rozstrzygnięta albo cofnięta')).toBeTruthy();
   });
 
+  it('closes the window and shows what another device picked on throw_verified', () => {
+    const ws = connectAwaiting();
+    expect(uncertainWindow()).toBeTruthy();
+    const picked = { segment: 1, multiplier: 1 } as const;
+    const verified: ReviewedThrow = {
+      ...uncertain,
+      value: picked,
+      status: 'confirmed',
+      scoring: 'counted',
+      review: {
+        reason: 'near_wire',
+        flaggedBy: 'system',
+        candidates: uncertain.review?.candidates ?? [],
+        resolved: { ...picked, by: 'player', at: '2026-10-15T18:31:00.000Z' },
+      },
+    };
+    ws.serverSend({ type: 'throw_verified', matchId: MATCH_ID, eventSeq: 7, throw: verified });
+    ws.serverSend({
+      type: 'state_updated',
+      matchId: MATCH_ID,
+      eventSeq: 7,
+      state: { ...resolved, currentDarts: [T20, picked], lastTurnThrows: [counted, verified] },
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const notice = screen.getByText('Lotka 2: wybrano 1 na innym urządzeniu.');
+    expect(notice.getAttribute('role')).toBe('status');
+    expect(notice.querySelector('svg')).toBeTruthy();
+  });
+
   it('offers Do weryfikacji only with a flaggable dart', () => {
     connect();
     expect(screen.queryByRole('button', { name: 'Do weryfikacji' })).toBeNull();

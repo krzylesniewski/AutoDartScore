@@ -796,3 +796,43 @@ describe('Keypad', () => {
     });
   });
 });
+
+describe.each(LAYOUTS)('Keypad without Reszta Miss and Cofnij in the %s layout', (layout) => {
+  function setupBare() {
+    if (layout === 'grid') {
+      localStorage.setItem('autoscore.keypadLayout', 'grid');
+    }
+    const onHit = vi.fn<(hit: Hit) => void>();
+    render(<Keypad onHit={onHit} disabled={false} checkout={null} />);
+    return { onHit, miss: screen.getByRole<HTMLButtonElement>('button', { name: 'Miss' }) };
+  }
+
+  it('renders no Reszta Miss and no Cofnij key', () => {
+    setupBare();
+    expect(screen.queryByRole('button', { name: 'Reszta Miss' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cofnij' })).toBeNull();
+    expect(screen.getAllByRole('button')).toHaveLength(26);
+  });
+
+  it('still sends a miss', () => {
+    const { onHit, miss } = setupBare();
+    fireEvent.click(miss);
+    expect(onHit).toHaveBeenCalledExactlyOnceWith({ segment: 0, multiplier: 0 });
+  });
+
+  it('does nothing on Backspace', () => {
+    const { onHit } = setupBare();
+    fireEvent.keyDown(window, { key: 'Backspace' });
+    expect(onHit).not.toHaveBeenCalled();
+  });
+
+  it('gives Miss the freed width', () => {
+    const { miss } = setupBare();
+    if (layout === 'ring') {
+      expect(miss.parentElement?.className).toContain('grid-cols-1');
+    } else {
+      expect(miss.className).toContain('col-span-6');
+      expect(miss.className).toContain('lg:col-span-6');
+    }
+  });
+});
