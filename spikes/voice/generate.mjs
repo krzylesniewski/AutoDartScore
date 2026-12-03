@@ -8,11 +8,11 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { languageOf, linesFor, VOICES } from './lines.mjs';
 
-// Głos lektora → głos ElevenLabs. Wartości to obecni kandydaci i mogą się zmienić:
-// pl-m Adam, pl-f Aneta, en-m British Podcaster, en-f Amelia.
+// Głos lektora → głos ElevenLabs:
+// pl-m Adam, pl-f Aleksandra, en-m British Podcaster, en-f Amelia (wybór autora 2026-12-03).
 const ELEVENLABS_VOICES = {
   'pl-m': 'hIssydxXZ1WuDorjx6Ic', // Adam
-  'pl-f': 'Pid5DJleNF2sxsuF6YKD', // Aneta
+  'pl-f': '8EWWaNTDrqObI22Gvo1q', // Aleksandra - Urgent and Inviting
   'en-m': 'UalXHhfqFg6JugnheN0j', // British Podcaster
   'en-f': 'ZF6FPAbjXT4488VcRRnw', // Amelia
 };

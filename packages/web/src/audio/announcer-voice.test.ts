@@ -1,30 +1,30 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { ANNOUNCER_VOICES, announcerVoice, readAnnouncerVoice, voiceGender, voiceLanguage, writeAnnouncerVoice } from './announcer-voice';
+import { ANNOUNCER_VOICES, readAnnouncerVoice, voiceFolder, voiceLanguage, writeAnnouncerVoice } from './announcer-voice';
 
 afterEach(() => {
   localStorage.clear();
 });
 
 describe('announcer voice', () => {
+  it('lists the original recordings and the four new voices', () => {
+    expect(ANNOUNCER_VOICES).toEqual(['og', 'pl-m', 'pl-f', 'en-m', 'en-f']);
+  });
+
   it.each([
-    ['pl-m', 'pl', 'm'],
-    ['pl-f', 'pl', 'f'],
-    ['en-m', 'en', 'm'],
-    ['en-f', 'en', 'f'],
-  ] as const)('splits %s into language and gender and back', (voice, language, gender) => {
+    ['og', 'pl', 'pl'],
+    ['pl-m', 'pl', 'pl-m'],
+    ['pl-f', 'pl', 'pl-f'],
+    ['en-m', 'en', 'en-m'],
+    ['en-f', 'en', 'en-f'],
+  ] as const)('maps %s to the %s texts and the audio/%s folder', (voice, language, folder) => {
     expect(voiceLanguage(voice)).toBe(language);
-    expect(voiceGender(voice)).toBe(gender);
-    expect(announcerVoice(language, gender)).toBe(voice);
+    expect(voiceFolder(voice)).toBe(folder);
   });
 
-  it('lists the four recorded voices', () => {
-    expect(ANNOUNCER_VOICES).toEqual(['pl-m', 'pl-f', 'en-m', 'en-f']);
-  });
-
-  it('reads pl-m without a stored value or with an unknown one', () => {
-    expect(readAnnouncerVoice()).toBe('pl-m');
-    localStorage.setItem('autoscore.announcerVoice', 'pl');
-    expect(readAnnouncerVoice()).toBe('pl-m');
+  it('reads the original recordings without a stored value or with an unknown one', () => {
+    expect(readAnnouncerVoice()).toBe('og');
+    localStorage.setItem('autoscore.announcerVoice', 'de-m');
+    expect(readAnnouncerVoice()).toBe('og');
   });
 
   it('reads back a written voice', () => {

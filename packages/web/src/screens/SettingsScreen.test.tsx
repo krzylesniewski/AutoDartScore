@@ -220,59 +220,60 @@ describe('SettingsScreen', () => {
     expect(localStorage.getItem('autoscore.zeroComments')).toBe('on');
   });
 
-  it('picks Polski and Mężczyzna by default in the Dźwięk section', () => {
+  it('picks the original recordings by default in the Dźwięk section', () => {
     render(<SettingsScreen />);
     const sound = screen.getByRole('region', { name: 'Dźwięk' });
-    const language = within(sound).getByRole('group', { name: 'Język lektora' });
-    const gender = within(sound).getByRole('group', { name: 'Głos lektora' });
-    expect(within(language).getByRole('button', { name: 'Polski' }).getAttribute('aria-pressed')).toBe('true');
-    expect(within(language).getByRole('button', { name: 'English' }).getAttribute('aria-pressed')).toBe('false');
-    expect(within(language).getByRole('button', { name: 'English' }).getAttribute('lang')).toBe('en');
-    expect(within(gender).getByRole('button', { name: 'Mężczyzna' }).getAttribute('aria-pressed')).toBe('true');
-    expect(within(gender).getByRole('button', { name: 'Kobieta' }).getAttribute('aria-pressed')).toBe('false');
+    const announcer = within(sound).getByRole('group', { name: 'Lektor' });
+    expect(
+      within(announcer)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual([
+      'OG, Oryginalne nagrania',
+      'Adam, Polski, mężczyzna',
+      'Aleksandra, Polski, kobieta',
+      'British, Angielski, mężczyzna',
+      'Amelia, Angielski, kobieta',
+    ]);
+    expect(toggle('OG, Oryginalne nagrania').getAttribute('aria-pressed')).toBe('true');
+    expect(toggle('Amelia, Angielski, kobieta').getAttribute('aria-pressed')).toBe('false');
   });
 
-  it('stores the announcer voice from the language and the gender', () => {
+  it('stores the chosen announcer voice', () => {
     render(<SettingsScreen />);
-    fireEvent.click(toggle('English'));
+    fireEvent.click(toggle('British, Angielski, mężczyzna'));
     expect(localStorage.getItem('autoscore.announcerVoice')).toBe('en-m');
-    fireEvent.click(toggle('Kobieta'));
-    expect(localStorage.getItem('autoscore.announcerVoice')).toBe('en-f');
-    expect(toggle('English').getAttribute('aria-pressed')).toBe('true');
-    expect(toggle('Kobieta').getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(toggle('Polski'));
+    expect(toggle('British, Angielski, mężczyzna').getAttribute('aria-pressed')).toBe('true');
+    expect(toggle('OG, Oryginalne nagrania').getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(toggle('Aleksandra, Polski, kobieta'));
     expect(localStorage.getItem('autoscore.announcerVoice')).toBe('pl-f');
-    expect(toggle('Mężczyzna').getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(toggle('OG, Oryginalne nagrania'));
+    expect(localStorage.getItem('autoscore.announcerVoice')).toBe('og');
   });
 
   it('preselects a stored announcer voice', () => {
     localStorage.setItem('autoscore.announcerVoice', 'en-f');
     render(<SettingsScreen />);
-    expect(toggle('English').getAttribute('aria-pressed')).toBe('true');
-    expect(toggle('Kobieta').getAttribute('aria-pressed')).toBe('true');
+    expect(toggle('Amelia, Angielski, kobieta').getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('shows the default voice for an unknown stored value', () => {
+  it('shows the original recordings for an unknown stored value', () => {
     localStorage.setItem('autoscore.announcerVoice', 'de-m');
     render(<SettingsScreen />);
-    expect(toggle('Polski').getAttribute('aria-pressed')).toBe('true');
-    expect(toggle('Mężczyzna').getAttribute('aria-pressed')).toBe('true');
+    expect(toggle('OG, Oryginalne nagrania').getAttribute('aria-pressed')).toBe('true');
   });
 
   it('keeps the announcer voice in memory when localStorage throws', () => {
     blockStorage();
     const first = render(<SettingsScreen />);
-    fireEvent.click(toggle('English'));
-    fireEvent.click(toggle('Kobieta'));
-    expect(toggle('English').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(toggle('Adam, Polski, mężczyzna'));
+    expect(toggle('Adam, Polski, mężczyzna').getAttribute('aria-pressed')).toBe('true');
     first.unmount();
 
     render(<SettingsScreen />);
-    expect(toggle('English').getAttribute('aria-pressed')).toBe('true');
-    expect(toggle('Kobieta').getAttribute('aria-pressed')).toBe('true');
+    expect(toggle('Adam, Polski, mężczyzna').getAttribute('aria-pressed')).toBe('true');
     // Zapas w pamięci zostaje między testami, więc wracamy do domyślnego głosu.
-    fireEvent.click(toggle('Polski'));
-    fireEvent.click(toggle('Mężczyzna'));
+    fireEvent.click(toggle('OG, Oryginalne nagrania'));
   });
 
   it('turns checkout hints on by default and stores off and on', () => {

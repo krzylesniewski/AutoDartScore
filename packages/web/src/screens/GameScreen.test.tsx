@@ -1579,7 +1579,7 @@ describe('voice', () => {
     const ws = connect();
     expect(toggle().getAttribute('aria-pressed')).toBe('true');
     sendTurn(ws);
-    expect(FakeAudio.played).toEqual(['/audio/pl-m/scores/100.mp3']);
+    expect(FakeAudio.played).toEqual(['/audio/pl/scores/100.mp3']);
     await flush();
     expect(speak).not.toHaveBeenCalled();
   });
@@ -1602,11 +1602,11 @@ describe('voice', () => {
   it('says only zero after a 0-point turn by default', async () => {
     const ws = connect();
     sendZeroTurn(ws);
-    expect(FakeAudio.played).toEqual(['/audio/pl-m/scores/0.mp3']);
+    expect(FakeAudio.played).toEqual(['/audio/pl/scores/0.mp3']);
     await flush();
-    FakeAudio.end('/audio/pl-m/scores/0.mp3');
+    FakeAudio.end('/audio/pl/scores/0.mp3');
     await flush();
-    expect(FakeAudio.played).toEqual(['/audio/pl-m/scores/0.mp3']);
+    expect(FakeAudio.played).toEqual(['/audio/pl/scores/0.mp3']);
     expect(speak).not.toHaveBeenCalled();
   });
 
@@ -1615,9 +1615,9 @@ describe('voice', () => {
     const ws = connect();
     sendZeroTurn(ws);
     await flush();
-    FakeAudio.end('/audio/pl-m/scores/0.mp3');
+    FakeAudio.end('/audio/pl/scores/0.mp3');
     await flush();
-    expect(FakeAudio.played).toEqual(['/audio/pl-m/scores/0.mp3', expect.stringMatching(/^\/audio\/pl-m\/events\/zero_[12]\.mp3$/)]);
+    expect(FakeAudio.played).toEqual(['/audio/pl/scores/0.mp3', expect.stringMatching(/^\/audio\/pl\/events\/zero_[12]\.mp3$/)]);
     expect(speak).not.toHaveBeenCalled();
   });
 
@@ -1643,47 +1643,47 @@ describe('voice', () => {
       darts: [...darts],
       remaining: 40,
     });
-    expect(FakeAudio.played).toEqual([expect.stringMatching(/^\/audio\/pl-m\/events\/bust_[123]\.mp3$/)]);
+    expect(FakeAudio.played).toEqual([expect.stringMatching(/^\/audio\/pl\/events\/bust_[123]\.mp3$/)]);
     sendBatch(ws, { type: 'match_won', matchId: MATCH_ID, eventSeq: BATCH_SEQ, playerId: 'p2', legsWon: { p1: 0, p2: 2 } });
     expect(FakeAudio.played).toEqual([
       expect.stringMatching(/bust_[123]\.mp3$/),
-      expect.stringMatching(/^\/audio\/pl-m\/events\/winner_[12]\.mp3$/),
+      expect.stringMatching(/^\/audio\/pl\/events\/winner_[12]\.mp3$/),
     ]);
   });
 
   it('plays Game shot on a leg win that does not end the match', () => {
     const ws = connect();
     sendBatch(ws, { type: 'leg_won', matchId: MATCH_ID, eventSeq: BATCH_SEQ, playerId: 'p2', legIndex: 0, checkout: 40, dartsThrown: 15 });
-    expect(FakeAudio.played).toEqual(['/audio/pl-m/events/game_shot.mp3']);
+    expect(FakeAudio.played).toEqual(['/audio/pl/events/game_shot.mp3']);
   });
 
   it('speaks the total when the clip cannot play', async () => {
     FakeAudio.playResult = () => Promise.reject(new DOMException('blocked', 'NotAllowedError'));
     const ws = connect();
     sendTurn(ws);
-    expect(FakeAudio.played).toEqual(['/audio/pl-m/scores/100.mp3']);
+    expect(FakeAudio.played).toEqual(['/audio/pl/scores/100.mp3']);
     await vi.waitFor(() => expect(spokenTexts()).toEqual(['sto']));
   });
 
   it('loads the 16 event clips on mount', () => {
     connect();
     expect(FakeAudio.loaded).toEqual([
-      '/audio/pl-m/events/bust_1.mp3',
-      '/audio/pl-m/events/bust_2.mp3',
-      '/audio/pl-m/events/bust_3.mp3',
-      '/audio/pl-m/events/game_shot.mp3',
-      '/audio/pl-m/events/winner_1.mp3',
-      '/audio/pl-m/events/winner_2.mp3',
-      '/audio/pl-m/events/zero_1.mp3',
-      '/audio/pl-m/events/zero_2.mp3',
-      '/audio/pl-m/events/first_100.mp3',
-      '/audio/pl-m/events/first_120.mp3',
-      '/audio/pl-m/events/first_140.mp3',
-      '/audio/pl-m/events/first_180.mp3',
-      '/audio/pl-m/events/achievement_turn_record.mp3',
-      '/audio/pl-m/events/achievement_checkout_record.mp3',
-      '/audio/pl-m/events/achievement_shortest_leg.mp3',
-      '/audio/pl-m/events/achievement_longest_leg.mp3',
+      '/audio/pl/events/bust_1.mp3',
+      '/audio/pl/events/bust_2.mp3',
+      '/audio/pl/events/bust_3.mp3',
+      '/audio/pl/events/game_shot.mp3',
+      '/audio/pl/events/winner_1.mp3',
+      '/audio/pl/events/winner_2.mp3',
+      '/audio/pl/events/zero_1.mp3',
+      '/audio/pl/events/zero_2.mp3',
+      '/audio/pl/events/first_100.mp3',
+      '/audio/pl/events/first_120.mp3',
+      '/audio/pl/events/first_140.mp3',
+      '/audio/pl/events/first_180.mp3',
+      '/audio/pl/events/achievement_turn_record.mp3',
+      '/audio/pl/events/achievement_checkout_record.mp3',
+      '/audio/pl/events/achievement_shortest_leg.mp3',
+      '/audio/pl/events/achievement_longest_leg.mp3',
     ]);
     expect(FakeAudio.played).toEqual([]);
   });
@@ -1794,7 +1794,7 @@ describe('effects', () => {
     return screen.getByRole('button', { name: 'Efekty dźwiękowe' });
   }
 
-  const BUST_CLIP = /^\/audio\/pl-m\/events\/bust_[123]\.mp3$/;
+  const BUST_CLIP = /^\/audio\/pl\/events\/bust_[123]\.mp3$/;
 
   function voiceOff(): void {
     localStorage.setItem('autoscore.voice', 'off');

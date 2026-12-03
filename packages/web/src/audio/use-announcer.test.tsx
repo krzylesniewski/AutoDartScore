@@ -81,9 +81,9 @@ describe('useAnnouncer', () => {
     expect(player.close).toHaveBeenCalledTimes(1);
   });
 
-  it('creates the speaker with the default voice pl-m', () => {
+  it('creates the speaker with the original recordings by default', () => {
     renderHook(useAnnouncer);
-    expect(createRecordedSpeaker.mock.calls[0]?.[2]).toBe('pl-m');
+    expect(createRecordedSpeaker.mock.calls[0]?.[2]).toBe('og');
   });
 
   it('creates the speaker with the stored voice', () => {

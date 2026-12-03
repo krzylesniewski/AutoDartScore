@@ -1,5 +1,5 @@
 import { EVENT_CLIPS, type Announcement, type AnnouncementPart, type Speaker } from '@autoscore/audio';
-import { DEFAULT_ANNOUNCER_VOICE, type AnnouncerVoice } from './announcer-voice';
+import { DEFAULT_ANNOUNCER_VOICE, voiceFolder, type AnnouncerVoice } from './announcer-voice';
 import type { TextSpeaker } from './web-speech-speaker';
 
 // Wycinek HTMLAudioElement, którego używa speaker. play() w jsdom zwraca undefined, więc wynik nie musi być obietnicą.
@@ -31,7 +31,7 @@ interface Playback {
 }
 
 function clipUrl(voice: AnnouncerVoice, clip: string): string {
-  return `${import.meta.env.BASE_URL}audio/${voice}/${clip}`;
+  return `${import.meta.env.BASE_URL}audio/${voiceFolder(voice)}/${clip}`;
 }
 
 function defaultFactory(): ((src: string) => ClipAudio) | null {
@@ -40,7 +40,7 @@ function defaultFactory(): ((src: string) => ClipAudio) | null {
 
 // Gra części komunikatu po kolei. Następna zaczyna się po ended nagrania albo po końcu odczytu tekstu.
 // Brak pliku, błąd sieci albo blokada autoodtwarzania kończą się odczytem tekstu tej części przez fallback.
-// Nagrania leżą w audio/<głos>/, a ścieżki części są względne do tego folderu.
+// Nagrania leżą w audio/<folder głosu>/ (oryginalne w audio/pl/), a ścieżki części są względne do tego folderu.
 export function createRecordedSpeaker(
   fallback: TextSpeaker,
   createAudio?: (src: string) => ClipAudio,

@@ -1,6 +1,4 @@
-import type { AnnouncerLanguage } from '@autoscore/audio';
-import type { ReactNode } from 'react';
-import { announcerVoice, voiceGender, voiceLanguage, type AnnouncerGender, type AnnouncerVoice } from '../audio/announcer-voice';
+import { ANNOUNCER_VOICES, type AnnouncerVoice } from '../audio/announcer-voice';
 import { pl } from '../i18n/pl';
 
 export interface AnnouncerVoicePickerProps {
@@ -8,61 +6,33 @@ export interface AnnouncerVoicePickerProps {
   onChange(next: AnnouncerVoice): void;
 }
 
-const LANGUAGES: readonly { value: AnnouncerLanguage; label: string }[] = [
-  { value: 'pl', label: pl.announcerLanguagePl },
-  { value: 'en', label: pl.announcerLanguageEn },
-];
-
-const GENDERS: readonly { value: AnnouncerGender; label: string }[] = [
-  { value: 'f', label: pl.announcerGenderFemale },
-  { value: 'm', label: pl.announcerGenderMale },
-];
-
-// Wybór lektora na ekranie ustawień: dwie grupy przycisków, każda w karcie jak przełączniki dźwięku obok.
-// Stan niesie aria-pressed, a wybrany przycisk ma wypełnienie i grubszy tekst, więc kolor nie jest jedyną wskazówką.
+// Wybór lektora na ekranie ustawień: pięć głosów w karcie jak przełączniki dźwięku obok.
+// Stan niesie aria-pressed, a wybrany przycisk ma wypełnienie, więc kolor nie jest jedyną wskazówką.
 export function AnnouncerVoicePicker({ voice, onChange }: AnnouncerVoicePickerProps) {
-  const language = voiceLanguage(voice);
-  const gender = voiceGender(voice);
-  return (
-    <>
-      <ChoiceCard legend={pl.announcerLanguage}>
-        {LANGUAGES.map((option) => (
-          <Choice
-            key={option.value}
-            selected={language === option.value}
-            lang={option.value}
-            onSelect={() => onChange(announcerVoice(option.value, gender))}
-          >
-            {option.label}
-          </Choice>
-        ))}
-      </ChoiceCard>
-      <ChoiceCard legend={pl.announcerGender}>
-        {GENDERS.map((option) => (
-          <Choice key={option.value} selected={gender === option.value} onSelect={() => onChange(announcerVoice(language, option.value))}>
-            {option.label}
-          </Choice>
-        ))}
-      </ChoiceCard>
-    </>
-  );
-}
-
-function ChoiceCard({ legend, children }: { legend: string; children: ReactNode }) {
   return (
     <fieldset className="flex min-w-0 flex-col rounded-(--radius-card) bg-(--color-surface-softer) px-5 py-4 shadow-(--shadow-inset-line) lg:px-6 lg:py-5">
       <legend className="float-left mb-3 w-full font-display text-2xl leading-none font-bold text-(--color-text) lg:text-[30px]">
-        {legend}
+        {pl.announcer}
       </legend>
-      <div className="sc-seg clear-both min-w-0">{children}</div>
+      <div className="sc-seg clear-both grid min-w-0 grid-cols-1 sm:grid-cols-2">
+        {ANNOUNCER_VOICES.map((option) => {
+          const { name, detail } = pl.announcerVoices[option];
+          return (
+            <button
+              key={option}
+              type="button"
+              aria-pressed={voice === option}
+              // Nazwa i opis to dwa wiersze; etykieta czyta je jako jedno zdanie z przecinkiem.
+              aria-label={`${name}, ${detail}`}
+              onClick={() => onChange(option)}
+              className="flex h-auto! min-h-14 min-w-0 flex-col items-start justify-center gap-0.5 px-4! py-2 text-left"
+            >
+              <span>{name}</span>
+              <span className="text-sm font-medium opacity-75">{detail}</span>
+            </button>
+          );
+        })}
+      </div>
     </fieldset>
-  );
-}
-
-function Choice({ selected, lang, onSelect, children }: { selected: boolean; lang?: string; onSelect(): void; children: ReactNode }) {
-  return (
-    <button type="button" aria-pressed={selected} lang={lang} onClick={onSelect} className="min-w-0 flex-1 px-3 whitespace-nowrap">
-      {children}
-    </button>
   );
 }
