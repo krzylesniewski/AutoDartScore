@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { CameraErrorKind } from '../camera/camera-error';
 import { cameraSupport, type CameraSupport } from '../camera/camera-support';
 import { planZoom, ZOOM_LEVELS, zoomRange, type ZoomConstraintSet, type ZoomLevel } from '../camera/camera-zoom';
-import type { useCameraStream } from '../camera/use-camera-stream';
+import type { VideoDevice } from '../camera/back-camera';
+import { readCameraDevice } from '../camera/device-setting';
+import type { CameraStream } from '../camera/use-camera-stream';
 import { readCameraZoom, writeCameraZoom } from '../camera/zoom-setting';
 import { pl } from '../i18n/pl';
 import { CameraIcon, WarningIcon } from './icons';
@@ -31,13 +33,50 @@ function zoomText(level: ZoomLevel): string {
 
 const note = 'text-[17px] leading-snug text-(--color-text-sub)';
 
+interface DevicePickerProps {
+  cameras: readonly VideoDevice[];
+  current: string | null;
+  onChoose(deviceId: string): void;
+}
+
+// Wybór pojawia się dopiero przy więcej niż jednej kamerze, np. kamerze USB podłączonej do laptopa obok wbudowanej.
+function DevicePicker({ cameras, current, onChoose }: DevicePickerProps) {
+  const id = useId();
+  if (cameras.length < 2) {
+    return null;
+  }
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label
+        htmlFor={id}
+        className="font-display text-(length:--text-label) font-bold tracking-[0.18em] text-(--color-text-muted) uppercase"
+      >
+        {pl.cameraDevice}
+      </label>
+      <select
+        id={id}
+        value={current ?? ''}
+        onChange={(event) => onChoose(event.target.value)}
+        className="min-h-11 rounded-(--radius-button) bg-(--color-surface-softer) px-3 text-[17px] text-(--color-text) shadow-(--shadow-inset-line)"
+      >
+        {current === null && <option value="">{pl.cameraDeviceNone}</option>}
+        {cameras.map((camera, index) => (
+          <option key={camera.deviceId} value={camera.deviceId}>
+            {camera.label.trim() || pl.cameraDeviceUnnamed(index + 1)}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
 export interface CameraPreviewProps {
-  stream: Pick<ReturnType<typeof useCameraStream>, 'state' | 'start'>;
+  stream: Pick<CameraStream, 'state' | 'start' | 'cameras' | 'choose'>;
   screenMayDim: boolean;
 }
 
 // Strumień i blokada wygaszania należą do kreatora, żeby kalibracja w kolejnym kroku miała tę samą ścieżkę i to samo przybliżenie.
-export function CameraPreview({ stream: { state, start }, screenMayDim }: CameraPreviewProps) {
+export function CameraPreview({ stream: { state, start, cameras, choose }, screenMayDim }: CameraPreviewProps) {
   const [support] = useState(readSupport);
   const [level, setLevel] = useState<ZoomLevel>(readCameraZoom);
   // Ścieżka, na której przybliżenie w kamerze się nie udało. Wtedy całe przybliżenie robi podgląd.
@@ -93,6 +132,7 @@ export function CameraPreview({ stream: { state, start }, screenMayDim }: Camera
           <CameraIcon />
           {state.status === 'error' ? pl.cameraRetry : pl.cameraStart}
         </button>
+        {state.status === 'error' && <DevicePicker cameras={cameras} current={readCameraDevice()} onChoose={choose} />}
       </div>
     );
   }
@@ -111,6 +151,7 @@ export function CameraPreview({ stream: { state, start }, screenMayDim }: Camera
         />
       </div>
       <p className={note}>{pl.cameraFrameHint}</p>
+      <DevicePicker cameras={cameras} current={track?.getSettings().deviceId ?? null} onChoose={choose} />
       <div
         role="group"
         aria-label={pl.cameraZoom}

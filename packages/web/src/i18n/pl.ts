@@ -764,6 +764,9 @@ export const pl = {
   pairPhoneDone: 'Telefon sparowany',
   pairLocalAddress:
     'Telefon nie otworzy adresu localhost. Otwórz aplikację na laptopie po adresie w sieci (adres IP komputera albo adres publiczny), wtedy pojawi się kod QR.',
+  pairThisComputer: 'Użyj kamery tego komputera',
+  pairThisComputerText:
+    'Kamera podłączona do tego komputera, np. przez USB? Otworzy się w osobnym oknie. Postaw je obok gry i nie zasłaniaj, bo zasłonięte okno przestaje sprawdzać tarczę.',
   pairHttpWarning: 'Kamera w telefonie działa tylko przez HTTPS. Po tym adresie telefon się sparuje, ale nie włączy kamery.',
   disconnectCameraTitle: 'Odłączyć telefon?',
   disconnectCameraText: 'Telefon przestanie działać jako kamera. Żeby go znowu użyć, trzeba go sparować od nowa.',
@@ -796,6 +799,9 @@ export const pl = {
   setupDistance: 'ok. 1 m',
   setupAngle: '45°',
   setupThrowLine: 'linia rzutu 2,37 m',
+  cameraDevice: 'Kamera',
+  cameraDeviceNone: 'Wybierz kamerę',
+  cameraDeviceUnnamed: (index: number) => `Kamera ${index}`,
   cameraStart: 'Włącz kamerę',
   cameraStarting: 'Włączam kamerę…',
   cameraStartHint: 'Kamera włączy się po dotknięciu przycisku. Safari zapyta o zgodę.',

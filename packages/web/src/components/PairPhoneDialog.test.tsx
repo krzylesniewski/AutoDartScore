@@ -1,8 +1,8 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cameraPairingUrl } from '../camera/camera-link';
 import { qrPath } from '../game/qr-path';
-import { PAIR_POLL_INTERVAL_MS, PairPhoneDialog, type PairPhoneDialogProps } from './PairPhoneDialog';
+import { CAMERA_WINDOW_NAME, PAIR_POLL_INTERVAL_MS, PairPhoneDialog, type PairPhoneDialogProps } from './PairPhoneDialog';
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -157,12 +157,37 @@ describe('PairPhoneDialog', () => {
     expect(screen.getByText(HTTP_WARNING)).toBeTruthy();
   });
 
-  it('shows only a warning on a local address and asks for no code', async () => {
+  it('shows no QR on a local address but opens this computer as the camera', async () => {
+    const open = vi.fn();
+    vi.stubGlobal('open', open);
     renderDialog(LOCAL_PAGE);
+    const button = await screen.findByRole('button', { name: 'Użyj kamery tego komputera' });
     expect(screen.getByText(LOCAL_WARNING)).toBeTruthy();
-    await advance(PAIR_POLL_INTERVAL_MS);
+    expect(screen.getByText('Kod ważny jeszcze 5:00')).toBeTruthy();
     expect(screen.queryByRole('img', { name: 'Kod QR do sparowania telefonu' })).toBeNull();
-    expect(calls).toHaveLength(0);
+
+    fireEvent.click(button);
+    expect(open).toHaveBeenCalledWith('http://localhost:5173/#/camera?code=code-1', CAMERA_WINDOW_NAME, 'popup,width=560,height=900');
+  });
+
+  it('reports the computer camera as paired once the window uses the code', async () => {
+    vi.stubGlobal('open', vi.fn());
+    cameraLists = [[camera('aaaaaaaaaaaaaaaa')], [camera('aaaaaaaaaaaaaaaa'), camera('bbbbbbbbbbbbbbbb')]];
+    const { onPaired } = renderDialog(LOCAL_PAGE);
+    fireEvent.click(await screen.findByRole('button', { name: 'Użyj kamery tego komputera' }));
+    await advance(PAIR_POLL_INTERVAL_MS);
+    expect(onPaired).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers this computer next to the QR on HTTPS, but not on a plain http network address', async () => {
+    renderDialog(HTTPS_PAGE);
+    await vi.waitFor(() => qr());
+    expect(screen.getByRole('button', { name: 'Użyj kamery tego komputera' })).toBeTruthy();
+    cleanup();
+
+    renderDialog(HTTP_PAGE);
+    await vi.waitFor(() => qr());
+    expect(screen.queryByRole('button', { name: 'Użyj kamery tego komputera' })).toBeNull();
   });
 
   it('shows an error with a retry when the code request fails', async () => {

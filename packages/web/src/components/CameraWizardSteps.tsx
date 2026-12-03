@@ -23,7 +23,7 @@ const STEPS = [pl.cameraStepSetup, pl.cameraStepFrame, pl.cameraStepCalibration]
 export function CameraWizardSteps({ token, cameraId, linkNotice }: CameraWizardStepsProps) {
   const [step, setStep] = useState(0);
   const [collecting, setCollecting] = useState<CameraCalibration | null>(null);
-  const { state, start, stop } = useCameraStream();
+  const { state, cameras, start, stop, choose } = useCameraStream();
   const screenMayDim = useWakeLock(state.status === 'live');
 
   // Tryb pracy zastępuje kroki, ale zostaje w tym komponencie, żeby mieć ten sam strumień i tę samą blokadę wygaszania.
@@ -84,7 +84,7 @@ export function CameraWizardSteps({ token, cameraId, linkNotice }: CameraWizardS
             <p className="text-[17px] leading-snug text-(--color-text-sub)">{pl.setupText}</p>
           </div>
         )}
-        {step === 1 && <CameraPreview stream={{ state, start }} screenMayDim={screenMayDim} />}
+        {step === 1 && <CameraPreview stream={{ state, start, cameras, choose }} screenMayDim={screenMayDim} />}
         {step === 2 && (
           <CalibrationStep stream={state} cameraId={cameraId} token={token} screenMayDim={screenMayDim} onCollect={setCollecting} />
         )}
