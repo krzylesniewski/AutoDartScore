@@ -10,7 +10,7 @@ import type {
   TurnCompleted,
 } from '@autoscore/schema';
 import { describe, expect, it, vi } from 'vitest';
-import { ACHIEVEMENT_CLIPS, announcementFor, EVENT_CLIPS, spokenNumber, type AnnouncementOptions } from './index.js';
+import { ACHIEVEMENT_CLIPS, announcementFor, announcerTexts, en, EVENT_CLIPS, spokenNumber, type AnnouncementOptions } from './index.js';
 
 const T20: Hit = { segment: 20, multiplier: 3 };
 const D20: Hit = { segment: 20, multiplier: 2 };
@@ -231,5 +231,59 @@ describe('announcementFor with achievements', () => {
   it('lists every achievement and zero clip in EVENT_CLIPS', () => {
     expect(EVENT_CLIPS).toHaveLength(16);
     expect(EVENT_CLIPS).toEqual(expect.arrayContaining([...Object.values(ACHIEVEMENT_CLIPS), 'events/zero_1.mp3', 'events/zero_2.mp3']));
+  });
+});
+
+describe('announcementFor in English', () => {
+  const english: AnnouncementOptions = { language: 'en' };
+
+  it('reads the total like a PDC caller with the same clip path', () => {
+    expect(announcementFor([turn(128)], [], first, english)).toEqual({
+      kind: 'score',
+      parts: [{ text: 'one hundred and twenty-eight', clip: 'scores/128.mp3' }],
+    });
+  });
+
+  it('reads zero as No score and adds an English comment with zeroComments', () => {
+    expect(announcementFor([turn(0, [MISS, MISS, MISS])], [], last, { ...english, zeroComments: true })).toEqual({
+      kind: 'score',
+      parts: [
+        { text: 'No score', clip: 'scores/0.mp3' },
+        { text: en.zero2, clip: 'events/zero_2.mp3' },
+      ],
+    });
+  });
+
+  it('reads Bust, Game shot and the match winner', () => {
+    expect(announcementFor([bust], [], first, english)?.parts).toEqual([{ text: 'Bust', clip: 'events/bust_1.mp3' }]);
+    expect(announcementFor([turn(40, [D20]), legWon], [], first, english)?.parts).toEqual([
+      { text: 'Game shot', clip: 'events/game_shot.mp3' },
+    ]);
+    expect(announcementFor([turn(40, [D20]), legWon, matchWon], [], first, english)?.parts).toEqual([
+      { text: 'Game shot, and the match', clip: 'events/winner_1.mp3' },
+    ]);
+  });
+
+  it('reads every achievement in English after the score', () => {
+    const kinds = Object.keys(ACHIEVEMENT_CLIPS) as AchievementKind[];
+    expect(announcementFor([turn(180)], kinds, first, english)?.parts.map((part) => part.text)).toEqual([
+      'one hundred and eighty',
+      'First ton',
+      'First one hundred and twenty',
+      'First one hundred and forty',
+      'First one hundred and eighty',
+      'New turn record',
+      'New checkout record',
+      'Shortest leg ever',
+      'Longest leg ever',
+    ]);
+  });
+
+  it('keeps Polish as the default language', () => {
+    expect(announcementFor([turn(128)], [], first, { language: 'pl' })).toEqual(announcementFor([turn(128)], [], first));
+  });
+
+  it('has the same text keys in both languages', () => {
+    expect(Object.keys(announcerTexts('en')).sort()).toEqual(Object.keys(announcerTexts('pl')).sort());
   });
 });

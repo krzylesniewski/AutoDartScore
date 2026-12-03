@@ -26,6 +26,10 @@ class FakeAudio implements ClipAudio {
     this.calls.push('load');
   }
 
+  removeAttribute(name: 'src'): void {
+    this.calls.push(`remove ${name}`);
+  }
+
   addEventListener(type: 'error' | 'ended', listener: () => void): void {
     this.listeners[type].push(listener);
   }
@@ -425,5 +429,66 @@ describe('createRecordedSpeaker', () => {
     await flush();
     expect(fallback.speak).not.toHaveBeenCalled();
     expect(played()).toEqual(['/audio/pl/scores/100.mp3', '/audio/pl/events/achievement_turn_record.mp3']);
+  });
+});
+
+describe('createRecordedSpeaker voices', () => {
+  it('plays from the folder of the initial voice', () => {
+    const english = createRecordedSpeaker(fallback, createAudio, 'en-f');
+    english.speak(sto);
+    expect(played()).toEqual(['/audio/en-f/scores/100.mp3']);
+  });
+
+  it('preloads only the clips of the initial voice', () => {
+    createRecordedSpeaker(fallback, createAudio, 'pl-f').preload();
+    expect(created.map((audio) => audio.src)).toEqual(EVENT_URLS.map((url) => url.replace('/pl/', '/pl-f/')));
+  });
+
+  it('plays the next announcement from the new voice folder', () => {
+    speaker.speak(sto);
+    audioFor('/audio/pl/scores/100.mp3').end();
+    speaker.setVoice('en-m');
+    speaker.speak(sto);
+    expect(played()).toEqual(['/audio/pl/scores/100.mp3', '/audio/en-m/scores/100.mp3']);
+  });
+
+  it('stops the running announcement and drops the old voice on a switch', () => {
+    speaker.speak(twoParts);
+    const previous = audioFor('/audio/pl/scores/100.mp3');
+    speaker.setVoice('en-f');
+    expect(previous.calls).toEqual(['play', 'pause', 'pause', 'remove src', 'load']);
+    expect(fallback.cancel).toHaveBeenCalledOnce();
+    previous.end();
+    expect(played()).toEqual(['/audio/pl/scores/100.mp3']);
+  });
+
+  it('aborts the old preload and preloads only the new voice after a switch', () => {
+    speaker.preload();
+    const old = [...created];
+    speaker.setVoice('en-m');
+    for (const audio of old) {
+      expect(audio.calls.slice(-3)).toEqual(['pause', 'remove src', 'load']);
+    }
+    const fresh = created.slice(old.length);
+    expect(fresh.map((audio) => audio.src)).toEqual(EVENT_URLS.map((url) => url.replace('/pl/', '/en-m/')));
+    for (const audio of fresh) {
+      expect(audio.preload).toBe('auto');
+    }
+  });
+
+  it('does not preload a new voice when nothing was preloaded', () => {
+    speaker.setVoice('en-m');
+    expect(created).toEqual([]);
+  });
+
+  it('ignores a switch to the same voice', () => {
+    speaker.preload();
+    const count = created.length;
+    speaker.setVoice('og');
+    expect(created).toHaveLength(count);
+    expect(fallback.cancel).not.toHaveBeenCalled();
+    for (const audio of created) {
+      expect(audio.calls).toEqual(['load']);
+    }
   });
 });

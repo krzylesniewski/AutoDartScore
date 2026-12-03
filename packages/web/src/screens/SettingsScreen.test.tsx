@@ -220,6 +220,62 @@ describe('SettingsScreen', () => {
     expect(localStorage.getItem('autoscore.zeroComments')).toBe('on');
   });
 
+  it('picks the original recordings by default in the Dźwięk section', () => {
+    render(<SettingsScreen />);
+    const sound = screen.getByRole('region', { name: 'Dźwięk' });
+    const announcer = within(sound).getByRole('group', { name: 'Lektor' });
+    expect(
+      within(announcer)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual([
+      'OG, Oryginalne nagrania',
+      'Adam, Polski, mężczyzna',
+      'Aleksandra, Polski, kobieta',
+      'British, Angielski, mężczyzna',
+      'Amelia, Angielski, kobieta',
+    ]);
+    expect(toggle('OG, Oryginalne nagrania').getAttribute('aria-pressed')).toBe('true');
+    expect(toggle('Amelia, Angielski, kobieta').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('stores the chosen announcer voice', () => {
+    render(<SettingsScreen />);
+    fireEvent.click(toggle('British, Angielski, mężczyzna'));
+    expect(localStorage.getItem('autoscore.announcerVoice')).toBe('en-m');
+    expect(toggle('British, Angielski, mężczyzna').getAttribute('aria-pressed')).toBe('true');
+    expect(toggle('OG, Oryginalne nagrania').getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(toggle('Aleksandra, Polski, kobieta'));
+    expect(localStorage.getItem('autoscore.announcerVoice')).toBe('pl-f');
+    fireEvent.click(toggle('OG, Oryginalne nagrania'));
+    expect(localStorage.getItem('autoscore.announcerVoice')).toBe('og');
+  });
+
+  it('preselects a stored announcer voice', () => {
+    localStorage.setItem('autoscore.announcerVoice', 'en-f');
+    render(<SettingsScreen />);
+    expect(toggle('Amelia, Angielski, kobieta').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('shows the original recordings for an unknown stored value', () => {
+    localStorage.setItem('autoscore.announcerVoice', 'de-m');
+    render(<SettingsScreen />);
+    expect(toggle('OG, Oryginalne nagrania').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('keeps the announcer voice in memory when localStorage throws', () => {
+    blockStorage();
+    const first = render(<SettingsScreen />);
+    fireEvent.click(toggle('Adam, Polski, mężczyzna'));
+    expect(toggle('Adam, Polski, mężczyzna').getAttribute('aria-pressed')).toBe('true');
+    first.unmount();
+
+    render(<SettingsScreen />);
+    expect(toggle('Adam, Polski, mężczyzna').getAttribute('aria-pressed')).toBe('true');
+    // Zapas w pamięci zostaje między testami, więc wracamy do domyślnego głosu.
+    fireEvent.click(toggle('OG, Oryginalne nagrania'));
+  });
+
   it('turns checkout hints on by default and stores off and on', () => {
     render(<SettingsScreen />);
     expect(toggle('Podpowiedzi zamknięcia').getAttribute('aria-pressed')).toBe('true');

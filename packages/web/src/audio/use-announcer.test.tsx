@@ -3,12 +3,16 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAnnouncer } from './use-announcer';
 
-const { speech, player } = vi.hoisted(() => ({
-  speech: { speak: vi.fn(), cancel: vi.fn(), preload: vi.fn() },
-  player: { play: vi.fn(() => 0), stop: vi.fn(), close: vi.fn() },
-}));
+const { speech, player, createRecordedSpeaker } = vi.hoisted(() => {
+  const speech = { speak: vi.fn(), cancel: vi.fn(), preload: vi.fn(), setVoice: vi.fn() };
+  return {
+    speech,
+    player: { play: vi.fn(() => 0), stop: vi.fn(), close: vi.fn() },
+    createRecordedSpeaker: vi.fn<(...args: unknown[]) => typeof speech>(() => speech),
+  };
+});
 
-vi.mock('./recorded-speaker', () => ({ createRecordedSpeaker: () => speech }));
+vi.mock('./recorded-speaker', () => ({ createRecordedSpeaker }));
 vi.mock('./web-audio-effect-player', () => ({ createWebAudioEffectPlayer: () => player }));
 
 const MATCH_ID = 'm_1';
@@ -76,4 +80,58 @@ describe('useAnnouncer', () => {
     expect(player.stop).toHaveBeenCalled();
     expect(player.close).toHaveBeenCalledTimes(1);
   });
+
+  it('creates the speaker with the original recordings by default', () => {
+    renderHook(useAnnouncer);
+    expect(createRecordedSpeaker.mock.calls[0]?.[2]).toBe('og');
+  });
+
+  it('creates the speaker with the stored voice', () => {
+    localStorage.setItem('autoscore.announcerVoice', 'en-f');
+    renderHook(useAnnouncer);
+    expect(createRecordedSpeaker.mock.calls[0]?.[2]).toBe('en-f');
+  });
+
+  it('switches the voice and the language when the stored voice changes', () => {
+    const { result } = renderHook(useAnnouncer);
+    sendBatch(result.current.onLiveMessage, turnBatch(6, 128));
+    expect(speech.setVoice).not.toHaveBeenCalled();
+    expect(spokenText()).toBe('sto dwadzieścia osiem');
+
+    localStorage.setItem('autoscore.announcerVoice', 'en-m');
+    sendBatch(result.current.onLiveMessage, turnBatch(7, 128));
+    expect(speech.setVoice).toHaveBeenCalledExactlyOnceWith('en-m');
+    expect(spokenText()).toBe('one hundred and twenty-eight');
+  });
 });
+
+function turnBatch(eventSeq: number, total: number): LiveMessage[] {
+  return [
+    {
+      type: 'turn_completed',
+      matchId: MATCH_ID,
+      eventSeq,
+      playerId: 'anna',
+      legIndex: 0,
+      turnIndex: 1,
+      darts: [{ segment: 20, multiplier: 3 }],
+      total,
+      remaining: 100,
+    },
+    { type: 'state_updated', matchId: MATCH_ID, eventSeq, state },
+  ];
+}
+
+function sendBatch(onLiveMessage: (message: LiveMessage) => void, batch: LiveMessage[]): void {
+  act(() => {
+    for (const message of batch) {
+      onLiveMessage(message);
+    }
+    vi.runAllTimers();
+  });
+}
+
+function spokenText(): string | undefined {
+  const announcement = speech.speak.mock.lastCall?.[0] as { parts: { text: string }[] } | undefined;
+  return announcement?.parts[0]?.text;
+}

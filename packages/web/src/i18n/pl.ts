@@ -463,6 +463,15 @@ export const pl = {
   zeroComments: 'Komentarze do zera',
   zeroCommentsOn: 'włączone',
   zeroCommentsOff: 'wyłączone',
+  announcer: 'Lektor',
+  // Imię lub nazwa głosu i opis. Oryginalne nagrania to pierwsza wersja głosu aplikacji.
+  announcerVoices: {
+    og: { name: 'OG', detail: 'Oryginalne nagrania' },
+    'pl-m': { name: 'Adam', detail: 'Polski, mężczyzna' },
+    'pl-f': { name: 'Aleksandra', detail: 'Polski, kobieta' },
+    'en-m': { name: 'British', detail: 'Angielski, mężczyzna' },
+    'en-f': { name: 'Amelia', detail: 'Angielski, kobieta' },
+  },
   turnHistory: 'Historia tur',
   turnHistorySubtitle: 'po turze (punkty w turze)',
   turnHistoryCaption: 'Historia tur: wynik po turze i punkty w turze',

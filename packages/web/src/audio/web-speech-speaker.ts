@@ -1,4 +1,14 @@
-const LANG = 'pl-PL';
+import type { AnnouncerLanguage } from '@autoscore/audio';
+
+// Płci głosu Web Speech API nie da się wybrać pewnie, więc dobieramy tylko język.
+const LANGS: Readonly<Record<AnnouncerLanguage, string>> = { pl: 'pl-PL', en: 'en-GB' };
+
+function pickVoice(voices: readonly SpeechSynthesisVoice[], lang: string): SpeechSynthesisVoice | undefined {
+  const prefix = lang.slice(0, 2);
+  return (
+    voices.find((candidate) => candidate.lang.replace('_', '-') === lang) ?? voices.find((candidate) => candidate.lang.startsWith(prefix))
+  );
+}
 
 // jsdom i starsze przeglądarki nie mają Web Speech API. Wtedy głos milczy zamiast rzucać błąd.
 function synthesis(): SpeechSynthesis | null {
@@ -11,7 +21,8 @@ export interface TextSpeaker {
   cancel(): void;
 }
 
-export function createWebSpeechSpeaker(): TextSpeaker {
+// language jest czytany przy każdym odczycie, więc zmiana lektora działa bez tworzenia speakera od nowa.
+export function createWebSpeechSpeaker(language: () => AnnouncerLanguage = () => 'pl'): TextSpeaker {
   // Chrome potrafi zgubić onend wypowiedzi, którą zebrał garbage collector, więc trzymamy bieżącą do końca.
   let current: SpeechSynthesisUtterance | null = null;
 
@@ -37,8 +48,9 @@ export function createWebSpeechSpeaker(): TextSpeaker {
       utterance.onend = finish;
       utterance.onerror = finish;
       current = utterance;
-      utterance.lang = LANG;
-      const voice = speech.getVoices().find((candidate) => candidate.lang.startsWith('pl'));
+      const lang = LANGS[language()];
+      utterance.lang = lang;
+      const voice = pickVoice(speech.getVoices(), lang);
       if (voice) {
         utterance.voice = voice;
       }

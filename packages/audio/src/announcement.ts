@@ -1,10 +1,10 @@
 import type { AchievementKind, DomainEvent } from '@autoscore/schema';
-import { pl } from './pl.js';
-import { spokenNumber } from './spoken-number.js';
+import { announcerTexts, DEFAULT_ANNOUNCER_LANGUAGE, spokenTotal, type AnnouncerLanguage } from './language.js';
+import type { AnnouncerTexts } from './pl.js';
 
 export interface AnnouncementPart {
   readonly text: string;
-  // Ścieżka nagrania względem folderu języka, na przykład scores/100.mp3. null oznacza brak nagrania, wtedy czytamy text.
+  // Ścieżka nagrania względem folderu głosu lektora, na przykład scores/100.mp3. null oznacza brak nagrania, wtedy czytamy text.
   readonly clip: string | null;
 }
 
@@ -24,10 +24,14 @@ const BUST_CLIPS = ['events/bust_1.mp3', 'events/bust_2.mp3', 'events/bust_3.mp3
 const GAME_SHOT_CLIP = 'events/game_shot.mp3';
 type RecordedPart = AnnouncementPart & { readonly clip: string };
 
-const ZERO_VARIANTS: readonly [RecordedPart, ...RecordedPart[]] = [
-  { text: pl.zero1, clip: 'events/zero_1.mp3' },
-  { text: pl.zero2, clip: 'events/zero_2.mp3' },
-];
+const ZERO_CLIPS = ['events/zero_1.mp3', 'events/zero_2.mp3'] as const;
+
+function zeroVariants(texts: AnnouncerTexts): readonly [RecordedPart, ...RecordedPart[]] {
+  return [
+    { text: texts.zero1, clip: ZERO_CLIPS[0] },
+    { text: texts.zero2, clip: ZERO_CLIPS[1] },
+  ];
+}
 
 // Kolejność kluczy to kolejność odczytu osiągnięć.
 export const ACHIEVEMENT_CLIPS: Readonly<Record<AchievementKind, string>> = {
@@ -41,15 +45,15 @@ export const ACHIEVEMENT_CLIPS: Readonly<Record<AchievementKind, string>> = {
   longest_leg: 'events/achievement_longest_leg.mp3',
 };
 
-const ACHIEVEMENT_TEXTS: Readonly<Record<AchievementKind, string>> = {
-  first_100: pl.first100,
-  first_120: pl.first120,
-  first_140: pl.first140,
-  first_180: pl.first180,
-  turn_record: pl.achievementTurnRecord,
-  checkout_record: pl.achievementCheckoutRecord,
-  shortest_leg: pl.achievementShortestLeg,
-  longest_leg: pl.achievementLongestLeg,
+const ACHIEVEMENT_TEXT_KEYS: Readonly<Record<AchievementKind, keyof AnnouncerTexts>> = {
+  first_100: 'first100',
+  first_120: 'first120',
+  first_140: 'first140',
+  first_180: 'first180',
+  turn_record: 'achievementTurnRecord',
+  checkout_record: 'achievementCheckoutRecord',
+  shortest_leg: 'achievementShortestLeg',
+  longest_leg: 'achievementLongestLeg',
 };
 
 const ACHIEVEMENT_ORDER = Object.keys(ACHIEVEMENT_CLIPS) as AchievementKind[];
@@ -58,7 +62,7 @@ export const EVENT_CLIPS: readonly string[] = [
   ...BUST_CLIPS,
   GAME_SHOT_CLIP,
   ...WINNER_CLIPS,
-  ...ZERO_VARIANTS.map((variant) => variant.clip),
+  ...ZERO_CLIPS,
   ...Object.values(ACHIEVEMENT_CLIPS),
 ];
 
@@ -74,25 +78,32 @@ function scoreClip(total: number): string | null {
   return `scores/${total}.mp3`;
 }
 
-function mainPart(events: readonly DomainEvent[], random: () => number): { kind: Announcement['kind']; part: AnnouncementPart } | null {
+function mainPart(
+  events: readonly DomainEvent[],
+  random: () => number,
+  language: AnnouncerLanguage,
+): { kind: Announcement['kind']; part: AnnouncementPart } | null {
+  const texts = announcerTexts(language);
   if (events.some((event) => event.type === 'match_won' || (event.type === 'player_finished' && event.place === 1))) {
-    return { kind: 'winner', part: { text: pl.winner, clip: pick(WINNER_CLIPS, random) } };
+    return { kind: 'winner', part: { text: texts.winner, clip: pick(WINNER_CLIPS, random) } };
   }
   if (events.some((event) => event.type === 'bust')) {
-    return { kind: 'bust', part: { text: pl.bust, clip: pick(BUST_CLIPS, random) } };
+    return { kind: 'bust', part: { text: texts.bust, clip: pick(BUST_CLIPS, random) } };
   }
   if (events.some((event) => event.type === 'leg_won' || event.type === 'player_finished')) {
-    return { kind: 'game_shot', part: { text: pl.gameShot, clip: GAME_SHOT_CLIP } };
+    return { kind: 'game_shot', part: { text: texts.gameShot, clip: GAME_SHOT_CLIP } };
   }
   const turn = events.find((event) => event.type === 'turn_completed');
   if (turn) {
-    return { kind: 'score', part: { text: spokenNumber(turn.total), clip: scoreClip(turn.total) } };
+    return { kind: 'score', part: { text: spokenTotal(turn.total, language), clip: scoreClip(turn.total) } };
   }
   return null;
 }
 
 export interface AnnouncementOptions {
   readonly zeroComments?: boolean;
+  // Język tekstów komunikatu. Ścieżki nagrań są te same w każdym języku. Domyślnie polski.
+  readonly language?: AnnouncerLanguage;
 }
 
 // Jedna rzutka daje najwyżej jeden komunikat. Zwycięzca i game shot zastępują sumę tury, którą zamknęli.
@@ -105,7 +116,9 @@ export function announcementFor(
   random: () => number,
   options: AnnouncementOptions = {},
 ): Announcement | null {
-  const main = mainPart(events, random);
+  const language = options.language ?? DEFAULT_ANNOUNCER_LANGUAGE;
+  const texts = announcerTexts(language);
+  const main = mainPart(events, random, language);
   if (!main) {
     return null;
   }
@@ -115,11 +128,11 @@ export function announcementFor(
     main.kind === 'score' &&
     events.some((event) => event.type === 'turn_completed' && event.total === 0)
   ) {
-    parts.push(pick(ZERO_VARIANTS, random));
+    parts.push(pick(zeroVariants(texts), random));
   }
   for (const kind of ACHIEVEMENT_ORDER) {
     if (achievements.includes(kind)) {
-      parts.push({ text: ACHIEVEMENT_TEXTS[kind], clip: ACHIEVEMENT_CLIPS[kind] });
+      parts.push({ text: texts[ACHIEVEMENT_TEXT_KEYS[kind]], clip: ACHIEVEMENT_CLIPS[kind] });
     }
   }
   return { kind: main.kind, parts };
