@@ -7,11 +7,13 @@ import { isLocalAddress } from '../game/share-url';
 import { useNow } from '../game/use-now';
 import { pl } from '../i18n/pl';
 import { Dialog } from './Dialog';
-import { CheckIcon, ClockIcon, WarningIcon } from './icons';
+import { CameraIcon, CheckIcon, ClockIcon, WarningIcon } from './icons';
 import { Notice } from './Notice';
 import { QrCode } from './QrCode';
 
 export const PAIR_POLL_INTERVAL_MS = 2000;
+export const CAMERA_WINDOW_NAME = 'autoscore-camera';
+const CAMERA_WINDOW_FEATURES = 'popup,width=560,height=900';
 
 export interface PairPhoneDialogProps {
   onPaired(): void;
@@ -41,10 +43,8 @@ export function PairPhoneDialog({ onPaired, onClose, page = window.location }: P
   const [paired, setPaired] = useState(false);
 
   // Kod nie jest odwoływany przy zamknięciu okna. Po prostu wygasa na serwerze.
+  // Pod localhost telefon nie otworzy linku, ale kod przydaje się kamerze podłączonej do tego komputera.
   useEffect(() => {
-    if (local) {
-      return;
-    }
     let active = true;
     Promise.all([listCameras(), requestPairingCode()]).then(
       ([cameras, pairing]) => {
@@ -61,7 +61,7 @@ export function PairPhoneDialog({ onPaired, onClose, page = window.location }: P
     return () => {
       active = false;
     };
-  }, [local, request]);
+  }, [request]);
 
   const ready = code.status === 'ready' ? code : null;
   const now = useNow(ready !== null && !paired);
@@ -101,20 +101,28 @@ export function PairPhoneDialog({ onPaired, onClose, page = window.location }: P
     };
   }, [polling, before, onPaired]);
 
+  // Kamera USB przy laptopie: widok kamery w osobnym oknie, które stoi obok gry. Kod paruje to okno jak telefon.
+  // Okno ma stałą nazwę, więc drugie kliknięcie wraca do tego samego okna zamiast otwierać nowe.
+  function openThisComputer(pairingCode: string): void {
+    window.open(cameraPairingUrl(page, pairingCode), CAMERA_WINDOW_NAME, CAMERA_WINDOW_FEATURES);
+  }
+
   function newCode(): void {
     setCode({ status: 'loading' });
     setRequest((value) => value + 1);
   }
 
+  // Przeglądarka da kamerę tylko po HTTPS albo pod localhost, więc po zwykłym http w sieci przycisku nie ma.
+  const thisComputer = local || page.protocol === 'https:';
+  const localNote = local && (
+    <p className={note}>
+      <WarningIcon className="mt-0.5 shrink-0 text-(--color-accent)" />
+      {pl.pairLocalAddress}
+    </p>
+  );
+
   let content;
-  if (local) {
-    content = (
-      <p className={note}>
-        <WarningIcon className="mt-0.5 shrink-0 text-(--color-accent)" />
-        {pl.pairLocalAddress}
-      </p>
-    );
-  } else if (code.status === 'loading') {
+  if (code.status === 'loading') {
     content = (
       <p role="status" className="text-(--color-text-muted)">
         {pl.loading}
@@ -141,21 +149,43 @@ export function PairPhoneDialog({ onPaired, onClose, page = window.location }: P
       </div>
     );
   } else {
+    const pairingCode = code.pairing.code;
+    const validity = (
+      <p className="flex items-center gap-2.5 font-display text-xl font-bold text-(--color-text) tabular-nums">
+        <ClockIcon className="shrink-0 text-(--color-text-muted)" />
+        {pl.pairCodeValid(countdown(remaining))}
+      </p>
+    );
     content = (
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-        <QrCode value={cameraPairingUrl(page, code.pairing.code)} label={pl.pairPhoneQr} />
-        <div className="flex min-w-0 flex-1 flex-col gap-3">
-          <p className="flex items-center gap-2.5 font-display text-xl font-bold text-(--color-text) tabular-nums">
-            <ClockIcon className="shrink-0 text-(--color-text-muted)" />
-            {pl.pairCodeValid(countdown(remaining))}
-          </p>
-          {page.protocol !== 'https:' && (
-            <p className={note}>
-              <WarningIcon className="mt-0.5 shrink-0 text-(--color-accent)" />
-              {pl.pairHttpWarning}
-            </p>
-          )}
-        </div>
+      <div className="flex flex-col gap-5">
+        {local ? (
+          <div className="flex flex-col gap-3">
+            {localNote}
+            {validity}
+          </div>
+        ) : (
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+            <QrCode value={cameraPairingUrl(page, pairingCode)} label={pl.pairPhoneQr} />
+            <div className="flex min-w-0 flex-1 flex-col gap-3">
+              {validity}
+              {page.protocol !== 'https:' && (
+                <p className={note}>
+                  <WarningIcon className="mt-0.5 shrink-0 text-(--color-accent)" />
+                  {pl.pairHttpWarning}
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+        {thisComputer && (
+          <div className="flex flex-col items-start gap-3 border-t border-(--color-border) pt-4">
+            <p className={note}>{pl.pairThisComputerText}</p>
+            <button type="button" onClick={() => openThisComputer(pairingCode)} className="sc-btn sc-btn--outline min-h-11">
+              <CameraIcon />
+              {pl.pairThisComputer}
+            </button>
+          </div>
+        )}
       </div>
     );
   }

@@ -376,6 +376,90 @@ describe('CameraScreen camera', () => {
     expect(main.stop).not.toHaveBeenCalled();
   });
 
+  it('shows no camera picker with a single camera', async () => {
+    installMediaDevices(() => Promise.resolve(fakeStream(fakeTrack())), [{ kind: 'videoinput', deviceId: 'main', label: 'Back Camera' }]);
+    await openFrameStep();
+    await startCamera();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole('combobox', { name: 'Kamera' })).toBeNull();
+  });
+
+  it('lets a laptop pick its USB camera, saves the choice and opens it next time', async () => {
+    const builtIn = fakeTrack({ deviceId: 'facetime' });
+    const usb = fakeTrack({ deviceId: 'usb' });
+    const streams = [fakeStream(builtIn), fakeStream(usb)];
+    const devices = installMediaDevices(
+      () => Promise.resolve(streams.shift() ?? fakeStream(fakeTrack({ deviceId: 'usb' }))),
+      [
+        { kind: 'videoinput', deviceId: 'facetime', label: 'FaceTime HD Camera' },
+        { kind: 'videoinput', deviceId: 'usb', label: 'USB Camera' },
+        { kind: 'audioinput', deviceId: 'mic', label: 'Mikrofon' },
+      ],
+    );
+    const view = await openFrameStep();
+    await startCamera();
+    const picker = await screen.findByRole<HTMLSelectElement>('combobox', { name: 'Kamera' });
+    expect([...picker.options].map((option) => option.textContent)).toEqual(['FaceTime HD Camera', 'USB Camera']);
+    expect(picker.value).toBe('facetime');
+
+    fireEvent.change(picker, { target: { value: 'usb' } });
+    expect(builtIn.stop).toHaveBeenCalled();
+    expect(localStorage.getItem('autoscore.cameraDevice')).toBe('usb');
+    expect(devices.getUserMedia).toHaveBeenLastCalledWith({
+      audio: false,
+      video: { deviceId: { exact: 'usb' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+    });
+    await vi.waitFor(() => expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Kamera' }).value).toBe('usb'));
+
+    view.unmount();
+    devices.getUserMedia.mockClear();
+    await openFrameStep();
+    await startCamera();
+    expect(devices.getUserMedia).toHaveBeenCalledTimes(1);
+    expect(devices.getUserMedia).toHaveBeenCalledWith({
+      audio: false,
+      video: { deviceId: { exact: 'usb' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+    });
+  });
+
+  it('falls back to the back camera when the saved camera is gone', async () => {
+    localStorage.setItem('autoscore.cameraDevice', 'usb');
+    const main = fakeTrack({ deviceId: 'main' });
+    const devices = installMediaDevices((constraints) => {
+      const video = constraints.video as { deviceId?: unknown };
+      return video.deviceId ? Promise.reject(namedError('OverconstrainedError')) : Promise.resolve(fakeStream(main));
+    });
+    await openFrameStep();
+    await startCamera();
+    expect(devices.getUserMedia).toHaveBeenCalledTimes(2);
+    expect(devices.getUserMedia).toHaveBeenLastCalledWith(BACK_CAMERA_CONSTRAINTS);
+  });
+
+  it('does not ask again after a denial for the saved camera, and offers the picker next to the retry', async () => {
+    const devices = installMediaDevices(
+      () => Promise.resolve(fakeStream(fakeTrack({ deviceId: 'facetime' }))),
+      [
+        { kind: 'videoinput', deviceId: 'facetime', label: 'FaceTime HD Camera' },
+        { kind: 'videoinput', deviceId: 'usb', label: 'USB Camera' },
+      ],
+    );
+    await openFrameStep();
+    await startCamera();
+    devices.getUserMedia.mockImplementation(() => Promise.reject(namedError('NotReadableError')));
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Kamera' }), { target: { value: 'usb' } });
+    expect(await screen.findByText('Kamera jest zajęta przez inną aplikację. Zamknij ją i spróbuj ponownie.')).toBeTruthy();
+    expect(devices.getUserMedia).toHaveBeenCalledTimes(2);
+    const picker = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Kamera' });
+    expect(picker.value).toBe('usb');
+
+    devices.getUserMedia.mockImplementation(() => Promise.resolve(fakeStream(fakeTrack({ deviceId: 'facetime' }))));
+    fireEvent.change(picker, { target: { value: 'facetime' } });
+    expect(await screen.findByLabelText('Podgląd kamery')).toBeTruthy();
+    expect(localStorage.getItem('autoscore.cameraDevice')).toBe('facetime');
+  });
+
   it('asks to allow the camera after a denial and retries', async () => {
     const devices = installMediaDevices(() => Promise.reject(namedError('NotAllowedError')));
     await openFrameStep();

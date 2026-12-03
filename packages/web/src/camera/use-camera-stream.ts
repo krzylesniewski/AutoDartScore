@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { pickMainBackCamera } from './back-camera';
+import { pickMainBackCamera, type VideoDevice } from './back-camera';
 import { cameraErrorKind, type CameraErrorKind } from './camera-error';
+import { readCameraDevice, writeCameraDevice } from './device-setting';
 
 export type CameraStreamState =
   { status: 'idle' } | { status: 'starting' } | { status: 'live'; stream: MediaStream } | { status: 'error'; kind: CameraErrorKind };
@@ -39,15 +40,45 @@ async function openBackCamera(devices: MediaDevices): Promise<MediaStream> {
   }
 }
 
+// Zapisana kamera ma pierwszeństwo. Gdy jej nie ma (odłączona kamera USB), zostaje tylny aparat albo domyślna kamera.
+// Odmowa zgody nie przechodzi do zapasu, bo druga prośba o kamerę skończyłaby się tak samo.
+async function openCamera(devices: MediaDevices, chosen: string | null): Promise<MediaStream> {
+  if (chosen !== null) {
+    try {
+      return await devices.getUserMedia(exactCamera(chosen));
+    } catch (error) {
+      if (cameraErrorKind(error) !== 'not_found') {
+        throw error;
+      }
+    }
+  }
+  return openBackCamera(devices);
+}
+
+async function videoInputs(devices: MediaDevices): Promise<VideoDevice[]> {
+  const list = await devices.enumerateDevices().catch(() => []);
+  return list.filter((device) => device.kind === 'videoinput' && device.deviceId !== '');
+}
+
 interface Live {
   session: number;
   stream: MediaStream | null;
 }
 
-// Strumień tylnej kamery. Startuje tylko z przycisku, bo iOS wymaga gestu użytkownika.
+export interface CameraStream {
+  state: CameraStreamState;
+  // Kamery wideo urządzenia, znane po pierwszym strumieniu. Więcej niż jedna oznacza wybór, np. kamera USB przy laptopie.
+  cameras: readonly VideoDevice[];
+  start(): void;
+  stop(): void;
+  choose(deviceId: string): void;
+}
+
+// Strumień tylnej kamery albo kamery wybranej na tym urządzeniu. Startuje tylko z przycisku, bo iOS wymaga gestu użytkownika.
 // Zatrzymuje się przy odmontowaniu i przy pagehide, żeby kamera nie została włączona w tle.
-export function useCameraStream(): { state: CameraStreamState; start(): void; stop(): void } {
+export function useCameraStream(): CameraStream {
   const [state, setState] = useState<CameraStreamState>({ status: 'idle' });
+  const [cameras, setCameras] = useState<readonly VideoDevice[]>([]);
   const live = useRef<Live>({ session: 0, stream: null });
 
   const stop = useCallback(() => {
@@ -74,7 +105,7 @@ export function useCameraStream(): { state: CameraStreamState; start(): void; st
       current.stream = null;
     }
     setState({ status: 'starting' });
-    openBackCamera(devices).then(
+    openCamera(devices, readCameraDevice()).then(
       (stream) => {
         if (current.session !== session) {
           stopStream(stream);
@@ -82,6 +113,11 @@ export function useCameraStream(): { state: CameraStreamState; start(): void; st
         }
         current.stream = stream;
         setState({ status: 'live', stream });
+        void videoInputs(devices).then((list) => {
+          if (current.session === session) {
+            setCameras(list);
+          }
+        });
       },
       (error: unknown) => {
         if (current.session === session) {
@@ -104,5 +140,13 @@ export function useCameraStream(): { state: CameraStreamState; start(): void; st
     };
   }, [stop]);
 
-  return { state, start, stop };
+  const choose = useCallback(
+    (deviceId: string) => {
+      writeCameraDevice(deviceId);
+      start();
+    },
+    [start],
+  );
+
+  return { state, cameras, start, stop, choose };
 }
