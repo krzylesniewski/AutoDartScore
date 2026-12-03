@@ -361,11 +361,13 @@ Kod ekranów statystyk, historii, ustawień i turniejów (`#/tournaments`, `#/to
 
 - Głos i efekty są domyślnie włączone na każdym urządzeniu. Przełączniki są na ekranie gry i na ekranie „Ustawienia”. Wybór z nich zostaje w `localStorage` pod kluczami `autoscore.voice` i `autoscore.effects`.
 - Na drugim ekranie wyłącz je ręcznie, żeby wynik nie był czytany dwa razy. Nic nie wyłącza ich automatycznie.
-- Głos gra nagrania z `public/audio/pl/`. Komunikat to lista nagrań grana po kolei:
+- Lektora wybiera się w „Ustawieniach”, w sekcji „Dźwięk”: „Język lektora” (Polski albo English) i „Głos lektora” (Kobieta albo Mężczyzna). Wybór to jeden z czterech głosów `pl-m`, `pl-f`, `en-m`, `en-f` (domyślnie `pl-m`), zapisany w `localStorage` pod kluczem `autoscore.announcerVoice`. Nieznana wartość oznacza `pl-m`, a przy niedostępnym `localStorage` wybór działa do przeładowania strony. Interfejs zostaje po polsku, zmienia się tylko lektor.
+- Głos gra nagrania wybranego lektora z `public/audio/<głos>/` (na przykład `public/audio/en-f/scores/100.mp3`), ścieżki `scores/` i `events/` są w każdym folderze te same. Ekran gry sprawdza wybór przy każdej wiadomości na żywo: zmiana przerywa trwający komunikat, porzuca nagrania poprzedniego głosu (także te w trakcie wczytywania) i wczytuje tylko nagrania nowego. Komunikat to lista nagrań grana po kolei:
   1. wynik tury (albo bust, game shot, zwycięzca),
   2. po turze za 0 jeden z dwóch żartobliwych komentarzy, tylko gdy przełącznik „Komentarze do zera” w „Ustawieniach” jest włączony,
   3. na końcu po jednym nagraniu na każdy rodzaj osiągnięcia meczu 1v1.
-- Gdy nagrania brak albo nie da się go odtworzyć (błąd sieci, blokada autoodtwarzania), tę część czyta Web Speech API, a po odczycie gra następna.
+- Gdy nagrania brak albo nie da się go odtworzyć (błąd sieci, blokada autoodtwarzania), tę część czyta Web Speech API w języku lektora (`pl-PL` albo `en-GB`; płci głosu przeglądarki nie da się wybrać), a po odczycie gra następna.
+- Nagrania powstają skryptem `spikes/voice/generate.mjs` (`VOICE=pl-m|pl-f|en-m|en-f|all`, `--dry-run` liczy klipy i znaki bez wywołania API).
 - Ekran gry wczytuje 16 nagrań zdarzeń (także komentarze i osiągnięcia) od razu, a nagrania sum przy pierwszym użyciu.
 - Logikę komunikatów dostarcza [@autoscore/audio](../audio/README.md).
 

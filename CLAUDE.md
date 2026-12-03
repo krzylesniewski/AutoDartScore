@@ -23,7 +23,7 @@ Szczegółowe pomysły i decyzje: `auto-score-dart-pomysly.md`.
 - Walidacja i typy zdarzeń: Zod (jedno źródło prawdy w `packages/schema`)
 - Baza: SQLite (Drizzle lub Kysely) za cienką warstwą dostępu do danych, bez funkcji specyficznych dla jednego silnika, żeby później dało się przejść na PostgreSQL/Supabase
 - Detekcja: Node + opencv-wasm (ewentualnie onnxruntime)
-- Audio: Web Speech API na start, później gotowe klipy
+- Audio: nagrane klipy (ElevenLabs) dla czterech lektorów `pl-m`, `pl-f`, `en-m`, `en-f` w `packages/web/public/audio/<głos>/`, wybór lektora w „Ustawieniach” (interfejs zostaje po polsku), Web Speech API jako zapas
 
 ## Struktura repo
 

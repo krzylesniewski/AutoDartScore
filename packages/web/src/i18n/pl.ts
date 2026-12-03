@@ -463,6 +463,13 @@ export const pl = {
   zeroComments: 'Komentarze do zera',
   zeroCommentsOn: 'włączone',
   zeroCommentsOff: 'wyłączone',
+  announcerLanguage: 'Język lektora',
+  announcerLanguagePl: 'Polski',
+  // Nazwa języka w tym języku, jak w przełącznikach języka.
+  announcerLanguageEn: 'English',
+  announcerGender: 'Głos lektora',
+  announcerGenderFemale: 'Kobieta',
+  announcerGenderMale: 'Mężczyzna',
   turnHistory: 'Historia tur',
   turnHistorySubtitle: 'po turze (punkty w turze)',
   turnHistoryCaption: 'Historia tur: wynik po turze i punkty w turze',

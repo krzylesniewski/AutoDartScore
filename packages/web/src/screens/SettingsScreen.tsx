@@ -1,4 +1,5 @@
 import { useId, useState, type ReactNode } from 'react';
+import { readAnnouncerVoice, writeAnnouncerVoice, type AnnouncerVoice } from '../audio/announcer-voice';
 import {
   readEffectsEnabled,
   readVoiceEnabled,
@@ -7,6 +8,7 @@ import {
   writeVoiceEnabled,
   writeZeroCommentsEnabled,
 } from '../audio/use-announcer';
+import { AnnouncerVoicePicker } from '../components/AnnouncerVoicePicker';
 import { AppNav } from '../components/AppNav';
 import { CameraSettings } from '../components/CameraSettings';
 import { CheckoutHintsToggle } from '../components/CheckoutHintsToggle';
@@ -39,6 +41,7 @@ export function SettingsScreen() {
   const [voice, setVoice] = useState(readVoiceEnabled);
   const [effects, setEffects] = useState(readEffectsEnabled);
   const [zeroComments, setZeroComments] = useState(readZeroCommentsEnabled);
+  const [announcerVoice, setAnnouncerVoice] = useState(readAnnouncerVoice);
   const [checkoutHints, setCheckoutHints] = useState(readCheckoutHintsEnabled);
 
   function changeLayout(next: KeypadLayout): void {
@@ -59,6 +62,11 @@ export function SettingsScreen() {
   function changeZeroComments(next: boolean): void {
     writeZeroCommentsEnabled(next);
     setZeroComments(next);
+  }
+
+  function changeAnnouncerVoice(next: AnnouncerVoice): void {
+    writeAnnouncerVoice(next);
+    setAnnouncerVoice(next);
   }
 
   function changeCheckoutHints(next: boolean): void {
@@ -126,6 +134,7 @@ export function SettingsScreen() {
                 <VoiceToggle enabled={voice} onChange={changeVoice} variant="card" />
                 <EffectsToggle enabled={effects} onChange={changeEffects} variant="card" />
                 <ZeroCommentsToggle enabled={zeroComments} disabled={!voice} onChange={changeZeroComments} />
+                <AnnouncerVoicePicker voice={announcerVoice} onChange={changeAnnouncerVoice} />
               </div>
             </section>
             <section aria-labelledby={`${group}-game`} className="flex flex-col gap-3.5">

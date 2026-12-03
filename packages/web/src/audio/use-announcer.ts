@@ -1,6 +1,7 @@
 import { createAnnouncer, type Announcer } from '@autoscore/audio';
 import type { LiveMessage } from '@autoscore/schema';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { DEFAULT_ANNOUNCER_VOICE, readAnnouncerVoice, voiceLanguage, type AnnouncerVoice } from './announcer-voice';
 import { createRecordedSpeaker, type RecordedSpeaker } from './recorded-speaker';
 import { createWebAudioEffectPlayer, type WebAudioEffectPlayer } from './web-audio-effect-player';
 import { createWebSpeechSpeaker } from './web-speech-speaker';
@@ -76,12 +77,17 @@ export function useAnnouncer(): UseAnnouncer {
   const voiceRef = useRef(voiceEnabled);
   const effectsRef = useRef(effectsEnabled);
   const audio = useRef<AudioOutput | null>(null);
+  // Lektora zmienia się tylko w Ustawieniach, więc czytamy go z localStorage przy każdej wiadomości na żywo.
+  const announcerVoiceRef = useRef<AnnouncerVoice>(DEFAULT_ANNOUNCER_VOICE);
 
   // Wyjście audio powstaje przy montowaniu, a nie w renderze, bo announcer czyta refy przełączników. Komunikaty z WebSocketa
   // przychodzą dopiero po montowaniu.
   // Nagrania zdarzeń ładujemy niezależnie od przełączników, bo głos można włączyć w trakcie gry.
   useEffect(() => {
-    const speech = createRecordedSpeaker(createWebSpeechSpeaker());
+    announcerVoiceRef.current = readAnnouncerVoice();
+    const language = () => voiceLanguage(announcerVoiceRef.current);
+    // Wczytujemy tylko nagrania wybranego lektora.
+    const speech = createRecordedSpeaker(createWebSpeechSpeaker(language), undefined, announcerVoiceRef.current);
     const player = createWebAudioEffectPlayer();
     // Przełączniki sprawdzamy w chwili wywołania. Wyłączone efekty zwracają 0, żeby głos nie czekał.
     // Komentarze do zera zmienia się tylko w Ustawieniach, więc czytamy je z localStorage przy każdym komunikacie.
@@ -105,7 +111,7 @@ export function useAnnouncer(): UseAnnouncer {
         },
       },
       Math.random,
-      { zeroComments: readZeroCommentsEnabled },
+      { zeroComments: readZeroCommentsEnabled, language },
     );
     audio.current = { announcer, speech, player };
     speech.preload();
@@ -151,6 +157,11 @@ export function useAnnouncer(): UseAnnouncer {
 
   const onLiveMessage = useCallback((message: LiveMessage) => {
     if (voiceRef.current || effectsRef.current) {
+      const voice = readAnnouncerVoice();
+      if (voice !== announcerVoiceRef.current) {
+        announcerVoiceRef.current = voice;
+        audio.current?.speech.setVoice(voice);
+      }
       audio.current?.announcer.handle(message);
     }
   }, []);

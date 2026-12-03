@@ -14,3 +14,6 @@ export const pl = {
   first140: 'Pierwsze sto czterdzieści',
   first180: 'Pierwsze sto osiemdziesiąt',
 } as const;
+
+// Teksty komunikatów jednego języka lektora. Każdy język ma te same klucze co pl.
+export type AnnouncerTexts = { readonly [Key in keyof typeof pl]: string };

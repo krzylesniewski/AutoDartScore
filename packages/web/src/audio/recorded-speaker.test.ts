@@ -26,6 +26,10 @@ class FakeAudio implements ClipAudio {
     this.calls.push('load');
   }
 
+  removeAttribute(name: 'src'): void {
+    this.calls.push(`remove ${name}`);
+  }
+
   addEventListener(type: 'error' | 'ended', listener: () => void): void {
     this.listeners[type].push(listener);
   }
@@ -53,22 +57,22 @@ const twoParts: Announcement = { kind: 'score', parts: [STO, TURN_RECORD] };
 const threeParts: Announcement = { kind: 'score', parts: [{ text: 'sto czterdzieści', clip: 'scores/140.mp3' }, FIRST_140, TURN_RECORD] };
 
 const EVENT_URLS = [
-  '/audio/pl/events/bust_1.mp3',
-  '/audio/pl/events/bust_2.mp3',
-  '/audio/pl/events/bust_3.mp3',
-  '/audio/pl/events/game_shot.mp3',
-  '/audio/pl/events/winner_1.mp3',
-  '/audio/pl/events/winner_2.mp3',
-  '/audio/pl/events/zero_1.mp3',
-  '/audio/pl/events/zero_2.mp3',
-  '/audio/pl/events/first_100.mp3',
-  '/audio/pl/events/first_120.mp3',
-  '/audio/pl/events/first_140.mp3',
-  '/audio/pl/events/first_180.mp3',
-  '/audio/pl/events/achievement_turn_record.mp3',
-  '/audio/pl/events/achievement_checkout_record.mp3',
-  '/audio/pl/events/achievement_shortest_leg.mp3',
-  '/audio/pl/events/achievement_longest_leg.mp3',
+  '/audio/pl-m/events/bust_1.mp3',
+  '/audio/pl-m/events/bust_2.mp3',
+  '/audio/pl-m/events/bust_3.mp3',
+  '/audio/pl-m/events/game_shot.mp3',
+  '/audio/pl-m/events/winner_1.mp3',
+  '/audio/pl-m/events/winner_2.mp3',
+  '/audio/pl-m/events/zero_1.mp3',
+  '/audio/pl-m/events/zero_2.mp3',
+  '/audio/pl-m/events/first_100.mp3',
+  '/audio/pl-m/events/first_120.mp3',
+  '/audio/pl-m/events/first_140.mp3',
+  '/audio/pl-m/events/first_180.mp3',
+  '/audio/pl-m/events/achievement_turn_record.mp3',
+  '/audio/pl-m/events/achievement_checkout_record.mp3',
+  '/audio/pl-m/events/achievement_shortest_leg.mp3',
+  '/audio/pl-m/events/achievement_longest_leg.mp3',
 ];
 
 let created: FakeAudio[];
@@ -143,7 +147,7 @@ describe('createRecordedSpeaker', () => {
   it('plays the clip URL for an announcement', async () => {
     speaker.speak(sto);
     await flush();
-    expect(only().src).toBe('/audio/pl/scores/100.mp3');
+    expect(only().src).toBe('/audio/pl-m/scores/100.mp3');
     expect(only().calls).toEqual(['play']);
     expect(fallback.speak).not.toHaveBeenCalled();
   });
@@ -182,7 +186,7 @@ describe('createRecordedSpeaker', () => {
     expect(spokenTexts()).toEqual(['sto']);
     speaker.speak(sto);
     await flush();
-    expect(created.map((audio) => audio.src)).toEqual(['/audio/pl/scores/100.mp3', '/audio/pl/scores/100.mp3']);
+    expect(created.map((audio) => audio.src)).toEqual(['/audio/pl-m/scores/100.mp3', '/audio/pl-m/scores/100.mp3']);
     expect(created[1]?.calls).toEqual(['play']);
     expect(fallback.speak).toHaveBeenCalledTimes(1);
   });
@@ -289,7 +293,7 @@ describe('createRecordedSpeaker', () => {
       },
     );
     createRecordedSpeaker(fallback).speak(sto);
-    expect(only().src).toBe('/audio/pl/scores/100.mp3');
+    expect(only().src).toBe('/audio/pl-m/scores/100.mp3');
     expect(only().calls).toEqual(['play']);
   });
 
@@ -304,78 +308,78 @@ describe('createRecordedSpeaker', () => {
   it('plays two parts in order, the second only after the first ended', async () => {
     speaker.speak(twoParts);
     await flush();
-    expect(played()).toEqual(['/audio/pl/scores/100.mp3']);
-    audioFor('/audio/pl/scores/100.mp3').end();
+    expect(played()).toEqual(['/audio/pl-m/scores/100.mp3']);
+    audioFor('/audio/pl-m/scores/100.mp3').end();
     await flush();
-    expect(played()).toEqual(['/audio/pl/scores/100.mp3', '/audio/pl/events/achievement_turn_record.mp3']);
+    expect(played()).toEqual(['/audio/pl-m/scores/100.mp3', '/audio/pl-m/events/achievement_turn_record.mp3']);
     expect(fallback.speak).not.toHaveBeenCalled();
   });
 
   it('plays three parts in order, each after the previous ended', async () => {
     speaker.speak(threeParts);
-    audioFor('/audio/pl/scores/140.mp3').end();
-    expect(played()).toEqual(['/audio/pl/scores/140.mp3', '/audio/pl/events/first_140.mp3']);
-    audioFor('/audio/pl/events/first_140.mp3').end();
-    audioFor('/audio/pl/events/achievement_turn_record.mp3').end();
+    audioFor('/audio/pl-m/scores/140.mp3').end();
+    expect(played()).toEqual(['/audio/pl-m/scores/140.mp3', '/audio/pl-m/events/first_140.mp3']);
+    audioFor('/audio/pl-m/events/first_140.mp3').end();
+    audioFor('/audio/pl-m/events/achievement_turn_record.mp3').end();
     await flush();
     expect(played()).toEqual([
-      '/audio/pl/scores/140.mp3',
-      '/audio/pl/events/first_140.mp3',
-      '/audio/pl/events/achievement_turn_record.mp3',
+      '/audio/pl-m/scores/140.mp3',
+      '/audio/pl-m/events/first_140.mp3',
+      '/audio/pl-m/events/achievement_turn_record.mp3',
     ]);
     expect(fallback.speak).not.toHaveBeenCalled();
   });
 
   it('reads a middle part without a clip, then plays the next clip', () => {
     speaker.speak({ kind: 'score', parts: [STO, { text: 'Pierwsza setka', clip: null }, TURN_RECORD] });
-    audioFor('/audio/pl/scores/100.mp3').end();
+    audioFor('/audio/pl-m/scores/100.mp3').end();
     expect(spokenTexts()).toEqual(['Pierwsza setka']);
-    expect(played()).toEqual(['/audio/pl/scores/100.mp3']);
+    expect(played()).toEqual(['/audio/pl-m/scores/100.mp3']);
     finishSpeech(0);
-    expect(played()).toEqual(['/audio/pl/scores/100.mp3', '/audio/pl/events/achievement_turn_record.mp3']);
+    expect(played()).toEqual(['/audio/pl-m/scores/100.mp3', '/audio/pl-m/events/achievement_turn_record.mp3']);
   });
 
   it('reads a failing middle part, then plays the next clip', () => {
     speaker.speak(threeParts);
-    audioFor('/audio/pl/scores/140.mp3').end();
-    audioFor('/audio/pl/events/first_140.mp3').fail();
+    audioFor('/audio/pl-m/scores/140.mp3').end();
+    audioFor('/audio/pl-m/events/first_140.mp3').fail();
     expect(spokenTexts()).toEqual(['Pierwsze sto czterdzieści']);
     finishSpeech(0);
     expect(played()).toEqual([
-      '/audio/pl/scores/140.mp3',
-      '/audio/pl/events/first_140.mp3',
-      '/audio/pl/events/achievement_turn_record.mp3',
+      '/audio/pl-m/scores/140.mp3',
+      '/audio/pl-m/events/first_140.mp3',
+      '/audio/pl-m/events/achievement_turn_record.mp3',
     ]);
   });
 
   it('reads a rejected middle part, then plays the next clip', async () => {
     speaker.speak(threeParts);
     playResult = () => Promise.reject(new DOMException('not found', 'NotSupportedError'));
-    audioFor('/audio/pl/scores/140.mp3').end();
+    audioFor('/audio/pl-m/scores/140.mp3').end();
     await flush();
     expect(spokenTexts()).toEqual(['Pierwsze sto czterdzieści']);
     playResult = () => Promise.resolve();
     finishSpeech(0);
     expect(played()).toEqual([
-      '/audio/pl/scores/140.mp3',
-      '/audio/pl/events/first_140.mp3',
-      '/audio/pl/events/achievement_turn_record.mp3',
+      '/audio/pl-m/scores/140.mp3',
+      '/audio/pl-m/events/first_140.mp3',
+      '/audio/pl-m/events/achievement_turn_record.mp3',
     ]);
   });
 
   it('moves on once when a failing part also ends', () => {
     speaker.speak(threeParts);
-    audioFor('/audio/pl/scores/140.mp3').end();
-    const failing = audioFor('/audio/pl/events/first_140.mp3');
+    audioFor('/audio/pl-m/scores/140.mp3').end();
+    const failing = audioFor('/audio/pl-m/events/first_140.mp3');
     failing.fail();
     failing.end();
-    expect(played()).toEqual(['/audio/pl/scores/140.mp3', '/audio/pl/events/first_140.mp3']);
+    expect(played()).toEqual(['/audio/pl-m/scores/140.mp3', '/audio/pl-m/events/first_140.mp3']);
     finishSpeech(0);
     finishSpeech(0);
     expect(played()).toEqual([
-      '/audio/pl/scores/140.mp3',
-      '/audio/pl/events/first_140.mp3',
-      '/audio/pl/events/achievement_turn_record.mp3',
+      '/audio/pl-m/scores/140.mp3',
+      '/audio/pl-m/events/first_140.mp3',
+      '/audio/pl-m/events/achievement_turn_record.mp3',
     ]);
   });
 
@@ -389,13 +393,13 @@ describe('createRecordedSpeaker', () => {
 
   it('stops the list on cancel in the middle and ignores a late ended', async () => {
     speaker.speak(threeParts);
-    audioFor('/audio/pl/scores/140.mp3').end();
-    const middle = audioFor('/audio/pl/events/first_140.mp3');
+    audioFor('/audio/pl-m/scores/140.mp3').end();
+    const middle = audioFor('/audio/pl-m/events/first_140.mp3');
     speaker.cancel();
     expect(middle.calls).toEqual(['play', 'pause']);
     middle.end();
     await flush();
-    expect(played()).toEqual(['/audio/pl/scores/140.mp3', '/audio/pl/events/first_140.mp3']);
+    expect(played()).toEqual(['/audio/pl-m/scores/140.mp3', '/audio/pl-m/events/first_140.mp3']);
     expect(fallback.speak).not.toHaveBeenCalled();
   });
 
@@ -409,10 +413,10 @@ describe('createRecordedSpeaker', () => {
 
   it('ignores a late ended of an older announcement', () => {
     speaker.speak(twoParts);
-    const previous = audioFor('/audio/pl/scores/100.mp3');
+    const previous = audioFor('/audio/pl-m/scores/100.mp3');
     speaker.speak(bust);
     previous.end();
-    expect(played()).toEqual(['/audio/pl/scores/100.mp3', '/audio/pl/events/bust_1.mp3']);
+    expect(played()).toEqual(['/audio/pl-m/scores/100.mp3', '/audio/pl-m/events/bust_1.mp3']);
   });
 
   it('does not fall back on a stale rejection from an earlier part', async () => {
@@ -420,10 +424,71 @@ describe('createRecordedSpeaker', () => {
     playResult = () => play.promise;
     speaker.speak(twoParts);
     playResult = () => Promise.resolve();
-    audioFor('/audio/pl/scores/100.mp3').end();
+    audioFor('/audio/pl-m/scores/100.mp3').end();
     play.reject(new DOMException('interrupted', 'AbortError'));
     await flush();
     expect(fallback.speak).not.toHaveBeenCalled();
-    expect(played()).toEqual(['/audio/pl/scores/100.mp3', '/audio/pl/events/achievement_turn_record.mp3']);
+    expect(played()).toEqual(['/audio/pl-m/scores/100.mp3', '/audio/pl-m/events/achievement_turn_record.mp3']);
+  });
+});
+
+describe('createRecordedSpeaker voices', () => {
+  it('plays from the folder of the initial voice', () => {
+    const english = createRecordedSpeaker(fallback, createAudio, 'en-f');
+    english.speak(sto);
+    expect(played()).toEqual(['/audio/en-f/scores/100.mp3']);
+  });
+
+  it('preloads only the clips of the initial voice', () => {
+    createRecordedSpeaker(fallback, createAudio, 'pl-f').preload();
+    expect(created.map((audio) => audio.src)).toEqual(EVENT_URLS.map((url) => url.replace('/pl-m/', '/pl-f/')));
+  });
+
+  it('plays the next announcement from the new voice folder', () => {
+    speaker.speak(sto);
+    audioFor('/audio/pl-m/scores/100.mp3').end();
+    speaker.setVoice('en-m');
+    speaker.speak(sto);
+    expect(played()).toEqual(['/audio/pl-m/scores/100.mp3', '/audio/en-m/scores/100.mp3']);
+  });
+
+  it('stops the running announcement and drops the old voice on a switch', () => {
+    speaker.speak(twoParts);
+    const previous = audioFor('/audio/pl-m/scores/100.mp3');
+    speaker.setVoice('en-f');
+    expect(previous.calls).toEqual(['play', 'pause', 'pause', 'remove src', 'load']);
+    expect(fallback.cancel).toHaveBeenCalledOnce();
+    previous.end();
+    expect(played()).toEqual(['/audio/pl-m/scores/100.mp3']);
+  });
+
+  it('aborts the old preload and preloads only the new voice after a switch', () => {
+    speaker.preload();
+    const old = [...created];
+    speaker.setVoice('en-m');
+    for (const audio of old) {
+      expect(audio.calls.slice(-3)).toEqual(['pause', 'remove src', 'load']);
+    }
+    const fresh = created.slice(old.length);
+    expect(fresh.map((audio) => audio.src)).toEqual(EVENT_URLS.map((url) => url.replace('/pl-m/', '/en-m/')));
+    for (const audio of fresh) {
+      expect(audio.preload).toBe('auto');
+    }
+  });
+
+  it('does not preload a new voice when nothing was preloaded', () => {
+    speaker.setVoice('en-m');
+    expect(created).toEqual([]);
+  });
+
+  it('ignores a switch to the same voice', () => {
+    speaker.preload();
+    const count = created.length;
+    speaker.setVoice('pl-m');
+    expect(created).toHaveLength(count);
+    expect(fallback.cancel).not.toHaveBeenCalled();
+    for (const audio of created) {
+      expect(audio.calls).toEqual(['load']);
+    }
   });
 });

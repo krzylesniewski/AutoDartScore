@@ -7,6 +7,7 @@ import { defineConfig } from 'vitest/config';
 const DOM_TESTS = [
   'src/api/camera-session.test.ts',
   'src/api/session.test.ts',
+  'src/audio/announcer-voice.test.ts',
   'src/camera/zoom-setting.test.ts',
   'src/camera/capture-frame.test.ts',
   'src/camera/board-photo.test.ts',

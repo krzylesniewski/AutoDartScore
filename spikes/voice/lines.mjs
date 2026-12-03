@@ -1,24 +1,29 @@
-// Teksty klipów głosu. Nastrój zależy od sumy tury; humor siedzi w krótkich komentarzach,
-// które aplikacja dokleja losowo po liczbie, więc nie płacimy za żart przy każdej z 172 liczb.
+// Teksty klipów głosu dla czterech lektorów (pl-m, pl-f, en-m, en-f). Nastrój zależy od sumy tury.
+// Ścieżki klipów są te same dla każdego głosu: aplikacja gra je z public/audio/<głos>/.
+// Liczby i teksty komunikatów bierzemy wprost z packages/audio (Node 24 sam zdejmuje typy z plików .ts),
+// więc nagrania mówią to samo co odczyt tekstowy w aplikacji.
+import { en } from '../../packages/audio/src/en.ts';
+import { pl } from '../../packages/audio/src/pl.ts';
+import { spokenNumberEn } from '../../packages/audio/src/spoken-number-en.ts';
+import { spokenNumber } from '../../packages/audio/src/spoken-number.ts';
 
-const UNITS = ['zero', 'jeden', 'dwa', 'trzy', 'cztery', 'pięć', 'sześć', 'siedem', 'osiem', 'dziewięć'];
-const TEENS = ['dziesięć', 'jedenaście', 'dwanaście', 'trzynaście', 'czternaście', 'piętnaście', 'szesnaście', 'siedemnaście', 'osiemnaście', 'dziewiętnaście'];
-const TENS = ['', '', 'dwadzieścia', 'trzydzieści', 'czterdzieści', 'pięćdziesiąt', 'sześćdziesiąt', 'siedemdziesiąt', 'osiemdziesiąt', 'dziewięćdziesiąt'];
+export const VOICES = ['pl-m', 'pl-f', 'en-m', 'en-f'];
 
-function spoken(value) {
-  if (value === 0) return 'zero';
-  const words = [];
-  if (value >= 100) words.push('sto');
-  const rest = value % 100;
-  const tens = Math.floor(rest / 10);
-  const units = rest % 10;
-  if (tens === 1) words.push(TEENS[units]);
-  else {
-    if (tens > 1) words.push(TENS[tens]);
-    if (units > 0) words.push(UNITS[units]);
-  }
-  return words.join(' ');
-}
+export const languageOf = (voice) => voice.slice(0, 2);
+
+// 180 dla każdego głosu w jednym miejscu: energicznie i radośnie. Bez [deep voice] i bez dramatycznej pauzy,
+// bo [deep voice] robi z głosu kobiecego męski.
+export const ONE_EIGHTY = {
+  'pl-m': '[excited] [shouting] Sto osiemdziesiąąąt!!!',
+  'pl-f': '[excited] [shouting] Sto osiemdziesiąąąt!!!',
+  'en-m': '[excited] [shouting] One hundred and eightyyyy!!!',
+  'en-f': '[excited] [shouting] One hundred and eightyyyy!!!',
+};
+
+const LANGUAGES = {
+  pl: { spoken: spokenNumber, texts: pl },
+  en: { spoken: spokenNumberEn, texts: en },
+};
 
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -33,10 +38,11 @@ export function mood(total) {
   return 'hyped';
 }
 
-function scoreText(total) {
-  const word = capital(spoken(total));
-  if (total === 0) return '[sighs] Zero.';
-  if (total === 180) return '[shouting] STO... OSIEMDZIESIĄT!';
+function scoreText(voice, total) {
+  const word = capital(LANGUAGES[languageOf(voice)].spoken(total));
+  // Zero to po polsku „Zero”, po angielsku „No score”.
+  if (total === 0) return `[sighs] ${word}.`;
+  if (total === 180) return ONE_EIGHTY[voice];
   switch (mood(total)) {
     case 'disappointed':
       return `[sighs] ${word}...`;
@@ -51,10 +57,54 @@ function scoreText(total) {
   }
 }
 
-export const scores = Array.from({ length: 181 }, (_, total) => total)
-  .filter((total) => !IMPOSSIBLE.has(total))
-  .map((total) => ({ file: `scores/${total}.mp3`, text: scoreText(total) }));
+export function scoresFor(voice) {
+  return Array.from({ length: 181 }, (_, total) => total)
+    .filter((total) => !IMPOSSIBLE.has(total))
+    .map((total) => ({ file: `scores/${total}.mp3`, text: scoreText(voice, total) }));
+}
 
+// Bust, game shot i zwycięzca mają własne, dłuższe teksty. Teksty aplikacji (pl.ts, en.ts) są tylko odczytem zapasowym.
+const BASE_EVENTS = {
+  pl: [
+    { file: 'events/bust_1.mp3', text: '[laughs] Bust! Za dużo dobrego.' },
+    { file: 'events/bust_2.mp3', text: 'Bust. Wracamy do punktu wyjścia.' },
+    { file: 'events/bust_3.mp3', text: '[sighs] Bust. Matematyka boli.' },
+    { file: 'events/game_shot.mp3', text: '[excited] Game shot!' },
+    { file: 'events/winner_1.mp3', text: '[excited] Mamy zwycięzcę!' },
+    { file: 'events/winner_2.mp3', text: '[shouting] Koniec gry! Gratulacje!' },
+  ],
+  en: [
+    { file: 'events/bust_1.mp3', text: '[laughs] Bust! Too much of a good thing.' },
+    { file: 'events/bust_2.mp3', text: 'Bust. Back to where we started.' },
+    { file: 'events/bust_3.mp3', text: '[sighs] Bust. The maths hurts.' },
+    { file: 'events/game_shot.mp3', text: '[excited] Game shot!' },
+    { file: 'events/winner_1.mp3', text: `[excited] ${en.winner}!` },
+    { file: 'events/winner_2.mp3', text: `[shouting] ${en.winner}! Congratulations!` },
+  ],
+};
+
+// Osiągnięcia i komentarze do zera: teksty z aplikacji, nastrój z tagu. Tagi są te same w obu językach.
+function achievementAndZeroEvents(texts) {
+  return [
+    { file: 'events/first_100.mp3', text: `[excited] ${texts.first100}!` },
+    { file: 'events/first_120.mp3', text: `[excited] ${texts.first120}!` },
+    { file: 'events/first_140.mp3', text: `[excited] ${texts.first140}!` },
+    { file: 'events/first_180.mp3', text: `[excited] [shouting] ${texts.first180}!!` },
+    { file: 'events/achievement_turn_record.mp3', text: `[excited] ${texts.achievementTurnRecord}!` },
+    { file: 'events/achievement_checkout_record.mp3', text: `[excited] ${texts.achievementCheckoutRecord}!` },
+    { file: 'events/achievement_shortest_leg.mp3', text: `[excited] ${texts.achievementShortestLeg}!` },
+    { file: 'events/achievement_longest_leg.mp3', text: `[sighs] ${texts.achievementLongestLeg}...` },
+    { file: 'events/zero_1.mp3', text: `[sarcastic] ${texts.zero1}.` },
+    { file: 'events/zero_2.mp3', text: `[sighs] ${texts.zero2}.` },
+  ];
+}
+
+export function eventsFor(voice) {
+  const language = languageOf(voice);
+  return [...BASE_EVENTS[language], ...achievementAndZeroEvents(LANGUAGES[language].texts)];
+}
+
+// Humor po liczbie z pierwszej wersji spike'u. Aplikacja ich nie gra, więc nie wchodzą do zestawu all; tylko po polsku.
 const comments = {
   disappointed: [
     '[sighs] No cóż... bywa.',
@@ -63,12 +113,7 @@ const comments = {
     'Może jutro będzie lepiej.',
     '[sighs] Nawet nie skomentuję.',
   ],
-  bored: [
-    '[bored] Mhm.',
-    'Szału nie ma.',
-    '[yawns] Przepraszam, zasnąłem.',
-    'Poprawnie. I tyle.',
-  ],
+  bored: ['[bored] Mhm.', 'Szału nie ma.', '[yawns] Przepraszam, zasnąłem.', 'Poprawnie. I tyle.'],
   normal: ['Solidnie.', 'Do przodu.', 'Dobra robota.'],
   excited: ['[excited] O, ładnie!', 'Teraz rozmawiamy!', '[excited] Ktoś tu się rozgrzał!'],
   hyped: ['[excited] Co za tura!', '[laughs] Tarcza płacze!', '[excited] Niesamowite! Zróbcie mu zdjęcie!'],
@@ -78,17 +123,18 @@ export const commentLines = Object.entries(comments).flatMap(([name, lines]) =>
   lines.map((text, index) => ({ file: `comments/${name}_${index + 1}.mp3`, text })),
 );
 
-export const events = [
-  { file: 'events/bust_1.mp3', text: '[laughs] Bust! Za dużo dobrego.' },
-  { file: 'events/bust_2.mp3', text: 'Bust. Wracamy do punktu wyjścia.' },
-  { file: 'events/bust_3.mp3', text: '[sighs] Bust. Matematyka boli.' },
-  { file: 'events/game_shot.mp3', text: '[excited] Game shot!' },
-  { file: 'events/winner_1.mp3', text: '[excited] Mamy zwycięzcę!' },
-  { file: 'events/winner_2.mp3', text: '[shouting] Koniec gry! Gratulacje!' },
-];
+// Próbka do odsłuchu przed pełnym generowaniem: po jednej liczbie z każdego nastroju, 180 i bust.
+const SAMPLE = ['scores/7.mp3', 'scores/26.mp3', 'scores/60.mp3', 'scores/100.mp3', 'scores/140.mp3', 'scores/180.mp3', 'events/bust_1.mp3'];
 
-export const all = [...scores, ...commentLines, ...events];
-
-// Próbka do odsłuchu przed pełnym generowaniem: po jednej liczbie z każdego nastroju plus humor.
-const SAMPLE = ['scores/7.mp3', 'scores/26.mp3', 'scores/60.mp3', 'scores/100.mp3', 'scores/140.mp3', 'scores/180.mp3', 'comments/disappointed_2.mp3', 'events/bust_1.mp3'];
-export const sample = all.filter((line) => SAMPLE.includes(line.file));
+// Zestawy klipów jednego głosu: all to wszystko, co gra aplikacja (172 sumy i 16 zdarzeń).
+export function linesFor(voice, set) {
+  const all = [...scoresFor(voice), ...eventsFor(voice)];
+  switch (set) {
+    case 'all':
+      return all;
+    case 'comments':
+      return languageOf(voice) === 'pl' ? commentLines : [];
+    default:
+      return all.filter((line) => SAMPLE.includes(line.file));
+  }
+}

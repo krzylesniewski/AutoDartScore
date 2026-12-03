@@ -155,6 +155,15 @@ describe('createAnnouncer', () => {
     ]);
   });
 
+  it('reads the language getter at each flush', () => {
+    let language: 'pl' | 'en' = 'pl';
+    announcer = createAnnouncer(speaker, undefined, firstVariant, { language: () => language });
+    send(turnBatch(5, 100));
+    language = 'en';
+    send(turnBatch(6, 128));
+    expect(speaker.calls).toEqual(['cancel', 'speak:scores/100.mp3|sto', 'cancel', 'speak:scores/128.mp3|one hundred and twenty-eight']);
+  });
+
   it('drops an achievement with another eventSeq', () => {
     send([achievement(4, 'turn_record'), throwRegistered(5), turnCompleted(5, 100), achievement(6, 'checkout_record'), stateUpdated(5)]);
     expect(speaker.calls).toEqual([]);

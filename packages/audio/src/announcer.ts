@@ -1,5 +1,6 @@
 import type { AchievementKind, DomainEvent, LiveMessage } from '@autoscore/schema';
 import { announcementFor, type Announcement } from './announcement.js';
+import type { AnnouncerLanguage } from './language.js';
 import { soundEffectFor, type SoundEffect } from './sound-effect.js';
 
 // Speaker sam wybiera między nagraniem a odczytem tekstu.
@@ -22,6 +23,8 @@ export interface Announcer {
 // Getter czytamy przy każdym komunikacie, więc zmiana ustawienia działa bez tworzenia announcera od nowa.
 export interface AnnouncerOptions {
   readonly zeroComments?: () => boolean;
+  // Język lektora, czytany przy każdym komunikacie jak zeroComments. Bez gettera komunikaty są po polsku.
+  readonly language?: () => AnnouncerLanguage;
 }
 
 // Serwer wysyła jedną paczkę na rzutkę, oznaczenie albo weryfikację: throw_registered, throw_flagged albo throw_verified,
@@ -75,7 +78,11 @@ export function createAnnouncer(
     const kinds = current ? achievements : [];
     clear();
     const effect = soundEffectFor(events);
-    const announcement = announcementFor(events, kinds, random, { zeroComments: options.zeroComments?.() ?? false });
+    const language = options.language?.();
+    const announcement = announcementFor(events, kinds, random, {
+      zeroComments: options.zeroComments?.() ?? false,
+      ...(language ? { language } : {}),
+    });
     if (!effect && !announcement) {
       return;
     }
