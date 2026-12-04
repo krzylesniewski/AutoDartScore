@@ -66,7 +66,7 @@ test('phone camera pairs, calibrates from a file and sends darts into a live mat
     await useFakeCamera(phoneContext);
     const phone = await phoneContext.newPage();
 
-    // Pod 127.0.0.1 okno „Dodaj telefon” nie pokazuje kodu QR, więc kod idzie z API, a adres jak z cameraPairingUrl.
+    // Pod 127.0.0.1 okno „Dodaj kamerę” nie pokazuje kodu QR, więc kod idzie z API, a adres jak z cameraPairingUrl.
     const { code } = await createPairingCodeByApi(request, token);
     await phone.goto(`/#/camera?code=${encodeURIComponent(code)}`);
     await expect(phone.getByText('Połączono z aplikacją')).toBeVisible();
@@ -79,7 +79,7 @@ test('phone camera pairs, calibrates from a file and sends darts into a live mat
     cameraId = camera.id;
 
     await page.goto('/#/settings');
-    await expect(cameraSection(page).getByRole('listitem').filter({ hasText: 'Telefon' })).toHaveCount(1);
+    await expect(cameraSection(page).getByRole('listitem').filter({ hasText: 'Kamera' })).toHaveCount(1);
     await page.goto(matchUrl);
     await waitForKeypad(page);
 
@@ -136,7 +136,7 @@ test('phone camera pairs, calibrates from a file and sends darts into a live mat
 
     // Liczba „z rzutką” obejmuje tylko zakończone gry, więc tu jej nie sprawdzamy.
     await page.goto('/#/settings');
-    await expect(cameraSection(page).getByRole('listitem').filter({ hasText: 'Telefon' })).toContainText(/Zdjęcia: 3 ·/);
+    await expect(cameraSection(page).getByRole('listitem').filter({ hasText: 'Kamera' })).toContainText(/Zdjęcia: 3 ·/);
   } finally {
     if (matchId !== null && abandonBy !== null) {
       await abandonMatchByApi(request, token, matchId, abandonBy);

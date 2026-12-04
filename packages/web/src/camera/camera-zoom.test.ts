@@ -24,6 +24,15 @@ describe('planZoom', () => {
     expect(planZoom(1.5, { min: 2, max: 6 })).toEqual({ hardware: 2, crop: 1, fit: false });
   });
 
+  it('scales the level from the minimum for a USB camera in device units', () => {
+    const range = { min: 100, max: 500 };
+    expect(planZoom(1, range)).toEqual({ hardware: 100, crop: 1, fit: false });
+    expect(planZoom(1.5, range)).toEqual({ hardware: 150, crop: 1, fit: false });
+    expect(planZoom(3, range)).toEqual({ hardware: 300, crop: 1, fit: false });
+    expect(planZoom(3, { min: 100, max: 200 })).toEqual({ hardware: 200, crop: 1.5, fit: false });
+    expect(planZoom('fit', range)).toEqual({ hardware: 100, crop: 1, fit: true });
+  });
+
   it('shows the whole frame at the minimum zoom for fit', () => {
     expect(planZoom('fit', { min: 0.5, max: 5 })).toEqual({ hardware: 0.5, crop: 1, fit: true });
     expect(planZoom('fit', null)).toEqual({ hardware: null, crop: 1, fit: true });

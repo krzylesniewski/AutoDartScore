@@ -39,7 +39,7 @@ describe('DisconnectCameraDialog', () => {
         finish = resolve;
       });
     const { onDisconnected } = renderDialog();
-    expect(screen.getByRole('dialog', { name: 'Odłączyć telefon?' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Odłączyć kamerę?' })).toBeTruthy();
     const confirm = screen.getByRole('button', { name: 'Odłącz' });
     fireEvent.click(confirm);
     expect(confirm.hasAttribute('disabled')).toBe(true);

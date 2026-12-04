@@ -22,7 +22,7 @@ import { CameraScreen } from './CameraScreen';
 vi.mock('../camera/capture-frame', () => ({ captureVideoFrame: vi.fn() }));
 // Prawdziwy worker detektora to import ?worker z Vite. Testy kroku go nie uruchamiają.
 vi.mock('../camera/detector-worker', () => ({ createWorkerDetectorClient: vi.fn() }));
-// Automat w tych testach nigdy nie znajduje tarczy, więc kalibracja idzie ścieżką „Wskażę palcem”.
+// Automat w tych testach nigdy nie znajduje tarczy, więc kalibracja idzie ścieżką „Wskażę ręcznie”.
 vi.mock('../camera/board-detection-runner', () => ({
   createBoardDetectionRunner: () => ({
     detect: () =>
@@ -46,7 +46,7 @@ const camera = {
   liveHits: true,
 };
 const INVALID = 'Kod wygasł albo został już użyty. Na laptopie wybierz „Nowy kod” i zeskanuj go ponownie.';
-const DISCONNECTED = 'Telefon został odłączony. Sparuj go ponownie kodem z laptopa.';
+const DISCONNECTED = 'Kamera została odłączona. Sparuj ją ponownie w ustawieniach na laptopie.';
 const WAKE_LOCK = 'Ekran może zgasnąć. Wyłącz automatyczną blokadę: Ustawienia → Ekran i jasność → Automatyczna blokada → Nigdy.';
 
 interface Call {
@@ -131,7 +131,7 @@ describe('CameraScreen pairing', () => {
     localStorage.setItem('autoscore.token', 'app');
     window.location.hash = '#/camera?code=abc';
     renderScreen('abc');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Ustaw telefon' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Ustaw kamerę' })).toBeTruthy();
     expect(pairCalls()).toHaveLength(1);
     expect(pairCalls()[0]).toMatchObject({ method: 'POST', body: { code: 'abc' }, authorization: null });
     expect(localStorage.getItem('autoscore.cameraToken')).toBe('cam-1');
@@ -145,7 +145,7 @@ describe('CameraScreen pairing', () => {
   it('replaces an older camera token with the one from a new code', async () => {
     localStorage.setItem('autoscore.cameraToken', 'old');
     renderScreen('fresh');
-    await screen.findByRole('heading', { level: 1, name: 'Ustaw telefon' });
+    await screen.findByRole('heading', { level: 1, name: 'Ustaw kamerę' });
     expect(pairCalls()).toHaveLength(1);
     expect(localStorage.getItem('autoscore.cameraToken')).toBe('cam-1');
   });
@@ -172,13 +172,13 @@ describe('CameraScreen pairing', () => {
     pairReply = () => Promise.reject(new TypeError('Failed to fetch'));
     renderScreen('net');
     expect(
-      await screen.findByText('Nie udało się połączyć z aplikacją. Sprawdź, czy telefon jest w tej samej sieci co laptop.'),
+      await screen.findByText('Nie udało się połączyć z aplikacją. Sprawdź, czy to urządzenie jest w tej samej sieci co laptop.'),
     ).toBeTruthy();
     expect(pairCalls()).toHaveLength(1);
 
     pairReply = () => Promise.resolve(json(201, { token: 'cam-2', camera }));
     fireEvent.click(screen.getByRole('button', { name: 'Spróbuj ponownie' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Ustaw telefon' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Ustaw kamerę' })).toBeTruthy();
     expect(pairCalls()).toHaveLength(2);
     expect(pairCalls()[1]?.body).toEqual({ code: 'net' });
     expect(localStorage.getItem('autoscore.cameraToken')).toBe('cam-2');
@@ -186,9 +186,9 @@ describe('CameraScreen pairing', () => {
 
   it('explains the laptop steps when there is neither a code nor a token', () => {
     renderScreen(null);
-    expect(screen.getByRole('heading', { level: 1, name: 'Telefon nie jest sparowany' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Kamera nie jest sparowana' })).toBeTruthy();
     expect(screen.getByText('Na laptopie otwórz „Ustawienia”.')).toBeTruthy();
-    expect(screen.getByText('W sekcji „Kamera” wybierz „Dodaj telefon”.')).toBeTruthy();
+    expect(screen.getByText('W sekcji „Kamera” wybierz „Dodaj kamerę”.')).toBeTruthy();
     expect(calls).toHaveLength(0);
   });
 });
@@ -206,7 +206,7 @@ describe('CameraScreen connection', () => {
     expect(localStorage.getItem('autoscore.cameraToken')).toBeNull();
     expect(localStorage.getItem('autoscore.token')).toBe('app');
     expect(unauthorized).not.toHaveBeenCalled();
-    expect(screen.queryByRole('heading', { level: 1, name: 'Ustaw telefon' })).toBeNull();
+    expect(screen.queryByRole('heading', { level: 1, name: 'Ustaw kamerę' })).toBeNull();
   });
 
   it('keeps the token and the wizard after a network error', async () => {
@@ -247,12 +247,12 @@ describe('CameraScreen wizard', () => {
 
   it('shows the placement drawing first and moves between the three steps', async () => {
     renderScreen(null);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Ustaw telefon' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Ustaw kamerę' })).toBeTruthy();
     expect(screen.getByText('Krok 1 z 3')).toBeTruthy();
     expect(screen.getByRole('img', { name: /^Widok z góry/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Wstecz' }).hasAttribute('disabled')).toBe(true);
     const steps = screen.getByRole('list', { name: 'Kroki ustawienia kamery' });
-    expect(steps.querySelector('[aria-current="step"]')?.textContent).toBe('1. Ustaw telefon');
+    expect(steps.querySelector('[aria-current="step"]')?.textContent).toBe('1. Ustaw kamerę');
 
     fireEvent.click(screen.getByRole('button', { name: 'Dalej' }));
     expect(screen.getByRole('heading', { level: 1, name: 'Kadr' })).toBeTruthy();
@@ -269,14 +269,14 @@ describe('CameraScreen wizard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Wstecz' }));
     expect(screen.getByRole('heading', { level: 1, name: 'Kadr' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Wstecz' }));
-    expect(screen.getByRole('heading', { level: 1, name: 'Ustaw telefon' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Ustaw kamerę' })).toBeTruthy();
   });
 });
 
 async function openFrameStep() {
   localStorage.setItem('autoscore.cameraToken', 'cam-1');
   const view = renderScreen(null);
-  await screen.findByRole('heading', { level: 1, name: 'Ustaw telefon' });
+  await screen.findByRole('heading', { level: 1, name: 'Ustaw kamerę' });
   fireEvent.click(screen.getByRole('button', { name: 'Dalej' }));
   return view;
 }
@@ -424,6 +424,26 @@ describe('CameraScreen camera', () => {
     });
   });
 
+  it('asks a computer camera for up to 4K and for zoom control', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({ matches: query === '(pointer: fine)', addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+    );
+    const devices = installMediaDevices(() => Promise.resolve(fakeStream(fakeTrack())));
+    await openFrameStep();
+    await startCamera();
+    expect(devices.getUserMedia).toHaveBeenCalledWith({
+      audio: false,
+      video: {
+        facingMode: { ideal: 'environment' },
+        width: { ideal: 3840 },
+        height: { ideal: 2160 },
+        frameRate: { ideal: 30 },
+        zoom: true,
+      },
+    });
+  });
+
   it('falls back to the back camera when the saved camera is gone', async () => {
     localStorage.setItem('autoscore.cameraDevice', 'usb');
     const main = fakeTrack({ deviceId: 'main' });
@@ -466,7 +486,7 @@ describe('CameraScreen camera', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Włącz kamerę' }));
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe(
-      'Brak zgody na kamerę. Zezwól tej stronie na dostęp do kamery w ustawieniach Safari i spróbuj ponownie.',
+      'Brak zgody na kamerę. Zezwól tej stronie na dostęp do kamery w ustawieniach przeglądarki i spróbuj ponownie.',
     );
     expect(alert.querySelector('svg')).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Spróbuj ponownie' }));
@@ -477,7 +497,7 @@ describe('CameraScreen camera', () => {
     installMediaDevices(() => Promise.reject(namedError('NotFoundError')));
     await openFrameStep();
     fireEvent.click(screen.getByRole('button', { name: 'Włącz kamerę' }));
-    expect(await screen.findByText('Nie znaleziono kamery w tym telefonie.')).toBeTruthy();
+    expect(await screen.findByText('Nie znaleziono kamery w tym urządzeniu.')).toBeTruthy();
   });
 
   it('reports a camera used by another app', async () => {
@@ -498,7 +518,9 @@ describe('CameraScreen camera', () => {
 
   it('asks for Safari when the browser has no getUserMedia', async () => {
     await openFrameStep();
-    expect(screen.getByRole('alert').textContent).toBe('Ta przeglądarka nie obsługuje kamery. Otwórz link w Safari na iPhonie.');
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Ta przeglądarka nie obsługuje kamery. Na iPhonie otwórz link w Safari, na komputerze w Chrome albo Edge.',
+    );
     expect(screen.queryByRole('button', { name: 'Włącz kamerę' })).toBeNull();
   });
 });
@@ -529,6 +551,9 @@ describe('CameraScreen zoom', () => {
     expect(video.style.transform).toBe('scale(1.5)');
     expect(video.className).toContain('object-cover');
     expect(localStorage.getItem('autoscore.cameraZoom')).toBe('3');
+    expect(
+      screen.getByText('Kamera nie przybliża aż tak. Resztę powiększa tylko podgląd, a kalibracja i zdjęcia jej nie widzą.'),
+    ).toBeTruthy();
 
     fireEvent.click(zoomButton('Dopasuj'));
     expect(track.applyConstraints).toHaveBeenLastCalledWith({ advanced: [{ zoom: 1 }] });
@@ -542,8 +567,12 @@ describe('CameraScreen zoom', () => {
     installMediaDevices(() => Promise.resolve(fakeStream(track)));
     await openFrameStep();
     const video = await startCamera();
+    expect(screen.queryByText(/Powiększony jest tylko podgląd/)).toBeNull();
     fireEvent.click(zoomButton('1,5x'));
     expect(video.style.transform).toBe('scale(1.5)');
+    expect(
+      screen.getByText('Ta kamera nie przybliża obrazu. Powiększony jest tylko podgląd, a kalibracja i zdjęcia widzą cały kadr.'),
+    ).toBeTruthy();
     fireEvent.click(zoomButton('2x'));
     expect(video.style.transform).toBe('scale(2)');
     expect(localStorage.getItem('autoscore.cameraZoom')).toBe('2');
@@ -569,6 +598,18 @@ describe('CameraScreen zoom', () => {
     expect(zoomButton('1,5x').getAttribute('aria-pressed')).toBe('true');
     await vi.waitFor(() => expect(track.applyConstraints).toHaveBeenCalledWith({ advanced: [{ zoom: 1.5 }] }));
     expect(video.style.transform).toBe('scale(1)');
+    expect(screen.queryByText(/tylko podgląd/)).toBeNull();
+  });
+
+  it('zooms a USB camera in its own units, where the minimum means no zoom', async () => {
+    const track = fakeTrack({ zoom: { min: 100, max: 500 } });
+    installMediaDevices(() => Promise.resolve(fakeStream(track)));
+    localStorage.setItem('autoscore.cameraZoom', '2');
+    await openFrameStep();
+    const video = await startCamera();
+    await vi.waitFor(() => expect(track.applyConstraints).toHaveBeenCalledWith({ advanced: [{ zoom: 200 }] }));
+    expect(video.style.transform).toBe('scale(1)');
+    expect(screen.queryByText(/tylko podgląd/)).toBeNull();
   });
 });
 
@@ -635,7 +676,7 @@ async function openCalibrationStep(track = fakeTrack()) {
 }
 
 async function pointByHand(): Promise<void> {
-  fireEvent.click(await screen.findByRole('button', { name: 'Wskażę palcem' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Wskażę ręcznie' }));
 }
 
 async function takeStill(): Promise<HTMLElement> {
@@ -643,7 +684,7 @@ async function takeStill(): Promise<HTMLElement> {
   return captureStill();
 }
 
-// Zdjęcie w trybie ręcznym, gdy „Wskażę palcem” jest już wybrane.
+// Zdjęcie w trybie ręcznym, gdy „Wskażę ręcznie” jest już wybrane.
 async function captureStill(): Promise<HTMLElement> {
   fireEvent.click(await screen.findByRole('button', { name: 'Zrób zdjęcie tarczy' }));
   const photo = await screen.findByTestId('calibration-photo');

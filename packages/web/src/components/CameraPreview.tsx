@@ -172,6 +172,8 @@ export function CameraPreview({ stream: { state, start, cameras, choose }, scree
           );
         })}
       </div>
+      {/* Powiększony podgląd bez przybliżenia w kamerze myli: kalibracja i zdjęcia i tak widzą cały kadr. */}
+      {plan.crop > 1 && <Notice tone="status" text={plan.hardware === null ? pl.cameraZoomPreviewOnly : pl.cameraZoomPartial} />}
       {screenMayDim && (
         <Notice tone="status" text={pl.cameraWakeLockMissing} icon={<WarningIcon className="shrink-0 text-(--color-accent)" />} />
       )}

@@ -25,6 +25,14 @@ export interface ZoomConstraintSet extends MediaTrackConstraintSet {
   zoom?: number;
 }
 
+// Kamery USB w Chrome podają zoom w jednostkach urządzenia, np. 100–500 w kamerach Logitech, gdzie minimum to brak przybliżenia.
+// Telefony podają krotność (1 = główny obiektyw, poniżej 1 szeroki kąt), więc tam wartość jest brana wprost.
+const DEVICE_UNITS_ABOVE = 20;
+
+function inDeviceUnits(range: ZoomRange): boolean {
+  return range.max > DEVICE_UNITS_ABOVE && range.min >= 1;
+}
+
 export function planZoom(level: ZoomLevel, range: ZoomRange | null): ZoomPlan {
   if (level === 'fit') {
     return { hardware: range ? range.min : null, crop: 1, fit: true };
@@ -32,8 +40,9 @@ export function planZoom(level: ZoomLevel, range: ZoomRange | null): ZoomPlan {
   if (!range) {
     return { hardware: null, crop: level, fit: false };
   }
-  const hardware = Math.min(Math.max(level, range.min), range.max);
-  return { hardware, crop: Math.max(level / hardware, 1), fit: false };
+  const unit = inDeviceUnits(range) ? range.min : 1;
+  const hardware = Math.min(Math.max(level * unit, range.min), range.max);
+  return { hardware, crop: Math.max(level / (hardware / unit), 1), fit: false };
 }
 
 // Starsze Safari nie mają getCapabilities, a bez zakresu nie wiadomo, jakie wartości kamera przyjmie.

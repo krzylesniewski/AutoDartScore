@@ -316,8 +316,8 @@ describe('SettingsScreen', () => {
       within(screen.getByRole('region', { name: 'Gra' })).getByRole('heading', { level: 2 }).className,
     );
     expect(screen.getByRole('region', { name: 'Gra' }).nextElementSibling).toBe(section);
-    expect(await within(section).findByText('Brak sparowanych telefonów')).toBeTruthy();
-    expect(within(section).getByRole('button', { name: 'Dodaj telefon' })).toBeTruthy();
+    expect(await within(section).findByText('Brak sparowanych kamer')).toBeTruthy();
+    expect(within(section).getByRole('button', { name: 'Dodaj kamerę' })).toBeTruthy();
     expect(requests).toContainEqual({ url: '/api/cameras', method: 'GET' });
   });
 
@@ -332,9 +332,9 @@ describe('SettingsScreen', () => {
     cameraLists = [[phone], []];
     render(<SettingsScreen />);
     const section = screen.getByRole('region', { name: 'Kamera' });
-    fireEvent.click(await within(section).findByRole('button', { name: 'Odłącz: Telefon' }));
-    fireEvent.click(within(screen.getByRole('dialog', { name: 'Odłączyć telefon?' })).getByRole('button', { name: 'Odłącz' }));
-    expect(await within(section).findByText('Brak sparowanych telefonów')).toBeTruthy();
+    fireEvent.click(await within(section).findByRole('button', { name: 'Odłącz: Kamera' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Odłączyć kamerę?' })).getByRole('button', { name: 'Odłącz' }));
+    expect(await within(section).findByText('Brak sparowanych kamer')).toBeTruthy();
     expect(requests).toContainEqual({ url: '/api/cameras/aaaaaaaaaaaaaaaa', method: 'DELETE' });
   });
 

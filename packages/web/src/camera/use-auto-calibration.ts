@@ -1,5 +1,5 @@
 import type { CameraCalibration } from '@autoscore/schema';
-import type { LightingAssessment } from '@autoscore/vision';
+import type { BoardDetection, LightingAssessment } from '@autoscore/vision';
 import { useCallback, useEffect, useMemo, useState, type RefObject } from 'react';
 import { createBoardDetectionRunner, type BoardDetectionRunner } from './board-detection-runner';
 import { evaluateCalibration, type CalibrationResult } from './calibration-steps';
@@ -10,6 +10,9 @@ export const AUTO_CALIBRATION_GIVE_UP_MS = 5000;
 const SEGMENT_COUNT = 20;
 
 export type AutoCalibrationStatus = 'searching' | 'found' | 'lost';
+
+// Powód, dla którego ostatnia próbka nie znalazła tarczy. null przed pierwszą próbką i po znalezieniu.
+export type BoardMissReason = Extract<BoardDetection, { status: 'not_found' }>['reason'];
 
 export interface AutoCalibrationOptions {
   video: RefObject<HTMLVideoElement | null>;
@@ -23,6 +26,7 @@ export interface AutoCalibration {
   // Ostatnia znaleziona kalibracja z obrotem. null przed pierwszym wynikiem i po poddaniu się.
   result: CalibrationResult | null;
   lighting: LightingAssessment | null;
+  miss: BoardMissReason | null;
   rotation: number;
   rotate(): void;
 }
@@ -31,6 +35,7 @@ export function useAutoCalibration({ video, enabled, runner = createBoardDetecti
   const [found, setFound] = useState<CameraCalibration | null>(null);
   const [lost, setLost] = useState(false);
   const [lighting, setLighting] = useState<LightingAssessment | null>(null);
+  const [miss, setMiss] = useState<BoardMissReason | null>(null);
   const [rotation, setRotation] = useState(0);
 
   useEffect(() => {
@@ -66,7 +71,10 @@ export function useAutoCalibration({ video, enabled, runner = createBoardDetecti
           if (outcome.detection.status === 'found') {
             setFound(outcome.detection.calibration);
             setLost(false);
+            setMiss(null);
             armGiveUp();
+          } else {
+            setMiss(outcome.detection.reason);
           }
         },
         () => {
@@ -86,5 +94,5 @@ export function useAutoCalibration({ video, enabled, runner = createBoardDetecti
   const result = useMemo(() => (found === null ? null : evaluateCalibration(found, rotation)), [found, rotation]);
   const rotate = useCallback(() => setRotation((current) => (current + 1) % SEGMENT_COUNT), []);
   const status: AutoCalibrationStatus = found !== null ? 'found' : lost ? 'lost' : 'searching';
-  return { status, result, lighting, rotation, rotate };
+  return { status, result, lighting, miss, rotation, rotate };
 }

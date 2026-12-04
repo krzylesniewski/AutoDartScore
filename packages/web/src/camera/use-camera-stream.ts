@@ -8,13 +8,28 @@ export type CameraStreamState =
 
 const SIZE = { width: { ideal: 1920 }, height: { ideal: 1080 } };
 
+// Na komputerze (kamera USB albo wbudowana) najwyższa rozdzielczość do 4K, bo więcej pikseli na tarczy to dokładniejszy odczyt
+// z tego samego miejsca. frameRate trzyma kamerę przy płynnym obrazie, gdy największy format daje mało klatek.
+// zoom: true prosi o zgodę na sterowanie kamerą: Chrome i Edge pokazują zoom kamery USB dopiero po niej, inne przeglądarki to pomijają.
+// Telefony zostają przy 1080p, żeby nie obciążać ich mocniej.
+const COMPUTER_VIDEO = { width: { ideal: 3840 }, height: { ideal: 2160 }, frameRate: { ideal: 30 }, zoom: true };
+
 export const BACK_CAMERA_CONSTRAINTS: MediaStreamConstraints = {
   audio: false,
   video: { facingMode: { ideal: 'environment' }, ...SIZE },
 };
 
+// Komputer rozpoznajemy po precyzyjnym wskaźniku (mysz, gładzik). Telefon i tablet bez myszy mają tylko dotyk.
+export function onComputer(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: fine)').matches;
+}
+
+function backCamera(): MediaStreamConstraints {
+  return onComputer() ? { audio: false, video: { facingMode: { ideal: 'environment' }, ...COMPUTER_VIDEO } } : BACK_CAMERA_CONSTRAINTS;
+}
+
 function exactCamera(deviceId: string): MediaStreamConstraints {
-  return { audio: false, video: { deviceId: { exact: deviceId }, ...SIZE } };
+  return { audio: false, video: { deviceId: { exact: deviceId }, ...(onComputer() ? COMPUTER_VIDEO : SIZE) } };
 }
 
 export function stopStream(stream: MediaStream): void {
@@ -25,7 +40,7 @@ export function stopStream(stream: MediaStream): void {
 
 // Etykiety kamer są znane dopiero po zgodzie, więc główny tylny aparat da się wybrać dopiero po pierwszym strumieniu.
 async function openBackCamera(devices: MediaDevices): Promise<MediaStream> {
-  const first = await devices.getUserMedia(BACK_CAMERA_CONSTRAINTS);
+  const first = await devices.getUserMedia(backCamera());
   const list = await devices.enumerateDevices().catch(() => []);
   const picked = pickMainBackCamera(list);
   if (picked === null || picked === first.getVideoTracks()[0]?.getSettings().deviceId) {
@@ -36,7 +51,7 @@ async function openBackCamera(devices: MediaDevices): Promise<MediaStream> {
   try {
     return await devices.getUserMedia(exactCamera(picked));
   } catch {
-    return devices.getUserMedia(BACK_CAMERA_CONSTRAINTS);
+    return devices.getUserMedia(backCamera());
   }
 }
 

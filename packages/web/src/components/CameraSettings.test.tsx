@@ -93,25 +93,25 @@ describe('CameraSettings', () => {
     const list = await screen.findByRole('list');
     const rows = within(list).getAllByRole('listitem');
     expect(rows).toHaveLength(2);
-    expect(rows[0]?.textContent).toContain('Telefon');
+    expect(rows[0]?.textContent).toContain('Kamera');
     expect(rows[0]?.textContent).toContain('sparowany 15.10');
     expect(rows[0]?.textContent).toContain('ostatni kontakt 16.10');
     expect(rows[1]?.textContent).toContain('iPhone przy tarczy');
-    expect(within(rows[0] as HTMLElement).getByRole('button', { name: 'Odłącz: Telefon' }).textContent).toBe('Odłącz');
+    expect(within(rows[0] as HTMLElement).getByRole('button', { name: 'Odłącz: Kamera' }).textContent).toBe('Odłącz');
     expect(within(list).queryByText(/kalibr/i)).toBeNull();
   });
 
   it('shows the live hits switch of each phone with its state in text and one hint under the list', async () => {
     lists = [[camera('aaaaaaaaaaaaaaaa', null), camera('bbbbbbbbbbbbbbbb', 'iPhone przy tarczy', false)]];
     render(<CameraSettings page={PAGE} />);
-    const on = await screen.findByRole('button', { name: 'Rzuty z kamery: Telefon' });
+    const on = await screen.findByRole('button', { name: 'Rzuty z kamery: Kamera' });
     const off = screen.getByRole('button', { name: 'Rzuty z kamery: iPhone przy tarczy' });
     expect(on.getAttribute('aria-pressed')).toBe('true');
     expect(on.textContent).toBe('Rzuty z kameryWłączone');
     expect(off.getAttribute('aria-pressed')).toBe('false');
     expect(off.textContent).toBe('Rzuty z kameryWyłączone');
     expect(on.className).toContain('min-h-11');
-    expect(screen.getAllByText('Telefon wysyła rozpoznane trafienia do gry. Wyłącz, żeby wpisywać rzuty tylko na laptopie.')).toHaveLength(
+    expect(screen.getAllByText('Kamera wysyła rozpoznane trafienia do gry. Wyłącz, żeby wpisywać rzuty tylko na laptopie.')).toHaveLength(
       1,
     );
   });
@@ -123,7 +123,7 @@ describe('CameraSettings', () => {
     await vi.waitFor(() => expect(toggle.getAttribute('aria-pressed')).toBe('false'));
     expect(toggle.textContent).toContain('Wyłączone');
     expect(patches).toEqual([{ url: '/api/cameras/bbbbbbbbbbbbbbbb', body: { liveHits: false } }]);
-    expect(screen.getByRole('button', { name: 'Rzuty z kamery: Telefon' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Rzuty z kamery: Kamera' }).getAttribute('aria-pressed')).toBe('true');
 
     fireEvent.click(toggle);
     await vi.waitFor(() => expect(toggle.getAttribute('aria-pressed')).toBe('true'));
@@ -134,7 +134,7 @@ describe('CameraSettings', () => {
   it('keeps the old value and shows an alert when the switch fails', async () => {
     patchReply = () => Promise.resolve(json(404, { error: 'not_found', message: 'Camera not found' }));
     render(<CameraSettings page={PAGE} />);
-    const toggle = await screen.findByRole('button', { name: 'Rzuty z kamery: Telefon' });
+    const toggle = await screen.findByRole('button', { name: 'Rzuty z kamery: Kamera' });
     fireEvent.click(toggle);
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe('Nie udało się zmienić ustawienia rzutów z kamery. Spróbuj ponownie.');
@@ -154,8 +154,8 @@ describe('CameraSettings', () => {
   it('shows the empty state', async () => {
     lists = [[]];
     render(<CameraSettings page={PAGE} />);
-    expect(await screen.findByText('Brak sparowanych telefonów')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Dodaj telefon' })).toBeTruthy();
+    expect(await screen.findByText('Brak sparowanych kamer')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Dodaj kamerę' })).toBeTruthy();
   });
 
   it('shows the loading state and then an error with an icon', async () => {
@@ -166,7 +166,7 @@ describe('CameraSettings', () => {
     render(<CameraSettings page={PAGE} />);
     expect(screen.getByRole('status').textContent).toBe('Ładowanie…');
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toBe('Nie udało się pobrać listy telefonów.');
+    expect(alert.textContent).toBe('Nie udało się pobrać listy kamer.');
     expect(alert.querySelector('svg')).not.toBeNull();
   });
 
@@ -176,11 +176,9 @@ describe('CameraSettings', () => {
       [camera('bbbbbbbbbbbbbbbb', 'iPhone przy tarczy')],
     ];
     render(<CameraSettings page={PAGE} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Odłącz: Telefon' }));
-    const dialog = screen.getByRole('dialog', { name: 'Odłączyć telefon?' });
-    expect(
-      within(dialog).getByText('Telefon przestanie działać jako kamera. Żeby go znowu użyć, trzeba go sparować od nowa.'),
-    ).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Odłącz: Kamera' }));
+    const dialog = screen.getByRole('dialog', { name: 'Odłączyć kamerę?' });
+    expect(within(dialog).getByText('Ta kamera przestanie działać. Żeby jej znowu użyć, trzeba ją sparować od nowa.')).toBeTruthy();
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Odłącz' }));
     await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -202,7 +200,7 @@ describe('CameraSettings', () => {
     const rows = within(await screen.findByRole('list')).getAllByRole('listitem');
     await vi.waitFor(() => expect(rows[1]?.textContent).toContain('Zdjęcia: 42 · z rzutką: 30'));
     expect(rows[0]?.textContent).toContain('Zdjęcia: 0 · z rzutką: 0');
-    const empty = within(rows[0] as HTMLElement).getByRole('button', { name: 'Pobierz zdjęcia (ZIP): Telefon' });
+    const empty = within(rows[0] as HTMLElement).getByRole('button', { name: 'Pobierz zdjęcia (ZIP): Kamera' });
     expect(empty.textContent).toBe('Pobierz zdjęcia (ZIP)');
     expect((empty as HTMLButtonElement).disabled).toBe(true);
     const ready = within(rows[1] as HTMLElement).getByRole('button', { name: 'Pobierz zdjęcia (ZIP): iPhone przy tarczy' });
@@ -377,10 +375,10 @@ describe('CameraSettings', () => {
     ).toBe(false);
   });
 
-  it('opens the pairing dialog from Dodaj telefon', async () => {
+  it('opens the pairing dialog from Dodaj kamerę', async () => {
     render(<CameraSettings page={PAGE} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Dodaj telefon' }));
-    expect(screen.getByRole('dialog', { name: 'Dodaj telefon' })).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Dodaj kamerę' }));
+    expect(screen.getByRole('dialog', { name: 'Dodaj kamerę' })).toBeTruthy();
     expect(await screen.findByRole('img', { name: 'Kod QR do sparowania telefonu' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Zamknij' }));
     expect(screen.queryByRole('dialog')).toBeNull();

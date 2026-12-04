@@ -483,7 +483,7 @@ describe('camera route', () => {
   it('renders the phone screen on #/camera without an app token, login or the app navigation', async () => {
     window.location.hash = '#/camera';
     render(<App />);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Telefon nie jest sparowany' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Kamera nie jest sparowana' })).toBeTruthy();
     expect(screen.queryByRole('navigation', { name: 'Główna nawigacja' })).toBeNull();
     expect(screen.queryByLabelText('Hasło')).toBeNull();
     expect(stageLight()).toBe('center');
@@ -493,13 +493,13 @@ describe('camera route', () => {
       window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
     });
     expect(screen.queryByLabelText('Hasło')).toBeNull();
-    expect(screen.getByRole('heading', { level: 1, name: 'Telefon nie jest sparowany' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Kamera nie jest sparowana' })).toBeTruthy();
   });
 
   it('pairs from #/camera?code=… and keeps the same screen after the code leaves the address', async () => {
     window.location.hash = '#/camera?code=abc';
     render(<App />);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Ustaw telefon' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Ustaw kamerę' })).toBeTruthy();
     expect(window.location.hash).toBe('#/camera');
     expect(urls.filter((url) => url === '/api/cameras/pair')).toHaveLength(1);
     expect(localStorage.getItem('autoscore.cameraToken')).toBe('cam-1');
