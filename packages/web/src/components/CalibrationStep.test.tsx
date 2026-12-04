@@ -148,22 +148,68 @@ describe('CalibrationStep automatic mode', () => {
   it('says the board is not visible and asks to check the frame after the give-up time', async () => {
     renderStep();
     await advance(AUTO_CALIBRATION_GIVE_UP_MS);
-    expect(screen.getByRole('alert').textContent).toBe('Nie widzę tarczy. Sprawdź kadr albo wskaż punkty palcem.');
+    expect(screen.getByRole('alert').textContent).toBe('Nie widzę tarczy. Popraw pozycje z NOK poniżej albo wskaż punkty ręcznie.');
     expect(screen.getByText('Szukam tarczy…')).toBeTruthy();
   });
 
-  it('names the light problem when the board is lost in the dark', async () => {
+  it('lists what the camera sees with OK or NOK and a hint for the failed check', async () => {
     outcome = { ...MISSING, lighting: DARK };
     renderStep();
-    await advance(AUTO_CALIBRATION_GIVE_UP_MS);
-    expect(screen.getByRole('alert').textContent).toBe('Nie widzę tarczy. Jest za ciemno, doświetl tarczę.');
+    await advance(AUTO_CALIBRATION_SAMPLE_MS);
+    const list = screen.getByRole('list', { name: 'Co widzi kamera' });
+    const rows = within(list)
+      .getAllByRole('listitem')
+      .map((row) => row.textContent);
+    expect(rows).toEqual([
+      'Tarcza w obrazieNOKnie widzę tarczy: skieruj na nią kamerę, ustaw ostrość, usuń odblaski',
+      'Cała tarcza w kadrze–sprawdzę, gdy punkty wyżej będą OK',
+      'Wiadomo, gdzie jest 20–sprawdzę, gdy punkty wyżej będą OK',
+      'ŚwiatłoNOKza ciemno: doświetl tarczę',
+    ]);
   });
 
-  it('opens the editor prefilled with the automatic points after „Wskażę palcem” and a capture', async () => {
+  it.each([
+    [
+      'partial',
+      [
+        'Tarcza w obrazieOKw normie',
+        'Cała tarcza w kadrzeNOKtarcza wychodzi poza kadr: obróć albo odsuń kamerę, żeby był widoczny cały pierścień double',
+        'Wiadomo, gdzie jest 20–sprawdzę, gdy punkty wyżej będą OK',
+      ],
+    ],
+    [
+      'ambiguous',
+      [
+        'Tarcza w obrazieOKw normie',
+        'Cała tarcza w kadrzeOKw normie',
+        'Wiadomo, gdzie jest 20NOKnie wiem, gdzie jest 20: ustaw kamerę tak, żeby 20 było u góry obrazu',
+      ],
+    ],
+  ] as const)('marks the checks for a %s board', async (reason, rows) => {
+    outcome = { detection: { status: 'not_found', reason }, lighting: OK };
+    renderStep();
+    await advance(AUTO_CALIBRATION_SAMPLE_MS);
+    const list = screen.getByRole('list', { name: 'Co widzi kamera' });
+    const shown = within(list)
+      .getAllByRole('listitem')
+      .map((row) => row.textContent);
+    expect(shown).toEqual([...rows, 'ŚwiatłoOKw normie']);
+  });
+
+  it('hides the search list once the board is found', async () => {
+    renderStep();
+    await advance(AUTO_CALIBRATION_SAMPLE_MS);
+    expect(screen.getByRole('list', { name: 'Co widzi kamera' })).toBeTruthy();
+    outcome = FOUND;
+    await advance(AUTO_CALIBRATION_SAMPLE_MS);
+    expect(screen.queryByRole('list', { name: 'Co widzi kamera' })).toBeNull();
+  });
+
+  it('opens the editor prefilled with the automatic points after „Wskażę ręcznie” and a capture', async () => {
     renderStep();
     outcome = FOUND;
     await advance(AUTO_CALIBRATION_SAMPLE_MS);
-    fireEvent.click(button('Wskażę palcem'));
+    fireEvent.click(button('Wskażę ręcznie'));
     expect(runners[0]?.dispose).toHaveBeenCalled();
     expect(screen.queryByText('Tarcza znaleziona')).toBeNull();
 
@@ -185,7 +231,7 @@ describe('CalibrationStep automatic mode', () => {
     outcome = FOUND;
     await advance(AUTO_CALIBRATION_SAMPLE_MS);
     fireEvent.click(button('20 nie tutaj'));
-    fireEvent.click(button('Wskażę palcem'));
+    fireEvent.click(button('Wskażę ręcznie'));
     fireEvent.click(button('Zrób zdjęcie tarczy'));
     await flush();
     expect(screen.getByTestId('calibration-photo')).toBeTruthy();

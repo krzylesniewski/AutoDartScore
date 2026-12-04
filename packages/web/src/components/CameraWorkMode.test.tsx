@@ -125,7 +125,7 @@ describe('CameraWorkMode', () => {
       'Wysłane zdjęcia: 12',
       'Czeka na wysłanie: 2',
       'Nie wysłano: 1',
-      'Rzuty z kamery wyłączone na laptopie. Telefon tylko robi zdjęcia.',
+      'Rzuty z kamery wyłączone na laptopie. Kamera tylko robi zdjęcia.',
     ]);
     for (const item of items) {
       expect(item.querySelector('svg')).not.toBeNull();

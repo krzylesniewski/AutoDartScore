@@ -87,7 +87,7 @@ describe('DartCheck', () => {
   ])('says the phone saw %s but read no field', (_name, detection) => {
     check = { ...check, state: { status: 'read', dart: 1, photo: null, detection } };
     renderCheck();
-    expect(screen.getByText('Telefon zauważył lotkę, ale nie odczytał pola.')).toBeTruthy();
+    expect(screen.getByText('Kamera zauważyła lotkę, ale nie odczytała pola.')).toBeTruthy();
     expect(screen.queryByRole('img')).toBeNull();
   });
 

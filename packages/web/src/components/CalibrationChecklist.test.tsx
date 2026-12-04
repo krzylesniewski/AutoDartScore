@@ -36,14 +36,12 @@ describe('CalibrationChecklist', () => {
     expect(screen.getByText('na wprost')).toBeTruthy();
   });
 
-  it('asks to zoom in below 25 % of the frame', () => {
-    const { rerender } = render(<CalibrationChecklist angle={45} framePercent={24} precision={0.5} />);
-    expect(within(item('Tarcza w kadrze')).getByText('24%')).toBeTruthy();
-    expect(within(item('Tarcza w kadrze')).getByText('przybliż kadr')).toBeTruthy();
-
-    rerender(<CalibrationChecklist angle={45} framePercent={25} precision={0.5} />);
-    expect(within(item('Tarcza w kadrze')).getByText('25%')).toBeTruthy();
-    expect(within(item('Tarcza w kadrze')).getByText('w normie')).toBeTruthy();
+  it('shows the share of the frame only as information, even for a small board', () => {
+    render(<CalibrationChecklist angle={45} framePercent={8} precision={0.5} />);
+    const frame = item('Tarcza w kadrze');
+    expect(within(frame).getByText('8%')).toBeTruthy();
+    expect(within(frame).getByText('tylko informacja, liczy się dokładność odczytu')).toBeTruthy();
+    expect(within(frame).queryByText(/za mało szczegółów/)).toBeNull();
   });
 
   it('hides the light item without a lighting assessment', () => {
@@ -77,7 +75,9 @@ describe('CalibrationChecklist', () => {
 
     rerender(<CalibrationChecklist angle={45} framePercent={40} precision={1.06} />);
     expect(within(item('Dokładność odczytu')).getByText('1,1 mm/px')).toBeTruthy();
-    expect(within(item('Dokładność odczytu')).getByText('przybliż kadr')).toBeTruthy();
+    expect(
+      within(item('Dokładność odczytu')).getByText('za mało szczegółów: przysuń kamerę albo przybliż obraz w kroku „Kadr”'),
+    ).toBeTruthy();
     expect(item('Dokładność odczytu').querySelector('svg')).not.toBeNull();
   });
 });

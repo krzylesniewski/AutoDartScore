@@ -110,6 +110,21 @@ describe('useAutoCalibration', () => {
     expect(result.current.lighting).toEqual(DARK);
   });
 
+  it('keeps the reason of the last miss and clears it when the board is found', async () => {
+    const runner = fakeRunner();
+    const { result } = setup(runner);
+    expect(result.current.miss).toBeNull();
+    tick(AUTO_CALIBRATION_SAMPLE_MS);
+    await runner.resolve({ detection: { status: 'not_found', reason: 'partial' }, lighting: OK });
+    expect(result.current.miss).toBe('partial');
+    tick(AUTO_CALIBRATION_SAMPLE_MS);
+    await runner.resolve({ detection: { status: 'not_found', reason: 'ambiguous' }, lighting: OK });
+    expect(result.current.miss).toBe('ambiguous');
+    tick(AUTO_CALIBRATION_SAMPLE_MS);
+    await runner.resolve(FOUND);
+    expect(result.current.miss).toBeNull();
+  });
+
   it('becomes lost after the give-up time without any board from the start', () => {
     const runner = fakeRunner();
     const { result } = setup(runner);

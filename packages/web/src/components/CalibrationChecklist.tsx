@@ -14,8 +14,7 @@ export interface CalibrationChecklistProps {
 const ANGLE_MIN = 40;
 const ANGLE_MAX = 50;
 const ANGLE_SCALE = 90;
-// Tymczasowe progi do sprawdzenia na zdjęciach z prawdziwej tarczy.
-export const MIN_BOARD_FRAME_PERCENT = 25;
+// Tymczasowy próg do sprawdzenia na zdjęciach z prawdziwej tarczy.
 export const MAX_MM_PER_PIXEL = 1;
 
 const LIGHT_PROBLEM: Readonly<Record<LightingAssessment['status'], string | null>> = {
@@ -77,7 +76,9 @@ export function CalibrationChecklist({ angle, framePercent, precision, lighting 
       <CalibrationChecklistItem
         label={pl.calibrationFrame}
         value={pl.calibrationFrameValue(percent)}
-        problem={percent >= MIN_BOARD_FRAME_PERCENT ? null : pl.calibrationZoomIn}
+        problem={null}
+        // Zdjęcia lotek to wycinek samej tarczy z pełnej klatki, więc o jakości decyduje dokładność odczytu, a nie udział tarczy w kadrze.
+        pending={pl.calibrationFrameInfo}
       />
       {lighting && (
         <CalibrationChecklistItem

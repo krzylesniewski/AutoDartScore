@@ -84,7 +84,7 @@ function listRequests(): number {
 describe('PairPhoneDialog', () => {
   it('shows a QR code with the pairing link and a countdown', async () => {
     renderDialog();
-    expect(screen.getByRole('dialog', { name: 'Dodaj telefon' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Dodaj kamerę' })).toBeTruthy();
     await vi.waitFor(() => qr());
     const url = cameraPairingUrl(HTTPS_PAGE, 'code-1');
     expect(url).toBe('https://dart.example/app/#/camera?code=code-1');
@@ -127,11 +127,11 @@ describe('PairPhoneDialog', () => {
 
     await advance(PAIR_POLL_INTERVAL_MS);
     expect(listRequests()).toBe(2);
-    expect(screen.queryByText('Telefon sparowany')).toBeNull();
+    expect(screen.queryByText('Kamera sparowana')).toBeNull();
 
     await advance(PAIR_POLL_INTERVAL_MS);
     expect(listRequests()).toBe(3);
-    await vi.waitFor(() => screen.getByText('Telefon sparowany'));
+    await vi.waitFor(() => screen.getByText('Kamera sparowana'));
     expect(screen.getByRole('status').querySelector('svg')).not.toBeNull();
     expect(onPaired).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('img', { name: 'Kod QR do sparowania telefonu' })).toBeNull();
