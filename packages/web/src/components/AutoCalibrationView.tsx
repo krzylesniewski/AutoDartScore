@@ -9,14 +9,16 @@ import { Notice } from './Notice';
 
 export interface AutoCalibrationViewProps {
   videoRef: RefObject<HTMLVideoElement | null>;
-  auto: Pick<AutoCalibration, 'status' | 'result' | 'lighting' | 'miss'>;
+  auto: Pick<AutoCalibration, 'status' | 'result' | 'lighting' | 'miss' | 'twenty' | 'rotation'>;
 }
 
 const note = 'text-[17px] leading-snug text-(--color-text-sub)';
 
 // Cały kadr kamery z object-contain, a nad nim SVG z viewBox pełnej klatki i tym samym dopasowaniem (meet), więc siatka leży na tarczy.
-export function AutoCalibrationView({ videoRef, auto: { status, result, lighting, miss } }: AutoCalibrationViewProps) {
+export function AutoCalibrationView({ videoRef, auto: { status, result, lighting, miss, twenty, rotation } }: AutoCalibrationViewProps) {
   const valid = result?.status === 'valid' ? result : null;
+  // Zgadnięte 20 czeka na sprawdzenie, dopóki gracz nie obróci numeracji sam. Światło jest wtedy na liście kontrolnej niżej.
+  const twentyGuessed = status === 'found' && twenty === 'guess' && rotation === 0;
   const size = valid ? { width: valid.calibration.imageWidth, height: valid.calibration.imageHeight } : null;
   return (
     <>
@@ -44,6 +46,7 @@ export function AutoCalibrationView({ videoRef, auto: { status, result, lighting
       </p>
       {status === 'lost' && <Notice text={pl.calibrationLost} />}
       {status !== 'found' && miss !== null && <BoardSearchChecklist miss={miss} lighting={lighting} />}
+      {twentyGuessed && <BoardSearchChecklist miss="twenty_guess" lighting={null} />}
       {result?.status === 'invalid' && <Notice text={result.reason === 'shape' ? pl.calibrationShapeError : pl.calibrationOutsideError} />}
       {valid && (
         <CalibrationChecklist angle={valid.angle} framePercent={valid.framePercent} precision={valid.precision} lighting={lighting} />
