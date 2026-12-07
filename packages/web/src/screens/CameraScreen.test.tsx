@@ -309,7 +309,7 @@ describe('CameraScreen camera', () => {
       expect(video.srcObject).toBe(stream);
       expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
     });
-    expect(screen.getByText('Tarcza powinna wypełniać większość kadru.')).toBeTruthy();
+    expect(screen.getByText('Cała tarcza musi być w kadrze. Lista poniżej pokazuje, co poprawić.')).toBeTruthy();
     expect(track.stop).not.toHaveBeenCalled();
 
     view.unmount();

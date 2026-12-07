@@ -821,7 +821,7 @@ export const pl = {
   cameraBusy: 'Kamera jest zajęta przez inną aplikację. Zamknij ją i spróbuj ponownie.',
   cameraFailed: 'Nie udało się włączyć kamery.',
   cameraPreview: 'Podgląd kamery',
-  cameraFrameHint: 'Tarcza powinna wypełniać większość kadru.',
+  cameraFrameHint: 'Cała tarcza musi być w kadrze. Lista poniżej pokazuje, co poprawić.',
   cameraZoom: 'Przybliżenie',
   cameraZoomLevel: (level: number) => `${String(level).replace('.', ',')}x`,
   cameraZoomFit: 'Dopasuj',
