@@ -9,6 +9,7 @@ import {
   CameraPhotoExportDeletion,
   CameraPhotoSummary,
   CameraPairingCode,
+  FinishingDoubles,
   FrequentHitsResponse,
   HeadToHead,
   LoginResponse,
@@ -311,6 +312,11 @@ export function getFrequentHits(playerId: string): Promise<FrequentHitsResponse>
 
 export function getRankings(filter: StatsFilter, period: StatsPeriod): Promise<StatsRankings> {
   return request(withQuery('/stats/rankings', { type: filter, period }), StatsRankings);
+}
+
+// Bez playerId double wszystkich zapisanych graczy.
+export function getFinishingDoubles(filter: StatsFilter, period: StatsPeriod, playerId?: string): Promise<FinishingDoubles> {
+  return request(withQuery('/stats/finishing-doubles', { type: filter, period, playerId }), FinishingDoubles);
 }
 
 export function getOverall(period: StatsPeriod): Promise<StatsOverall> {

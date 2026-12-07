@@ -5,6 +5,7 @@ import { recordBarPercent } from '../game/record-bar';
 import { pl } from '../i18n/pl';
 import { Avatar } from './Avatar';
 import { CardRings } from './CardRings';
+import { FinishingDoublesPanel } from './FinishingDoublesPanel';
 import { Podium } from './Podium';
 
 const tileCard =
@@ -116,6 +117,12 @@ export function RankingBoard({ rankings }: { rankings: StatsRankings }) {
               </section>
             );
           })}
+          <FinishingDoublesPanel
+            filter={rankings.filter}
+            period={rankings.period}
+            headingId="ranking-finishing-doubles"
+            className={`${tileCard} sm:col-span-2`}
+          />
         </div>
       </div>
     </div>

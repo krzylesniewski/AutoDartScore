@@ -1,6 +1,7 @@
 import { isGameFinished, type GameState } from '@autoscore/engine';
 import type {
   DomainEvent,
+  FinishingDoubles,
   FrequentHitsResponse,
   HeadToHead,
   Hit,
@@ -20,6 +21,7 @@ import { closedPauses, type ReplayedMatch } from './replay.js';
 import { checkoutSession } from './snapshot.js';
 import { completedPlayerLegs } from './stats/completed-legs.js';
 import { buildForm, type FormGame } from './stats/form.js';
+import { countFinishingDoubles, finishingDarts, type FinishingDart } from './stats/finishing-doubles.js';
 import { buildFrequentHits } from './stats/frequent-hits.js';
 import { buildHeadToHead, type HeadToHeadGame } from './stats/head-to-head.js';
 import { legDurations } from './stats/leg-durations.js';
@@ -41,6 +43,8 @@ export interface StatsService {
   headToHead(playerId: string, opponentId: string, period: StatsPeriod): Promise<HeadToHead>;
   playerForm(playerId: string, filter: StatsFilter, period: StatsPeriod): Promise<PlayerForm>;
   frequentHits(playerId: string): Promise<FrequentHitsResponse>;
+  // Bez playerId liczy zamknięcia wszystkich zapisanych graczy, bez gości.
+  finishingDoubles(filter: StatsFilter, period: StatsPeriod, playerId: string | null): Promise<FinishingDoubles>;
 }
 
 interface Dependencies {
@@ -263,6 +267,27 @@ export function createStatsService({ store, cache, now }: Dependencies): StatsSe
         }
       }
       return { playerId, hits: buildFrequentHits(darts) };
+    },
+
+    async finishingDoubles(filter, period, playerId) {
+      const darts: FinishingDart[] = [];
+      if (playerId === null) {
+        const registered = new Set((await store.listPlayers({ includeArchived: true })).map((player) => player.id));
+        const matches = await store.listMatches({
+          ...FILTER_MATCHES[filter],
+          countsToStats: true,
+          createdFrom: periodStart(period, now()),
+        });
+        for (const { replay } of await cache.many(matches)) {
+          darts.push(...finishingDarts(replay.events).filter((dart) => registered.has(dart.playerId)));
+        }
+      } else {
+        await requirePlayer(playerId);
+        for (const { replay } of await statsGames(playerId, filter, period)) {
+          darts.push(...finishingDarts(replay.events).filter((dart) => dart.playerId === playerId));
+        }
+      }
+      return { filter, period, playerId, finishes: darts.length, doubles: countFinishingDoubles(darts) };
     },
   };
 }

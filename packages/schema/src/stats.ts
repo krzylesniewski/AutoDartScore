@@ -279,3 +279,28 @@ export const FrequentHitsResponse = z.object({
   hits: z.array(FrequentHit).max(FREQUENT_HITS_LIMIT), // od najczęstszego
 });
 export type FrequentHitsResponse = z.infer<typeof FrequentHitsResponse>;
+
+// Double, którymi gracze zamykają legi, z gier liczonych do statystyk. Rzutka zamykająca to ostatnia rzutka tury,
+// która zeszła do zera, a w X01 jest nią zawsze double albo Bull (segment 25). Bez playerId liczą się wszyscy
+// zapisani gracze bez gości, jak w rankingu.
+export const FinishingDoublesQuery = z.object({
+  type: StatsFilter.default('all'),
+  period: StatsPeriod.default('all'),
+  playerId: PlayerId.optional(),
+});
+export type FinishingDoublesQuery = z.infer<typeof FinishingDoublesQuery>;
+
+export const FinishingDouble = z.object({
+  segment: Segment.refine((segment) => segment !== MISS_SEGMENT, { message: 'A leg is never finished with a miss' }),
+  count: z.int().min(1),
+});
+export type FinishingDouble = z.infer<typeof FinishingDouble>;
+
+export const FinishingDoubles = z.object({
+  filter: StatsFilter,
+  period: StatsPeriod,
+  playerId: PlayerId.nullable(),
+  finishes: Count, // suma count ze wszystkich double
+  doubles: z.array(FinishingDouble), // wszystkie użyte double, od najczęstszego; przy remisie wyższy segment, Bull pierwszy
+});
+export type FinishingDoubles = z.infer<typeof FinishingDoubles>;

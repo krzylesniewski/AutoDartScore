@@ -228,7 +228,7 @@ Uszkodzona gra (log, którego nie da się odtworzyć, albo brak wymaganego pola 
   - `public.ts`: trzy publiczne trasy `GET` turnieju bez tokenu (`PUBLIC_TOURNAMENT_ROUTES`, z nich korzysta `access.ts`) z limitem żądań w osobnym zakresie Fastify.
   - `command-body.ts`: parser body komend, które czytają tylko `expectedSeq`, wspólny dla gier i turniejów.
   - `live.ts`: WebSocket gry (`/matches/:id/live`) i turnieju (`/tournaments/:id/live`) z wiadomością `auth` i pingiem.
-  - `stats.ts`: statystyki gracza, `GET /players/:id/head-to-head/:opponentId`, `GET /players/:id/form`, `GET /players/:id/frequent-hits`, podsumowanie meczu, historia legów meczu 1v1 (`GET /matches/:id/legs`), ranking graczy i `GET /stats/overall`. Statystyki gracza, bilans, forma, ranking i `GET /stats/overall` przyjmują `?period=7d`, `30d` albo `all` (domyślnie `all`). Statystyki gracza, forma i ranking przyjmują też `?type=tournament`, czyli tylko mecze 1v1 z turniejów.
+  - `stats.ts`: statystyki gracza, `GET /players/:id/head-to-head/:opponentId`, `GET /players/:id/form`, `GET /players/:id/frequent-hits`, podsumowanie meczu, historia legów meczu 1v1 (`GET /matches/:id/legs`), ranking graczy, `GET /stats/overall` i `GET /stats/finishing-doubles`. Statystyki gracza, bilans, forma, ranking i `GET /stats/overall` przyjmują `?period=7d`, `30d` albo `all` (domyślnie `all`). Statystyki gracza, forma i ranking przyjmują też `?type=tournament`, czyli tylko mecze 1v1 z turniejów.
 - `src/match-service.ts`: komendy gry (utworzenie, rzutka, reszta tury jako Miss, próba i pominięcie checkoutu, cofnięcie, oznaczenie i weryfikacja rzutki, kolejka weryfikacji, porzucenie, wznowienie, zakończenie treningu, lista, subskrypcja), sprawdzenie `expectedSeq` opisane w „Powtórzone komendy” i `publishState`, czyli wysyłka stanu gry bez brania kolejki, dla wycofania gracza z turnieju.
 - `src/replay.ts`: kroki silnika z wpisów rzutek, cofnięć, oznaczeń i weryfikacji, próby i pominięcia checkoutu, które się liczą, opis weryfikacji każdej rzutki, stan porzucenia, czas zakończenia treningu i odtworzenie stanu w silniku. `replayLog` daje z wczytanego logu cały wynik odtworzenia (`ReplayedMatch`), a z niezapisanymi krokami (`extra`) sprawdza komendę przed zapisem.
 - `src/replay-cache.ts`: pamięć podręczna odtworzeń dla list i statystyk (`createReplayCache`, `REPLAY_CACHE_MAX_MATCHES`), opisana wyżej w „Lista gier i statystyki”.
@@ -242,6 +242,7 @@ Uszkodzona gra (log, którego nie da się odtworzyć, albo brak wymaganego pola 
   - `head-to-head.ts`: bilans dwóch graczy z ukończonych meczów 1v1, także turniejowych.
   - `form.ts`: średnia z każdej z ostatnich gier.
   - `frequent-hits.ts`: do 6 najczęstszych trafień gracza bez Miss, według liczby, potem punktów, potem segmentu.
+  - `finishing-doubles.ts`: double zamykające legi (ostatnia rzutka tury, która zeszła do zera), wszystkie, według liczby, potem segmentu.
   - `leg-progress.ts`: pozostały wynik po każdej rzutce ostatniego lega z zamkniętych tur, do podsumowania gry.
   - `match-legs.ts`: historia legów meczu 1v1 do `GET /matches/:id/legs`, czyli zaczynający, zwycięzca, zamknięcie, rzutki, średnia graczy w legu i zamknięte tury.
   - `leg-durations.ts`: czas każdego wygranego lega z rzutek, które się liczą, bez przerw przyciętych do lega.

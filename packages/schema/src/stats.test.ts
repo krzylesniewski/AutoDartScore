@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   FORM_GAMES,
   FREQUENT_HITS_LIMIT,
+  FinishingDoubles,
+  FinishingDoublesQuery,
   FrequentHitsResponse,
   HeadToHead,
   HeadToHeadQuery,
@@ -663,5 +665,48 @@ describe('MatchLegs', () => {
   it('rejects legsToWin 0 and a starting score outside 301, 501 and 701', () => {
     expect(MatchLegs.safeParse({ ...legs, legsToWin: 0 }).success).toBe(false);
     expect(MatchLegs.safeParse({ ...legs, startingScore: 401 }).success).toBe(false);
+  });
+});
+
+describe('FinishingDoublesQuery', () => {
+  it('defaults to all games of all players', () => {
+    expect(FinishingDoublesQuery.parse({})).toEqual({ type: 'all', period: 'all' });
+    expect(FinishingDoublesQuery.parse({ type: 'match', period: '7d', playerId: 'p1' })).toEqual({
+      type: 'match',
+      period: '7d',
+      playerId: 'p1',
+    });
+  });
+
+  it('rejects an unknown filter and an empty player', () => {
+    expect(FinishingDoublesQuery.safeParse({ type: 'cricket' }).success).toBe(false);
+    expect(FinishingDoublesQuery.safeParse({ playerId: '' }).success).toBe(false);
+  });
+});
+
+describe('FinishingDoubles', () => {
+  const response = {
+    filter: 'all',
+    period: 'all',
+    playerId: null,
+    finishes: 125,
+    doubles: [
+      { segment: 1, count: 124 },
+      { segment: 25, count: 1 },
+    ],
+  };
+
+  it('accepts the doubles 1-20 and Bull', () => {
+    expect(FinishingDoubles.parse(response)).toEqual(response);
+  });
+
+  it('rejects a miss, a missing count and a segment off the board', () => {
+    for (const double of [
+      { segment: 0, count: 1 },
+      { segment: 5, count: 0 },
+      { segment: 21, count: 1 },
+    ]) {
+      expect(FinishingDoubles.safeParse({ ...response, doubles: [double] }).success).toBe(false);
+    }
   });
 });
