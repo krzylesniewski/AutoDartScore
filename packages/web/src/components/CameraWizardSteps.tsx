@@ -1,12 +1,15 @@
 import type { CameraCalibration } from '@autoscore/schema';
 import { useState, type ReactNode } from 'react';
 import { useCameraStream } from '../camera/use-camera-stream';
+import { useCameraZoom } from '../camera/use-camera-zoom';
+import { useSavedCalibration } from '../camera/use-saved-calibration';
 import { useWakeLock } from '../camera/use-wake-lock';
 import { pl } from '../i18n/pl';
 import { CalibrationStep } from './CalibrationStep';
 import { CameraPreview } from './CameraPreview';
 import { CameraSetupDrawing } from './CameraSetupDrawing';
 import { CameraWorkMode } from './CameraWorkMode';
+import { CameraIcon } from './icons';
 
 export interface CameraWizardStepsProps {
   token: string;
@@ -17,6 +20,8 @@ export interface CameraWizardStepsProps {
 export const CAMERA_MAIN = 'flex min-h-0 flex-1 flex-col gap-5 overflow-auto px-4 pt-4 pb-6 sm:px-8';
 
 const STEPS = [pl.cameraStepSetup, pl.cameraStepFrame, pl.cameraStepCalibration] as const;
+const FRAME_STEP = 1;
+const CALIBRATION_STEP = 2;
 
 // Strumień działa w krokach „Kadr” i „Kalibracja”, więc kalibracja widzi tę samą ścieżkę z tym samym przybliżeniem.
 // Zatrzymuje go powrót do pierwszego kroku, a odmontowanie i pagehide zatrzymuje hook.
@@ -24,7 +29,10 @@ export function CameraWizardSteps({ token, cameraId, linkNotice }: CameraWizardS
   const [step, setStep] = useState(0);
   const [collecting, setCollecting] = useState<CameraCalibration | null>(null);
   const { state, cameras, start, stop, choose } = useCameraStream();
-  const screenMayDim = useWakeLock(state.status === 'live');
+  const live = state.status === 'live' ? state.stream : null;
+  const screenMayDim = useWakeLock(live !== null);
+  const zoom = useCameraZoom(live);
+  const { saved, setSaved } = useSavedCalibration(cameraId, token, step === CALIBRATION_STEP);
 
   // Tryb pracy zastępuje kroki, ale zostaje w tym komponencie, żeby mieć ten sam strumień i tę samą blokadę wygaszania.
   if (collecting !== null && cameraId !== null) {
@@ -32,7 +40,7 @@ export function CameraWizardSteps({ token, cameraId, linkNotice }: CameraWizardS
       <main className={CAMERA_MAIN}>
         {linkNotice}
         <CameraWorkMode
-          stream={state.status === 'live' ? state.stream : null}
+          stream={live}
           cameraId={cameraId}
           token={token}
           calibration={collecting}
@@ -44,11 +52,21 @@ export function CameraWizardSteps({ token, cameraId, linkNotice }: CameraWizardS
   }
 
   function back(): void {
-    if (step === 1) {
+    // Z kalibracji po szybkim starcie powrót prowadzi do kadru, a z kadru do pierwszego kroku, który zatrzymuje kamerę.
+    const previous = step - 1;
+    if (previous === 0) {
       stop();
     }
-    setStep(step - 1);
+    setStep(previous);
   }
+
+  // Kliknięcie to gest użytkownika, którego iOS wymaga do startu kamery, więc kamera rusza tutaj, a nie w kroku kalibracji.
+  function quickStart(): void {
+    start();
+    setStep(CALIBRATION_STEP);
+  }
+
+  const preview = <CameraPreview stream={{ state, start, cameras, choose }} zoom={zoom} screenMayDim={screenMayDim} />;
 
   const last = STEPS.length - 1;
   return (
@@ -80,20 +98,50 @@ export function CameraWizardSteps({ token, cameraId, linkNotice }: CameraWizardS
         </div>
         {step === 0 && (
           <div className="flex flex-col gap-4">
+            {saved !== null && (
+              <section
+                aria-label={pl.quickStart}
+                className="flex flex-col items-start gap-3 rounded-(--radius-card) bg-(--color-surface-softer) px-5 py-4 shadow-(--shadow-inset-line)"
+              >
+                <p className="text-[17px] leading-snug text-(--color-text-sub)">{pl.quickStartText}</p>
+                <button type="button" onClick={quickStart} className="sc-btn sc-btn--primary min-h-11">
+                  <CameraIcon />
+                  {pl.quickStart}
+                </button>
+              </section>
+            )}
             <CameraSetupDrawing />
             <p className="text-[17px] leading-snug text-(--color-text-sub)">{pl.setupText}</p>
           </div>
         )}
-        {step === 1 && <CameraPreview stream={{ state, start, cameras, choose }} screenMayDim={screenMayDim} />}
-        {step === 2 && (
-          <CalibrationStep stream={state} cameraId={cameraId} token={token} screenMayDim={screenMayDim} onCollect={setCollecting} />
-        )}
+        {step === FRAME_STEP && preview}
+        {/* Bez działającej kamery kalibracja pokazuje start i błędy kamery z kroku „Kadr”, np. po szybkim starcie. */}
+        {step === CALIBRATION_STEP &&
+          (state.status === 'live' ? (
+            <CalibrationStep
+              stream={state}
+              cameraId={cameraId}
+              saved={saved}
+              onSaved={setSaved}
+              token={token}
+              screenMayDim={screenMayDim}
+              onCollect={setCollecting}
+            />
+          ) : (
+            preview
+          ))}
       </main>
       <footer className="sticky bottom-0 grid shrink-0 grid-cols-2 gap-3 border-t border-(--color-border) bg-(--color-bg) px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-8">
         <button type="button" disabled={step === 0} onClick={back} className="sc-btn sc-btn--outline min-h-11">
           {pl.cameraBack}
         </button>
-        <button type="button" disabled={step === last} onClick={() => setStep(step + 1)} className="sc-btn sc-btn--primary min-h-11">
+        {/* Kalibracja potrzebuje obrazu, więc z kadru dalej dopiero przy działającej kamerze. */}
+        <button
+          type="button"
+          disabled={step === last || (step === FRAME_STEP && live === null)}
+          onClick={() => setStep(step + 1)}
+          className="sc-btn sc-btn--primary min-h-11"
+        >
           {pl.cameraNext}
         </button>
       </footer>

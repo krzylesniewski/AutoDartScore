@@ -963,6 +963,14 @@ export const pl = {
   calibrationSearching: 'Szukam tarczy…',
   calibrationFound: 'Tarcza znaleziona',
   calibrationLost: 'Nie widzę tarczy. Popraw pozycje z NOK poniżej albo wskaż punkty ręcznie.',
+  frameBoardFound: 'Tarcza znaleziona. Możesz przejść do kalibracji.',
+  quickStart: 'Kamera stoi jak ostatnio',
+  quickStartText:
+    'Ta kamera ma zapisane ustawienie. Jeśli kamera i tarcza się nie ruszyły, włączę kamerę i od razu sprawdzę, czy tarcza jest tam, gdzie była.',
+  calibrationUnchanged: 'Kamera stoi jak przy zapisanym ustawieniu. Możesz od razu zbierać zdjęcia.',
+  calibrationMoved: (mm: number) =>
+    `Tarcza przesunęła się o około ${mm} mm od zapisanego ustawienia. Zapisz nowe, zanim zaczniesz zbierać zdjęcia.`,
+  calibrationOtherResolution: 'Kamera daje teraz obraz w innej rozdzielczości niż przy zapisanym ustawieniu. Zapisz nowe ustawienie.',
   calibrationManual: 'Wskażę ręcznie',
   boardSearchChecklist: 'Co widzi kamera',
   boardSearchOk: 'OK',

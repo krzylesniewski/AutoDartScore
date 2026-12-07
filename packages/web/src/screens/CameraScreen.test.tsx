@@ -22,6 +22,8 @@ import { CameraScreen } from './CameraScreen';
 vi.mock('../camera/capture-frame', () => ({ captureVideoFrame: vi.fn() }));
 // Prawdziwy worker detektora to import ?worker z Vite. Testy kroku go nie uruchamiają.
 vi.mock('../camera/detector-worker', () => ({ createWorkerDetectorClient: vi.fn() }));
+// Ocena światła w trybie ręcznym czyta kanwę, której jsdom nie ma.
+vi.mock('../camera/lighting-frame', () => ({ readLightingFrame: () => null }));
 // Automat w tych testach nigdy nie znajduje tarczy, więc kalibracja idzie ścieżką „Wskażę ręcznie”.
 vi.mock('../camera/board-detection-runner', () => ({
   createBoardDetectionRunner: () => ({
@@ -258,16 +260,9 @@ describe('CameraScreen wizard', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Kadr' })).toBeTruthy();
     expect(screen.getByText('Krok 2 z 3')).toBeTruthy();
     expect(steps.querySelector('[aria-current="step"]')?.textContent).toBe('2. Kadr');
-    expect(screen.getByRole('button', { name: 'Dalej' }).hasAttribute('disabled')).toBe(false);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Dalej' }));
-    expect(screen.getByRole('heading', { level: 1, name: 'Kalibracja' })).toBeTruthy();
-    expect(screen.getByText('Krok 3 z 3')).toBeTruthy();
-    expect(steps.querySelector('[aria-current="step"]')?.textContent).toBe('3. Kalibracja');
+    // Kalibracja potrzebuje obrazu, więc bez działającej kamery dalej się nie da.
     expect(screen.getByRole('button', { name: 'Dalej' }).hasAttribute('disabled')).toBe(true);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Wstecz' }));
-    expect(screen.getByRole('heading', { level: 1, name: 'Kadr' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Wstecz' }));
     expect(screen.getByRole('heading', { level: 1, name: 'Ustaw kamerę' })).toBeTruthy();
   });
@@ -760,11 +755,12 @@ describe('CameraScreen calibration', () => {
     expect(screen.queryByLabelText('Podgląd kamery')).toBeNull();
   });
 
-  it('asks to start the camera first when there is no stream', async () => {
-    await openFrameStep();
-    fireEvent.click(screen.getByRole('button', { name: 'Dalej' }));
-    expect(screen.getByRole('alert').textContent).toBe('Najpierw włącz kamerę w kroku „Kadr”.');
-    expect(screen.queryByRole('button', { name: 'Zrób zdjęcie tarczy' })).toBeNull();
+  it('disables „Dalej” in the last step and goes back to the frame step', async () => {
+    await openCalibrationStep();
+    expect(screen.getByText('Krok 3 z 3')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Dalej' }).hasAttribute('disabled')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Wstecz' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Kadr' })).toBeTruthy();
   });
 
   it('explains a capture without a frame', async () => {
@@ -831,13 +827,14 @@ describe('CameraScreen calibration', () => {
   it('prefills a saved calibration of the same size', async () => {
     calibrationGetReply = () => Promise.resolve(json(200, SAVED));
     await openCalibrationStep();
-    await vi.waitFor(() => expect(calibrationCalls('GET')).toHaveLength(1));
-    expect(calibrationCalls('GET')[0]?.authorization).toBe('Bearer cam-1');
+    // Raz przy wejściu do kreatora i raz przy wejściu w kalibrację, bo zapis mógł przyjść z innego urządzenia.
+    await vi.waitFor(() => expect(calibrationCalls('GET')).toHaveLength(2));
+    expect(calibrationCalls('GET').every((call) => call.authorization === 'Bearer cam-1')).toBe(true);
     await takeStill();
     await vi.waitFor(() => expect(marker(1)).toEqual(SAVED.points[0]));
     expect(marker(4)).toEqual(SAVED.points[3]);
     expect(screen.getByText('Wszystkie punkty ustawione. Wybierz punkt, żeby go poprawić.')).toBeTruthy();
-    expect(calibrationCalls('GET')).toHaveLength(1);
+    expect(calibrationCalls('GET')).toHaveLength(2);
   });
 
   it('offers the photo work mode only after a save and keeps the stream there and back', async () => {
@@ -871,12 +868,88 @@ describe('CameraScreen calibration', () => {
   it('ignores a saved calibration of another size', async () => {
     calibrationGetReply = () => Promise.resolve(json(200, { ...SAVED, imageWidth: 1920, imageHeight: 1080 }));
     await openCalibrationStep();
-    await vi.waitFor(() => expect(calibrationCalls('GET')).toHaveLength(1));
+    await vi.waitFor(() => expect(calibrationCalls('GET')).toHaveLength(2));
     await act(async () => {
       await Promise.resolve();
     });
     await takeStill();
     expect(marker(1)).toBeNull();
     expect(screen.getByText('Punkt 1 z 4')).toBeTruthy();
+  });
+});
+
+describe('CameraScreen frame step search', () => {
+  beforeEach(() => {
+    setSecureContext(true);
+  });
+
+  it('lists what the camera sees while the camera is being placed', async () => {
+    installMediaDevices(() => Promise.resolve(fakeStream(fakeTrack())));
+    await openFrameStep();
+    await startCamera();
+    expect(screen.getByText('Szukam tarczy…')).toBeTruthy();
+    const list = await screen.findByRole('list', { name: 'Co widzi kamera' }, { timeout: 2000 });
+    expect(list.textContent).toContain('Tarcza w obrazie');
+    expect(list.textContent).toContain('NOK');
+  });
+});
+
+describe('CameraScreen quick start', () => {
+  beforeEach(() => {
+    setSecureContext(true);
+    localStorage.setItem('autoscore.cameraToken', 'cam-1');
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
+  });
+
+  afterEach(() => {
+    Reflect.deleteProperty(URL, 'revokeObjectURL');
+  });
+
+  it('is not offered without a saved calibration', async () => {
+    renderScreen(null);
+    await screen.findByRole('heading', { level: 1, name: 'Ustaw kamerę' });
+    await vi.waitFor(() => expect(calibrationCalls('GET')).toHaveLength(1));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole('button', { name: 'Kamera stoi jak ostatnio' })).toBeNull();
+  });
+
+  it('starts the camera with the saved zoom and goes straight to the calibration with the photos at hand', async () => {
+    calibrationGetReply = () => Promise.resolve(json(200, SAVED));
+    localStorage.setItem('autoscore.cameraZoom', '2');
+    const track = fakeTrack({ zoom: { min: 1, max: 5 } });
+    const devices = installMediaDevices(() => Promise.resolve(fakeStream(track)));
+    renderScreen(null);
+    fireEvent.click(await screen.findByRole('button', { name: 'Kamera stoi jak ostatnio' }));
+    expect(devices.getUserMedia).toHaveBeenCalled();
+    expect(screen.getByRole('heading', { level: 1, name: 'Kalibracja' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Zbieraj zdjęcia' })).toBeTruthy();
+    // Krok „Kadr” został pominięty, a przybliżenie i tak trafia do kamery, bo kalibracja musi widzieć ten sam kadr.
+    await vi.waitFor(() => expect(track.applyConstraints).toHaveBeenCalledWith({ advanced: [{ zoom: 2 }] }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Wstecz' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Kadr' })).toBeTruthy();
+    expect(track.stop).not.toHaveBeenCalled();
+  });
+
+  it('picks up a calibration saved on another device when entering the calibration step', async () => {
+    installMediaDevices(() => Promise.resolve(fakeStream(fakeTrack())));
+    await openFrameStep();
+    await startCamera();
+    await vi.waitFor(() => expect(calibrationCalls('GET')).toHaveLength(1));
+    expect(screen.queryByRole('button', { name: 'Zbieraj zdjęcia' })).toBeNull();
+    calibrationGetReply = () => Promise.resolve(json(200, SAVED));
+    fireEvent.click(screen.getByRole('button', { name: 'Dalej' }));
+    expect(await screen.findByRole('button', { name: 'Zbieraj zdjęcia' })).toBeTruthy();
+  });
+
+  it('shows the camera error and a retry in the calibration step when the camera fails', async () => {
+    calibrationGetReply = () => Promise.resolve(json(200, SAVED));
+    installMediaDevices(() => Promise.reject(namedError('NotAllowedError')));
+    renderScreen(null);
+    fireEvent.click(await screen.findByRole('button', { name: 'Kamera stoi jak ostatnio' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Kalibracja' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Spróbuj ponownie' })).toBeTruthy();
   });
 });
