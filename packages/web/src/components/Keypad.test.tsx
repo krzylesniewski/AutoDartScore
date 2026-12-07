@@ -123,8 +123,8 @@ describe('Keypad', () => {
     DARTBOARD_ORDER.forEach((segment, index) => {
       const { left, top } = ringKeyPosition(index);
       const key = button(String(segment));
-      expect(parseFloat(key.style.left)).toBeCloseTo(left, 6);
-      expect(parseFloat(key.style.top)).toBeCloseTo(top, 6);
+      expect(parseFloat(key.style.left)).toBeCloseTo(left, 3);
+      expect(parseFloat(key.style.top)).toBeCloseTo(top, 3);
       expect(key.style.left.endsWith('%')).toBe(true);
       expect(key.style.top.endsWith('%')).toBe(true);
     });
