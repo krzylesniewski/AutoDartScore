@@ -83,7 +83,7 @@ test('phone camera pairs, calibrates from a file and sends darts into a live mat
     await page.goto(matchUrl);
     await waitForKeypad(page);
 
-    // Krok „Kalibracja” czyta zapisaną kalibrację tylko raz, przy pierwszym wejściu, więc zapis musi być wcześniej.
+    // Kreator czyta zapisaną kalibrację przy wejściu w krok „Kalibracja”, więc zapis musi być wcześniej.
     await saveCalibrationByApi(request, token, cameraId, calibration);
     await showFrame(phone, frames.empty);
     await phone.getByRole('button', { name: 'Dalej' }).click();

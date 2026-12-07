@@ -1,13 +1,16 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { CameraErrorKind } from '../camera/camera-error';
 import { cameraSupport, type CameraSupport } from '../camera/camera-support';
-import { planZoom, ZOOM_LEVELS, zoomRange, type ZoomConstraintSet, type ZoomLevel } from '../camera/camera-zoom';
+import { ZOOM_LEVELS, type ZoomLevel } from '../camera/camera-zoom';
 import type { VideoDevice } from '../camera/back-camera';
 import { readCameraDevice } from '../camera/device-setting';
+import { useAutoCalibration } from '../camera/use-auto-calibration';
 import type { CameraStream } from '../camera/use-camera-stream';
-import { readCameraZoom, writeCameraZoom } from '../camera/zoom-setting';
+import type { CameraZoom } from '../camera/use-camera-zoom';
 import { pl } from '../i18n/pl';
-import { CameraIcon, WarningIcon } from './icons';
+import { BoardSearchChecklist } from './BoardSearchChecklist';
+import { CalibrationChecklist } from './CalibrationChecklist';
+import { CameraIcon, CheckIcon, TargetIcon, WarningIcon } from './icons';
 import { Notice } from './Notice';
 
 const ERROR_TEXT: Readonly<Record<CameraErrorKind, string>> = {
@@ -72,21 +75,24 @@ function DevicePicker({ cameras, current, onChoose }: DevicePickerProps) {
 
 export interface CameraPreviewProps {
   stream: Pick<CameraStream, 'state' | 'start' | 'cameras' | 'choose'>;
+  zoom: CameraZoom;
   screenMayDim: boolean;
 }
 
-// Strumień i blokada wygaszania należą do kreatora, żeby kalibracja w kolejnym kroku miała tę samą ścieżkę i to samo przybliżenie.
-export function CameraPreview({ stream: { state, start, cameras, choose }, screenMayDim }: CameraPreviewProps) {
+// Strumień, przybliżenie i blokada wygaszania należą do kreatora, żeby kalibracja w kolejnym kroku miała tę samą ścieżkę i ten sam kadr.
+// Automat szuka tarczy już tutaj, więc przy ustawianiu kamery od razu widać, co poprawić, bez przechodzenia do kalibracji.
+export function CameraPreview({
+  stream: { state, start, cameras, choose },
+  zoom: { level, plan, change },
+  screenMayDim,
+}: CameraPreviewProps) {
   const [support] = useState(readSupport);
-  const [level, setLevel] = useState<ZoomLevel>(readCameraZoom);
-  // Ścieżka, na której przybliżenie w kamerze się nie udało. Wtedy całe przybliżenie robi podgląd.
-  const [failedTrack, setFailedTrack] = useState<MediaStreamTrack | null>(null);
   const video = useRef<HTMLVideoElement>(null);
 
   const stream = state.status === 'live' ? state.stream : null;
   const track = stream?.getVideoTracks()[0] ?? null;
-  const range = track && track !== failedTrack ? zoomRange(track) : null;
-  const plan = planZoom(level, range);
+  const auto = useAutoCalibration({ video, enabled: stream !== null });
+  const found = auto.result?.status === 'valid' ? auto.result : null;
 
   // React ustawia muted jako właściwość, a nie atrybut. Safari na iOS odtwarza sam z siebie tylko wyciszone wideo inline.
   useEffect(() => {
@@ -101,20 +107,6 @@ export function CameraPreview({ stream: { state, start, cameras, choose }, scree
       element.srcObject = null;
     };
   }, [stream]);
-
-  const hardware = plan.hardware;
-  useEffect(() => {
-    if (!track || hardware === null) {
-      return;
-    }
-    const zoom: ZoomConstraintSet = { zoom: hardware };
-    track.applyConstraints({ advanced: [zoom] }).catch(() => setFailedTrack(track));
-  }, [track, hardware]);
-
-  function changeLevel(next: ZoomLevel): void {
-    writeCameraZoom(next);
-    setLevel(next);
-  }
 
   if (support !== 'ok') {
     return <Notice text={SUPPORT_TEXT[support]} />;
@@ -164,7 +156,7 @@ export function CameraPreview({ stream: { state, start, cameras, choose }, scree
               key={option}
               type="button"
               aria-pressed={pressed}
-              onClick={() => changeLevel(option)}
+              onClick={() => change(option)}
               className={`min-h-11 min-w-0 rounded-(--radius-button) px-1 font-display text-lg ${pressed ? 'bg-(--color-text) font-extrabold text-(--color-text-inverse)' : 'font-semibold text-(--color-text-sub)'}`}
             >
               {zoomText(option)}
@@ -174,6 +166,14 @@ export function CameraPreview({ stream: { state, start, cameras, choose }, scree
       </div>
       {/* Powiększony podgląd bez przybliżenia w kamerze myli: kalibracja i zdjęcia i tak widzą cały kadr. */}
       {plan.crop > 1 && <Notice tone="status" text={plan.hardware === null ? pl.cameraZoomPreviewOnly : pl.cameraZoomPartial} />}
+      <p role="status" className="flex items-center gap-2 font-display text-xl">
+        {found ? <CheckIcon className="shrink-0 text-(--color-text-sub)" /> : <TargetIcon className="shrink-0 text-(--color-text-sub)" />}
+        {found ? pl.frameBoardFound : pl.calibrationSearching}
+      </p>
+      {!found && auto.miss !== null && <BoardSearchChecklist miss={auto.miss} lighting={auto.lighting} />}
+      {found && (
+        <CalibrationChecklist angle={found.angle} framePercent={found.framePercent} precision={found.precision} lighting={auto.lighting} />
+      )}
       {screenMayDim && (
         <Notice tone="status" text={pl.cameraWakeLockMissing} icon={<WarningIcon className="shrink-0 text-(--color-accent)" />} />
       )}

@@ -1,9 +1,12 @@
 import type { CameraCalibration } from '@autoscore/schema';
+import { assessLighting, type Frame } from '@autoscore/vision';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { getCameraCalibration, saveCameraCalibration } from '../api/client';
+import { saveCameraCalibration } from '../api/client';
+import { calibrationShift } from '../camera/calibration-shift';
 import { draftFromCalibration, EMPTY_DRAFT, evaluateDraft, isEmptyDraft, type CalibrationDraft } from '../camera/calibration-steps';
 import { captureVideoFrame, type CapturedImage } from '../camera/capture-frame';
 import { createWorkerDetectorClient } from '../camera/detector-worker';
+import { readLightingFrame } from '../camera/lighting-frame';
 import { useAutoCalibration } from '../camera/use-auto-calibration';
 import type { CameraStreamState } from '../camera/use-camera-stream';
 import { pl } from '../i18n/pl';
@@ -17,6 +20,9 @@ import { Notice } from './Notice';
 export interface CalibrationStepProps {
   stream: CameraStreamState;
   cameraId: string | null;
+  // Zapisana kalibracja tej kamery, wczytana przez kreator. Zapis w tym kroku podaje nową przez onSaved.
+  saved: CameraCalibration | null;
+  onSaved: (calibration: CameraCalibration) => void;
   token: string;
   screenMayDim: boolean;
   onCollect: (calibration: CameraCalibration) => void;
@@ -26,6 +32,8 @@ interface Editor {
   // Ostatnie zdjęcie. Zostaje przy „Nowe zdjęcie”, żeby kolejne o tym samym rozmiarze zachowało punkty.
   readonly still: CapturedImage | null;
   readonly draft: CalibrationDraft;
+  // Zmniejszona klatka z chwili zdjęcia do oceny światła. null, gdy nie dało się jej odczytać.
+  readonly light: Frame | null;
 }
 
 // auto: automat szuka tarczy na podglądzie. manual: zdjęcie i cztery punkty wskazane palcem.
@@ -39,46 +47,30 @@ function fits(calibration: CameraCalibration | null, image: CapturedImage): cali
   return calibration !== null && calibration.imageWidth === image.width && calibration.imageHeight === image.height;
 }
 
-export function CalibrationStep({ stream, cameraId, token, screenMayDim, onCollect }: CalibrationStepProps) {
+export function CalibrationStep({ stream, cameraId, saved, onSaved, token, screenMayDim, onCollect }: CalibrationStepProps) {
   const [mode, setMode] = useState<Mode>('auto');
-  const [editor, setEditor] = useState<Editor>({ still: null, draft: EMPTY_DRAFT });
+  const [editor, setEditor] = useState<Editor>({ still: null, draft: EMPTY_DRAFT, light: null });
   const [retaking, setRetaking] = useState(false);
   const [captureFailed, setCaptureFailed] = useState(false);
-  const [saved, setSaved] = useState<CameraCalibration | null>(null);
   const [save, setSave] = useState<SaveState>('idle');
   const [checking, setChecking] = useState(false);
-  const requested = useRef<string | null>(null);
   const video = useRef<HTMLVideoElement>(null);
 
   const live = stream.status === 'live' ? stream.stream : null;
-  const { still, draft } = editor;
+  const { still, light } = editor;
+  // Zapis może dojść już po zdjęciu, więc pusty szkic zdjęcia tego samego rozmiaru bierze wtedy punkty z zapisu.
+  const draft = still && isEmptyDraft(editor.draft) && fits(saved, still) ? draftFromCalibration(saved) : editor.draft;
   const showLive = mode === 'auto' || still === null || retaking;
   const auto = useAutoCalibration({ video, enabled: mode === 'auto' && live !== null });
   const manual = useMemo(() => (still ? evaluateDraft(draft, still) : null), [draft, still]);
   const result = mode === 'auto' ? auto.result : manual;
   const autoCalibration = auto.result?.status === 'valid' ? auto.result.calibration : null;
-
-  // Zapisana kalibracja raz na telefon, także w StrictMode. Błąd nic nie blokuje, punkty zaczynają się wtedy od zera.
-  useEffect(() => {
-    if (cameraId === null || requested.current === cameraId) {
-      return;
-    }
-    requested.current = cameraId;
-    getCameraCalibration(cameraId, token).then(
-      (calibration) => {
-        if (calibration === null) {
-          return;
-        }
-        setSaved(calibration);
-        setEditor((current) =>
-          current.still && isEmptyDraft(current.draft) && fits(calibration, current.still)
-            ? { ...current, draft: draftFromCalibration(calibration) }
-            : current,
-        );
-      },
-      () => undefined,
-    );
-  }, [cameraId, token]);
+  // Światło liczone na obszarze tarczy, gdy punkty są poprawne, a wcześniej na całym zdjęciu, jak w automacie.
+  const manualLighting = useMemo(
+    () => (light === null ? null : assessLighting(light, manual?.status === 'valid' ? manual.calibration : null)),
+    [light, manual],
+  );
+  const shift = mode === 'auto' && autoCalibration !== null && saved !== null ? calibrationShift(autoCalibration, saved) : null;
 
   // Adres zdjęcia żyje tak długo jak zdjęcie w stanie: wymiana i odmontowanie go zwalniają.
   useEffect(() => {
@@ -110,17 +102,18 @@ export function CalibrationStep({ stream, cameraId, token, screenMayDim, onColle
       return;
     }
     setCaptureFailed(false);
+    const light = readLightingFrame(element);
     captureVideoFrame(element).then(
       (image) => {
         setEditor((current) => {
           if (current.still && current.still.width === image.width && current.still.height === image.height) {
-            return { still: image, draft: current.draft };
+            return { still: image, draft: current.draft, light };
           }
           // Punkty automatu mają już obrót, więc szkic zaczyna od obrotu 0.
           if (fits(autoCalibration, image)) {
-            return { still: image, draft: draftFromCalibration(autoCalibration) };
+            return { still: image, draft: draftFromCalibration(autoCalibration), light };
           }
-          return { still: image, draft: fits(saved, image) ? draftFromCalibration(saved) : EMPTY_DRAFT };
+          return { still: image, draft: fits(saved, image) ? draftFromCalibration(saved) : EMPTY_DRAFT, light };
         });
         setRetaking(false);
         setSave('idle');
@@ -146,7 +139,7 @@ export function CalibrationStep({ stream, cameraId, token, screenMayDim, onColle
   }
 
   function toAuto(): void {
-    setEditor({ still: null, draft: EMPTY_DRAFT });
+    setEditor({ still: null, draft: EMPTY_DRAFT, light: null });
     setRetaking(false);
     setCaptureFailed(false);
     setMode('auto');
@@ -160,7 +153,7 @@ export function CalibrationStep({ stream, cameraId, token, screenMayDim, onColle
     setSave('saving');
     saveCameraCalibration(cameraId, result.calibration, token).then(
       (calibration) => {
-        setSaved(calibration);
+        onSaved(calibration);
         setSave((current) => (current === 'saving' ? 'saved' : current));
       },
       () => setSave((current) => (current === 'saving' ? 'error' : current)),
@@ -212,6 +205,17 @@ export function CalibrationStep({ stream, cameraId, token, screenMayDim, onColle
     </>
   );
 
+  // Po zapisie w tym kroku porównanie z zapisem niczego nie mówi, bo zapisany jest właśnie bieżący wynik.
+  const shiftNotice = shift !== null && save !== 'saved' && (
+    <>
+      {shift.status === 'same' && (
+        <Notice tone="status" text={pl.calibrationUnchanged} icon={<CheckIcon className="shrink-0 text-(--color-text-sub)" />} />
+      )}
+      {shift.status === 'moved' && <Notice text={pl.calibrationMoved(Math.round(shift.mm))} />}
+      {shift.status === 'resolution' && <Notice text={pl.calibrationOtherResolution} />}
+    </>
+  );
+
   const autoButton = (
     <button type="button" onClick={toAuto} className="sc-btn sc-btn--outline sc-btn--quiet min-h-11">
       <TargetIcon />
@@ -238,6 +242,7 @@ export function CalibrationStep({ stream, cameraId, token, screenMayDim, onColle
           </button>
         </div>
         {saveStatus}
+        {shiftNotice}
         {collectButton}
         {dimNotice}
       </div>
@@ -269,7 +274,12 @@ export function CalibrationStep({ stream, cameraId, token, screenMayDim, onColle
     <div className="flex min-w-0 flex-col gap-4">
       {still && manual && <CalibrationEditor image={still} draft={draft} result={manual} onDraftChange={changeDraft} />}
       {manual?.status === 'valid' && (
-        <CalibrationChecklist angle={manual.angle} framePercent={manual.framePercent} precision={manual.precision} />
+        <CalibrationChecklist
+          angle={manual.angle}
+          framePercent={manual.framePercent}
+          precision={manual.precision}
+          lighting={manualLighting}
+        />
       )}
       <div className="grid gap-3 sm:grid-cols-3">
         <button type="button" onClick={() => setRetaking(true)} className="sc-btn sc-btn--outline min-h-11">
