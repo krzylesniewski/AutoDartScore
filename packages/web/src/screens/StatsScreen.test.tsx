@@ -930,10 +930,11 @@ describe('StatsScreen: period', () => {
       within(screen.getByRole('region', { name: 'Okres' }))
         .getAllByRole('button')
         .map((button) => button.textContent),
-    ).toEqual(['7 dni', '30 dni', 'Cały czas']);
+    ).toEqual(['Dzisiaj', '7 dni', '30 dni', 'Cały czas']);
     expect(pressed('Cały czas')).toBe('true');
     expect(urls).toContain('/api/stats/rankings?type=all&period=all');
     for (const [label, period] of [
+      ['Dzisiaj', 'today'],
       ['7 dni', '7d'],
       ['30 dni', '30d'],
     ] as const) {
@@ -942,6 +943,13 @@ describe('StatsScreen: period', () => {
       expect(pressed('Cały czas')).toBe('false');
       await vi.waitFor(() => expect(urls).toContain(`/api/stats/rankings?type=all&period=${period}`));
     }
+  });
+
+  it('calls the today period „z dzisiaj” in the ranking subtitle', async () => {
+    render(<StatsScreen playerId={null} />);
+    await screen.findByText('Ranking graczy z całej historii · 23 gry, 61 legów');
+    fireEvent.click(periodButton('Dzisiaj'));
+    expect(await screen.findByText('Ranking graczy z dzisiaj · 23 gry, 61 legów')).toBeTruthy();
   });
 
   it('names the period and gives the counts of the response in the ranking subtitle', async () => {

@@ -46,6 +46,7 @@ type RankingView = StatsFilter | 'overall';
 const RANKING_VIEWS: readonly FilterOption<RankingView>[] = [...FILTERS, { value: 'overall', label: pl.filterOverall }];
 
 const PERIODS: readonly FilterOption<StatsPeriod>[] = [
+  { value: 'today', label: pl.periodToday },
   { value: '7d', label: pl.period7d },
   { value: '30d', label: pl.period30d },
   { value: 'all', label: pl.periodAll },
