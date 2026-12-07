@@ -13,6 +13,7 @@ import { ApiRequestError, getOverall, getPlayerForm, getPlayerStats, getRankings
 import { requestKey } from '../api/request-key';
 import { AppNav } from '../components/AppNav';
 import { Avatar } from '../components/Avatar';
+import { FinishingDoublesPanel } from '../components/FinishingDoublesPanel';
 import { FormChart } from '../components/FormChart';
 import { HeadToHeadPanel } from '../components/HeadToHeadPanel';
 import { MatchHistoryList } from '../components/MatchHistoryList';
@@ -361,6 +362,14 @@ function PlayerCard({ playerId, period, onPeriodChange }: { playerId: string } &
               {form.status === 'error' && <ErrorText text={form.message} />}
               {form.status === 'ready' && <FormChart points={form.value.points} />}
             </section>
+
+            <FinishingDoublesPanel
+              filter={filter}
+              period={period}
+              playerId={playerId}
+              headingId="player-finishing-doubles"
+              className="sc-panel sc-panel--flat"
+            />
           </div>
 
           <div className="flex min-w-0 flex-col gap-5 sm:gap-6">

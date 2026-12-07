@@ -1,4 +1,5 @@
 import type {
+  FinishingDoubles,
   HeadToHead,
   MatchListItem,
   Player,
@@ -118,6 +119,7 @@ let overall: (period: string) => Response;
 let profiles: Player[];
 let form: PlayerFormPoint[];
 let headToHead: (opponentId: string) => HeadToHead;
+let finishing: FinishingDoubles['doubles'];
 let history: MatchListItem[];
 
 beforeEach(() => {
@@ -130,6 +132,11 @@ beforeEach(() => {
   profiles = players;
   form = [];
   headToHead = (opponentId) => ({ ...emptyHeadToHead, opponentId });
+  finishing = [
+    { segment: 1, count: 124 },
+    { segment: 20, count: 10 },
+    { segment: 25, count: 1 },
+  ];
   history = [];
   window.location.hash = '#/stats';
   vi.stubGlobal(
@@ -165,6 +172,18 @@ beforeEach(() => {
       }
       if (url.startsWith('/api/stats/overall')) {
         return Promise.resolve(overall(new URL(url, 'http://localhost').searchParams.get('period') ?? ''));
+      }
+      if (url.startsWith('/api/stats/finishing-doubles')) {
+        const query = new URL(url, 'http://localhost').searchParams;
+        return Promise.resolve(
+          json(200, {
+            filter: query.get('type'),
+            period: query.get('period'),
+            playerId: query.get('playerId'),
+            finishes: finishing.reduce((sum, double) => sum + double.count, 0),
+            doubles: finishing,
+          }),
+        );
       }
       if (url.startsWith('/api/stats/rankings')) {
         const query = new URL(url, 'http://localhost').searchParams;
@@ -261,12 +280,13 @@ describe('StatsScreen: ranking', () => {
       'Trafienia T1',
       'Trafienia Bull',
       'Trafienia Outer Bull',
+      'Zamknięcia na double',
     ];
     const records = screen.getByRole('region', { name: 'Rekordy' });
     expect(
       within(records)
         .getAllByRole('region')
-        .map((region) => region.getAttribute('aria-label')),
+        .map((region) => region.getAttribute('aria-label') ?? region.querySelector('h2')?.textContent),
     ).toEqual(tiles);
     expect(within(tile('Rekordowy leg (średnia)')).getByText('3 rzutki')).toBeTruthy();
     expect(rows(tile('Rekordowy leg (średnia)'))).toEqual(['1.AAnna98,33', '2.🎯Bartek86,50', '3.CCelina74,20']);
@@ -274,6 +294,30 @@ describe('StatsScreen: ranking', () => {
     expect(rows(tile('Najwyższe zamknięcie'))).toEqual(['1.🎯Bartek121', '1.CCelina121', '3.AAnna80', '3.DDarek80']);
     expect(within(tile('Najkrótszy leg')).getByText('liczba rzutek')).toBeTruthy();
     expect(within(tile('Najwyższa tura')).getByText('3 lotki, mecze 1v1')).toBeTruthy();
+  });
+
+  it('lists every finishing double of all players, most frequent first', async () => {
+    render(<StatsScreen playerId={null} />);
+    const panel = await screen.findByRole('region', { name: 'Zamknięcia na double' });
+    expect(urls).toContain('/api/stats/finishing-doubles?type=all&period=all');
+    expect(await within(panel).findByText('135 zamknięć')).toBeTruthy();
+    expect(
+      within(panel)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['D1124 razy', 'D2010 razy', 'Bull1 raz']);
+    expect(within(panel).getAllByRole('listitem')[0]?.querySelector('[data-leader]')).not.toBeNull();
+    expect(within(panel).getAllByRole('listitem')[1]?.querySelector('[data-leader]')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Zabawa' }));
+    await vi.waitFor(() => expect(urls).toContain('/api/stats/finishing-doubles?type=casual&period=all'));
+  });
+
+  it('says when nobody has finished a leg yet', async () => {
+    finishing = [];
+    render(<StatsScreen playerId={null} />);
+    const panel = await screen.findByRole('region', { name: 'Zamknięcia na double' });
+    expect(await within(panel).findByText('Jeszcze nikt nie zamknął lega w tej kategorii.')).toBeTruthy();
   });
 
   it('shows the win rate tile in percent with the minimum number of games', async () => {
@@ -556,6 +600,18 @@ describe('StatsScreen: player card', () => {
     const terms = [...card().querySelectorAll('dt')].map((term) => term.textContent);
     expect(terms.indexOf('Trafienia T20')).toBe(terms.indexOf('60+') + 1);
     expect(terms.at(-1)).toBe('Win rate');
+  });
+
+  it('shows the finishing doubles of the player with the chosen filter', async () => {
+    finishing = [{ segment: 16, count: 3 }];
+    render(<StatsScreen playerId="p1" />);
+    const panel = await screen.findByRole('region', { name: 'Zamknięcia na double' });
+    expect(await within(panel).findByText('D16')).toBeTruthy();
+    expect(within(panel).getByText('3 razy')).toBeTruthy();
+    expect(within(panel).getByText('3 zamknięcia')).toBeTruthy();
+    expect(urls).toContain('/api/stats/finishing-doubles?type=all&period=all&playerId=p1');
+    fireEvent.click(screen.getByRole('button', { name: 'Mecze 1v1' }));
+    await vi.waitFor(() => expect(urls).toContain('/api/stats/finishing-doubles?type=match&period=all&playerId=p1'));
   });
 
   it('sends the chosen filter as ?type=', async () => {
@@ -965,7 +1021,10 @@ describe('StatsScreen: period', () => {
     render(<StatsScreen playerId={null} />);
     expect(pressed('30 dni')).toBe('true');
     expect(await screen.findByText('Ranking graczy z ostatnich 30 dni · 23 gry, 61 legów')).toBeTruthy();
-    expect(urls.slice(start).filter((url) => url.startsWith('/api/stats/'))).toEqual(['/api/stats/rankings?type=all&period=30d']);
+    expect(urls.slice(start).filter((url) => url.startsWith('/api/stats/'))).toEqual([
+      '/api/stats/rankings?type=all&period=30d',
+      '/api/stats/finishing-doubles?type=all&period=30d',
+    ]);
   });
 
   it('shows the empty ranking text for a period without games', async () => {

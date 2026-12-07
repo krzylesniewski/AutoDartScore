@@ -144,6 +144,7 @@ Osiągnięcie meczu 1v1 (na przykład rekord tury albo najkrótszy leg) pokazuje
 
 - Ranking graczy po średniej z ukończonych legów.
 - Czternaście kafelków z pierwszą piątką: „Win rate”, rekordowy leg, najwyższe zamknięcie, najkrótszy leg, najdłuższy wygrany leg, najwyższa tura z meczów 1v1, „Skuteczność na double” (od 10 rzutek na double) oraz trafienia T20, T19, T18, T5, T1, Bull (50) i Outer Bull (25).
+- Pod kafelkami „Zamknięcia na double” na całą szerokość: wszystkie double, którymi zapisani gracze zamykali legi w wybranym filtrze i okresie (`GET /stats/finishing-doubles`), od najczęstszego, np. „D20 4 razy”, „Bull 1 raz”, z liczbą zamknięć w rogu. Pasek za wierszem pokazuje liczbę względem pierwszego, a najczęstszy double ma złotą etykietę.
 - Filtr typu gier: „Wszystkie”, „Mecze 1v1”, „Turniej”, „Zabawa” i „Trening”. „Turniej” to tylko mecze 1v1 rozegrane w turniejach (`type=tournament`), a „Mecze 1v1” nadal je obejmuje.
 - Filtr „Okres”: „7 dni”, „30 dni” albo „Cały czas”, domyślnie „Cały czas”. Okres liczy się wstecz od zegara serwera, więc „7 dni” to ostatnie 7 dób, nie dni kalendarzowe.
 - Podtytuł rankingu nazywa okres, np. „Ranking graczy z ostatnich 30 dni”.
@@ -164,9 +165,10 @@ Przycisk „Overall” za „Trening” pokazuje wszystkie gry z wybranego okres
 - „Archiwizuj” (z potwierdzeniem) albo „Przywróć”. Na liście graczy są też zarchiwizowani, z napisem „Zarchiwizowany”.
 - Pod profilem statystyki z tym samym filtrem typu gier co w rankingu, z „Turniej”, ale bez „Overall”. Obejmują też „Win rate” („—” bez ukończonych gier) i „Trafienia T20”.
 - Wykres formy: średnia z ukończonych legów w każdej z ostatnich 20 gier, dla tego samego filtra, z liniami siatki na okrągłych średnich i numerami gier na osi poziomej.
+- „Zamknięcia na double” pod wykresem formy: to samo co w rankingu, ale tylko zamknięcia tego gracza, z tym samym filtrem typu gier i okresem.
 - Bilans 1v1 z wybranym rywalem z ukończonych meczów 1v1.
 - Historia gier gracza.
-- Ten sam filtr „Okres” co w rankingu zawęża statystyki, wykres formy i bilans 1v1. Zmiana okresu zostawia wybranego rywala, a historia gier gracza zostaje pełna.
+- Ten sam filtr „Okres” co w rankingu zawęża statystyki, wykres formy, zamknięcia na double i bilans 1v1. Zmiana okresu zostawia wybranego rywala, a historia gier gracza zostaje pełna.
 
 ### `#/settings`: ustawienia
 

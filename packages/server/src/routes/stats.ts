@@ -1,4 +1,4 @@
-import { HeadToHeadQuery, OverallQuery, PlayerFormQuery, PlayerStatsQuery, RankingsQuery } from '@autoscore/schema';
+import { FinishingDoublesQuery, HeadToHeadQuery, OverallQuery, PlayerFormQuery, PlayerStatsQuery, RankingsQuery } from '@autoscore/schema';
 import type { FastifyInstance } from 'fastify';
 import { invalidRequest } from '../errors.js';
 import type { StatsService } from '../stats-service.js';
@@ -40,6 +40,14 @@ export function statsRoutes(app: FastifyInstance, stats: StatsService): void {
       throw invalidRequest(parsed.error.issues);
     }
     return stats.rankings(parsed.data.type, parsed.data.period);
+  });
+
+  app.get('/stats/finishing-doubles', async (request) => {
+    const parsed = FinishingDoublesQuery.safeParse(request.query);
+    if (!parsed.success) {
+      throw invalidRequest(parsed.error.issues);
+    }
+    return stats.finishingDoubles(parsed.data.type, parsed.data.period, parsed.data.playerId ?? null);
   });
 
   app.get('/stats/overall', async (request) => {
