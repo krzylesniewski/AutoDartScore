@@ -152,6 +152,15 @@ describe.each(routes)('$name with period', (route) => {
     expect(await count('30d')).toBe(0);
   });
 
+  it('counts today from midnight in Poland, not the last 24 hours', async () => {
+    now = Date.UTC(2026, 10, 15, 12, 0); // 13:00 w Polsce, więc północ była 13 godzin temu
+    const id = await playGame(13 * 3_600_000);
+    expect(await count('today')).toBe(1);
+    await backdateMatch(t.db, id, now - 13 * 3_600_000 - 1);
+    expect(await count('today')).toBe(0);
+    expect(await count('7d')).toBe(1);
+  });
+
   it('answers 200 with an empty result for a period without games', async () => {
     await playGame(31 * DAY_MS);
     route.empty(await getOk(`${route.path()}?period=30d`));
@@ -164,7 +173,7 @@ describe.each(routes)('$name with period', (route) => {
   });
 
   it('echoes the requested period, and all without the parameter', async () => {
-    for (const period of ['7d', '30d', 'all'] as const) {
+    for (const period of ['today', '7d', '30d', 'all'] as const) {
       expect(await getOk(`${route.path()}?period=${period}`)).toMatchObject({ period });
     }
     expect(await getOk(route.path())).toMatchObject({ period: 'all' });

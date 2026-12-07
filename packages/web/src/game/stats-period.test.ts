@@ -11,7 +11,7 @@ describe('readStatsPeriod', () => {
     expect(readStatsPeriod()).toBe('all');
   });
 
-  it.each(['7d', '30d', 'all'] as const)('gives the stored %s', (period) => {
+  it.each(['today', '7d', '30d', 'all'] as const)('gives the stored %s', (period) => {
     localStorage.setItem(STATS_PERIOD_STORAGE_KEY, period);
     expect(readStatsPeriod()).toBe(period);
   });

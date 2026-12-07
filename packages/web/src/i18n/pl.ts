@@ -56,6 +56,7 @@ function inTurns(count: number): string {
 
 // Dopełnienie po „Ranking graczy” i „Wszystkie gry”.
 const periodPhrase: Record<StatsPeriod, string> = {
+  today: 'z dzisiaj',
   '7d': 'z ostatnich 7 dni',
   '30d': 'z ostatnich 30 dni',
   all: 'z całej historii',
@@ -302,6 +303,7 @@ export const pl = {
   recordsRegion: 'Rekordy',
   noGamesInFilter: 'Brak gier w tym filtrze.',
   statsPeriod: 'Okres',
+  periodToday: 'Dzisiaj',
   period7d: '7 dni',
   period30d: '30 dni',
   periodAll: 'Cały czas',

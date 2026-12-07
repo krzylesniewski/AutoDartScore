@@ -13,10 +13,14 @@ export const StatsFilter = z.enum(['all', 'match', 'casual', 'practice', 'tourna
 export type StatsFilter = z.infer<typeof StatsFilter>;
 
 // Okres liczony wstecz od zegara serwera. Gra wchodzi, gdy createdAt >= teraz minus N dni. all nie ma granicy.
-export const StatsPeriod = z.enum(['7d', '30d', 'all']);
+// today to dzień kalendarzowy: od północy w strefie STATS_TIME_ZONE, a nie ostatnie 24 godziny.
+export const StatsPeriod = z.enum(['today', '7d', '30d', 'all']);
 export type StatsPeriod = z.infer<typeof StatsPeriod>;
 
-export const STATS_PERIOD_DAYS: Record<StatsPeriod, number | null> = { '7d': 7, '30d': 30, all: null };
+export const STATS_PERIOD_DAYS: Record<Exclude<StatsPeriod, 'today'>, number | null> = { '7d': 7, '30d': 30, all: null };
+
+// Strefa, w której zaczyna się „dzisiaj”. Aplikacja jest po polsku, a serwer może chodzić w UTC.
+export const STATS_TIME_ZONE = 'Europe/Warsaw';
 
 export const PlayerStatsQuery = z.object({
   type: StatsFilter.default('all'),

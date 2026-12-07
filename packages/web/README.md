@@ -146,7 +146,7 @@ Osiągnięcie meczu 1v1 (na przykład rekord tury albo najkrótszy leg) pokazuje
 - Czternaście kafelków z pierwszą piątką: „Win rate”, rekordowy leg, najwyższe zamknięcie, najkrótszy leg, najdłuższy wygrany leg, najwyższa tura z meczów 1v1, „Skuteczność na double” (od 10 rzutek na double) oraz trafienia T20, T19, T18, T5, T1, Bull (50) i Outer Bull (25).
 - Pod kafelkami „Zamknięcia na double” na całą szerokość: wszystkie double, którymi zapisani gracze zamykali legi w wybranym filtrze i okresie (`GET /stats/finishing-doubles`), od najczęstszego, np. „D20 4 razy”, „Bull 1 raz”, z liczbą zamknięć w rogu. Pasek za wierszem pokazuje liczbę względem pierwszego, a najczęstszy double ma złotą etykietę.
 - Filtr typu gier: „Wszystkie”, „Mecze 1v1”, „Turniej”, „Zabawa” i „Trening”. „Turniej” to tylko mecze 1v1 rozegrane w turniejach (`type=tournament`), a „Mecze 1v1” nadal je obejmuje.
-- Filtr „Okres”: „7 dni”, „30 dni” albo „Cały czas”, domyślnie „Cały czas”. Okres liczy się wstecz od zegara serwera, więc „7 dni” to ostatnie 7 dób, nie dni kalendarzowe.
+- Filtr „Okres”: „Dzisiaj”, „7 dni”, „30 dni” albo „Cały czas”, domyślnie „Cały czas”. „Dzisiaj” to gry od północy czasu polskiego. Pozostałe okresy liczą się wstecz od zegara serwera, więc „7 dni” to ostatnie 7 dób, nie dni kalendarzowe.
 - Podtytuł rankingu nazywa okres, np. „Ranking graczy z ostatnich 30 dni”.
 - Wybór okresu jest wspólny dla rankingu i karty gracza. Zostaje na urządzeniu w `localStorage` pod kluczem `autoscore.statsPeriod`.
 - „Win rate” liczy graczy z co najmniej 3 ukończonymi grami, a przy filtrze „Trening” pokazuje „Tylko mecze i zabawa”.

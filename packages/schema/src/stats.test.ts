@@ -493,7 +493,7 @@ describe('PlayerForm', () => {
 
 describe('StatsPeriod', () => {
   it('maps each period to its length in days', () => {
-    expect(StatsPeriod.options).toEqual(['7d', '30d', 'all']);
+    expect(StatsPeriod.options).toEqual(['today', '7d', '30d', 'all']);
     expect(STATS_PERIOD_DAYS).toEqual({ '7d': 7, '30d': 30, all: null });
   });
 
@@ -508,7 +508,7 @@ describe('StatsPeriod', () => {
       expect(query.parse({}).period).toBe('all');
     });
 
-    it.each(['7d', '30d', 'all'])('accepts the period %s', (period) => {
+    it.each(['today', '7d', '30d', 'all'])('accepts the period %s', (period) => {
       expect(query.parse({ period }).period).toBe(period);
     });
 
