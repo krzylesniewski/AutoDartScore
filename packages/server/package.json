@@ -14,14 +14,14 @@
     "@autoscore/schema": "workspace:*",
     "@autoscore/vision": "workspace:*",
     "@fastify/cors": "^11.4.3",
-    "@fastify/static": "^10.1.11",
-    "@fastify/websocket": "^11.3.7",
+    "@fastify/static": "^11.0.0",
+    "@fastify/websocket": "^11.3.8",
     "fastify": "^5.12.8",
     "jiti": "^2.7.0",
     "kysely": "^0.29.9"
   },
   "devDependencies": {
     "@types/ws": "^8.18.2",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   }
 }
