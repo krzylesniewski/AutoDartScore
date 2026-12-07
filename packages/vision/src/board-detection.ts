@@ -16,9 +16,13 @@ export interface BoardDetectionOptions {
   readonly minQuality?: number;
 }
 
+// twenty: sure, gdy jedna czerwona dwudziestka jest wyraźnie najbliżej góry obrazu. guess, gdy dwie są prawie tak samo blisko:
+// geometria tarczy jest wtedy pewna, a położenie 20 to lepszy z dwóch obrotów i trzeba je potwierdzić („20 nie tutaj”).
+export type TwentyCertainty = 'sure' | 'guess';
+
 export type BoardDetection =
-  | { status: 'found'; calibration: CameraCalibration; quality: number }
-  | { status: 'not_found'; reason: 'no_board' | 'partial' | 'ambiguous' };
+  | { status: 'found'; calibration: CameraCalibration; quality: number; twenty: TwentyCertainty }
+  | { status: 'not_found'; reason: 'no_board' | 'partial' };
 
 // Drut leży na granicy pól, więc kolorowe pole kończy się pół drutu przed promieniem z BOARD_RADII.
 const WIRE_HALF_WIDTH = 0.5;
@@ -58,7 +62,7 @@ const SINGLE_RADII = [30, 50, 70, 90, 125, 145] as const;
 const MIN_COLOR_ALTERNATION = 0.5;
 const MIN_SINGLE_ALTERNATION = 0.4;
 const MAX_PHASE_DISAGREEMENT = 3;
-// Dwie czerwone dwudziestki bliżej góry obrazu niż ten margines to dwa możliwe obroty.
+// Dwie czerwone dwudziestki bliżej góry obrazu niż ten margines to dwa możliwe obroty: wynik ma wtedy twenty: 'guess'.
 const AMBIGUOUS_MARGIN = 8;
 
 interface Ring {
@@ -108,11 +112,12 @@ export function detectBoard(frame: Frame, options: BoardDetectionOptions = {}): 
   if (!parsed.success) {
     return { status: 'not_found', reason: 'partial' };
   }
-  return { status: 'found', calibration: parsed.data, quality: outcome.quality };
+  return { status: 'found', calibration: parsed.data, quality: outcome.quality, twenty: outcome.twenty };
 }
 
 type Outcome =
-  { status: 'found'; points: readonly Point[]; quality: number } | { status: 'not_found'; reason: 'no_board' | 'partial' | 'ambiguous' };
+  | { status: 'found'; points: readonly Point[]; quality: number; twenty: TwentyCertainty }
+  | { status: 'not_found'; reason: 'no_board' | 'partial' };
 
 interface Image {
   readonly width: number;
@@ -340,11 +345,11 @@ function fitBoard(image: Image, ring: RingComponent, inner: RingComponent): Outc
   }
   const twenty = pickTwenty(model, phase.redCenter);
   if (twenty === null) {
-    return { status: 'not_found', reason: 'ambiguous' };
+    return { status: 'not_found', reason: 'no_board' };
   }
   const points: Point[] = [];
   for (const point of CALIBRATION_BOARD_POINTS) {
-    const angle = Math.atan2(point.x, point.y) * (180 / Math.PI) + twenty;
+    const angle = Math.atan2(point.x, point.y) * (180 / Math.PI) + twenty.angle;
     const mapped = project(model.toImage, polar(BOARD_RADII.doubleOuter / UNIT, angle));
     if (mapped === null) {
       return { status: 'not_found', reason: 'no_board' };
@@ -356,7 +361,7 @@ function fitBoard(image: Image, ring: RingComponent, inner: RingComponent): Outc
     return { status: 'not_found', reason: 'no_board' };
   }
   const quality = Math.min(clamp01(1 - rms / (2 * MAX_RMS_MM)), clamp01(phase.alternation), clamp01(coverage));
-  return { status: 'found', points, quality };
+  return { status: 'found', points, quality, twenty: twenty.sure ? 'sure' : 'guess' };
 }
 
 // Środek tarczy na obrazie to nie środek elipsy. Dwa współśrodkowe okręgi wyznaczają go jako wierzchołek
@@ -737,7 +742,9 @@ function darkness([r, g, b]: Vec3): number {
 }
 
 // 20 ma czerwone double i treble jak co drugie pole, a z nich 20 jest na górze obrazu.
-function pickTwenty(model: Model, redCenter: number): number | null {
+// Czerwona dwudziestka najbliżej góry obrazu. sure: false, gdy druga jest bliżej niż AMBIGUOUS_MARGIN, np. przy kamerze obróconej o pół pola.
+// null tylko wtedy, gdy rzutowanie się nie udało.
+function pickTwenty(model: Model, redCenter: number): { angle: number; sure: boolean } | null {
   const center = project(model.toImage, { x: 0, y: 0 });
   if (center === null) {
     return null;
@@ -754,10 +761,10 @@ function pickTwenty(model: Model, redCenter: number): number | null {
   }
   deviations.sort((a, b) => a.deviation - b.deviation);
   const [best, second] = deviations;
-  if (best === undefined || second === undefined || second.deviation - best.deviation < AMBIGUOUS_MARGIN) {
+  if (best === undefined) {
     return null;
   }
-  return best.angle;
+  return { angle: best.angle, sure: second === undefined || second.deviation - best.deviation >= AMBIGUOUS_MARGIN };
 }
 
 function sampleAt(image: Image, channel: Float32Array, model: Model, radius: number, angle: number): number | null {

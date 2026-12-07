@@ -10,6 +10,7 @@ import {
   fakeStream,
   fakeTrack,
   installMediaDevices,
+  type FakeTrack,
   installWakeLock,
   namedError,
   resetCameraGlobals,
@@ -942,6 +943,47 @@ describe('CameraScreen quick start', () => {
     calibrationGetReply = () => Promise.resolve(json(200, SAVED));
     fireEvent.click(screen.getByRole('button', { name: 'Dalej' }));
     expect(await screen.findByRole('button', { name: 'Zbieraj zdjęcia' })).toBeTruthy();
+  });
+
+  it('locks focus, exposure and white balance after a moment with a saved calibration and gives them back in the frame step', async () => {
+    calibrationGetReply = () => Promise.resolve(json(200, SAVED));
+    let settings: Record<string, unknown> = {
+      deviceId: 'main',
+      focusMode: 'continuous',
+      exposureMode: 'continuous',
+      whiteBalanceMode: 'continuous',
+    };
+    const track = {
+      ...fakeTrack(),
+      getSettings: () => settings,
+      getCapabilities: () => ({
+        focusMode: ['manual', 'continuous'],
+        exposureMode: ['manual', 'continuous'],
+        whiteBalanceMode: ['continuous'],
+      }),
+      applyConstraints: vi.fn(({ advanced }: { advanced: Record<string, unknown>[] }) => {
+        for (const set of advanced) {
+          if (set.whiteBalanceMode !== 'manual') {
+            settings = { ...settings, ...set };
+          }
+        }
+        return Promise.resolve();
+      }),
+    };
+    installMediaDevices(() => Promise.resolve(fakeStream(track as unknown as FakeTrack)));
+    renderScreen(null);
+    fireEvent.click(await screen.findByRole('button', { name: 'Kamera stoi jak ostatnio' }));
+    expect(
+      await screen.findByText('Zablokowane: ostrość, ekspozycja. Ta kamera nie pozwala zablokować: balansu bieli.', {}, { timeout: 4000 }),
+    ).toBeTruthy();
+    expect(track.applyConstraints).toHaveBeenCalledWith({ advanced: [{ focusMode: 'manual' }, { exposureMode: 'manual' }] });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Wstecz' }));
+    await vi.waitFor(() =>
+      expect(track.applyConstraints).toHaveBeenLastCalledWith({
+        advanced: [{ focusMode: 'continuous' }, { exposureMode: 'continuous' }, { whiteBalanceMode: 'continuous' }],
+      }),
+    );
   });
 
   it('shows the camera error and a retry in the calibration step when the camera fails', async () => {

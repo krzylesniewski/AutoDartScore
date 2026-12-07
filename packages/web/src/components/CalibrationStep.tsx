@@ -2,6 +2,7 @@ import type { CameraCalibration } from '@autoscore/schema';
 import { assessLighting, type Frame } from '@autoscore/vision';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { saveCameraCalibration } from '../api/client';
+import type { LockOutcome } from '../camera/camera-lock';
 import { calibrationShift } from '../camera/calibration-shift';
 import { draftFromCalibration, EMPTY_DRAFT, evaluateDraft, isEmptyDraft, type CalibrationDraft } from '../camera/calibration-steps';
 import { captureVideoFrame, type CapturedImage } from '../camera/capture-frame';
@@ -14,6 +15,7 @@ import { AutoCalibrationView } from './AutoCalibrationView';
 import { CalibrationChecklist } from './CalibrationChecklist';
 import { CalibrationEditor } from './CalibrationEditor';
 import { DartCheck } from './DartCheck';
+import { CameraLockNotice } from './CameraLockNotice';
 import { CameraIcon, CheckIcon, TargetIcon, WarningIcon } from './icons';
 import { Notice } from './Notice';
 
@@ -23,6 +25,8 @@ export interface CalibrationStepProps {
   // Zapisana kalibracja tej kamery, wczytana przez kreator. Zapis w tym kroku podaje nową przez onSaved.
   saved: CameraCalibration | null;
   onSaved: (calibration: CameraCalibration) => void;
+  // Stan blokady ostrości, ekspozycji i balansu bieli. null przed blokadą.
+  lock?: LockOutcome | null;
   token: string;
   screenMayDim: boolean;
   onCollect: (calibration: CameraCalibration) => void;
@@ -47,7 +51,7 @@ function fits(calibration: CameraCalibration | null, image: CapturedImage): cali
   return calibration !== null && calibration.imageWidth === image.width && calibration.imageHeight === image.height;
 }
 
-export function CalibrationStep({ stream, cameraId, saved, onSaved, token, screenMayDim, onCollect }: CalibrationStepProps) {
+export function CalibrationStep({ stream, cameraId, saved, onSaved, lock = null, token, screenMayDim, onCollect }: CalibrationStepProps) {
   const [mode, setMode] = useState<Mode>('auto');
   const [editor, setEditor] = useState<Editor>({ still: null, draft: EMPTY_DRAFT, light: null });
   const [retaking, setRetaking] = useState(false);
@@ -244,6 +248,7 @@ export function CalibrationStep({ stream, cameraId, saved, onSaved, token, scree
         {saveStatus}
         {shiftNotice}
         {collectButton}
+        {lock && <CameraLockNotice lock={lock} />}
         {dimNotice}
       </div>
     );
@@ -265,6 +270,7 @@ export function CalibrationStep({ stream, cameraId, saved, onSaved, token, scree
         </div>
         {captureFailed && <Notice text={pl.calibrationCaptureFailed} />}
         {collectButton}
+        {lock && <CameraLockNotice lock={lock} />}
         {dimNotice}
       </div>
     );
@@ -291,6 +297,7 @@ export function CalibrationStep({ stream, cameraId, saved, onSaved, token, scree
       </div>
       {saveStatus}
       {collectButton}
+      {lock && <CameraLockNotice lock={lock} />}
       {dimNotice}
     </div>
   );

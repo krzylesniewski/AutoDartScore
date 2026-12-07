@@ -66,6 +66,44 @@ describe('detectBoard on SYNTHETIC_SCENES', () => {
     }
   });
 
+  it('is sure about the 20 on every clean board', () => {
+    for (const outcome of group('clean')) {
+      expect(outcome.detection.status === 'found' && outcome.detection.twenty, outcome.scene.name).toBe('sure');
+    }
+  });
+
+  it('finds the board with a guessed 20 when the camera is rolled so two red 20s are equally high', () => {
+    for (const side of ['left', 'right'] as const) {
+      const render = renderBoardScene({
+        name: `rolled-15-${side}`,
+        group: 'clean',
+        width: 960,
+        height: 540,
+        viewingAngle: 45,
+        side,
+        roll: 15,
+        span: 0.65,
+      });
+      const detection = detectBoard(render.frame);
+      if (detection.status !== 'found') {
+        throw new Error(`rolled-15-${side}: ${detection.reason}`);
+      }
+      expect(detection.twenty, side).toBe('guess');
+      // Geometria jest pewna: jeden z obrotów o całe pola pokrywa się ze wzorcem.
+      const best = Math.min(
+        ...Array.from(
+          { length: 20 },
+          (_, segments) =>
+            calibrationErrorMm(
+              render.calibration,
+              segments === 0 ? detection.calibration : rotateCalibration(detection.calibration, segments),
+            ).maxMm,
+        ),
+      );
+      expect(best, side).toBeLessThanOrEqual(3);
+    }
+  });
+
   it('finds at least 9 of 10 degraded boards, each with the right 20 and max ≤ 5 mm', () => {
     const degraded = group('degraded');
     const hits = degraded.filter((outcome) => outcome.detection.status === 'found');

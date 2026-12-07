@@ -13,7 +13,7 @@ const CALIBRATION: CameraCalibration = {
 };
 const OK: LightingAssessment = { status: 'ok', meanLuminance: 120, clippedFraction: 0 };
 const DARK: LightingAssessment = { status: 'dark', meanLuminance: 30, clippedFraction: 0 };
-const FOUND: AutoDetection = { detection: { status: 'found', calibration: CALIBRATION, quality: 0.9 }, lighting: OK };
+const FOUND: AutoDetection = { detection: { status: 'found', calibration: CALIBRATION, quality: 0.9, twenty: 'sure' }, lighting: OK };
 const MISSING: AutoDetection = { detection: { status: 'not_found', reason: 'no_board' }, lighting: DARK };
 
 interface FakeRunner extends BoardDetectionRunner {
@@ -118,11 +118,44 @@ describe('useAutoCalibration', () => {
     await runner.resolve({ detection: { status: 'not_found', reason: 'partial' }, lighting: OK });
     expect(result.current.miss).toBe('partial');
     tick(AUTO_CALIBRATION_SAMPLE_MS);
-    await runner.resolve({ detection: { status: 'not_found', reason: 'ambiguous' }, lighting: OK });
-    expect(result.current.miss).toBe('ambiguous');
+    await runner.resolve({ detection: { status: 'not_found', reason: 'no_board' }, lighting: OK });
+    expect(result.current.miss).toBe('no_board');
     tick(AUTO_CALIBRATION_SAMPLE_MS);
     await runner.resolve(FOUND);
     expect(result.current.miss).toBeNull();
+    expect(result.current.twenty).toBe('sure');
+  });
+
+  it('keeps the rotation of the previous result while the 20 is only guessed', async () => {
+    const runner = fakeRunner();
+    const { result } = setup(runner);
+    tick(AUTO_CALIBRATION_SAMPLE_MS);
+    await runner.resolve({ detection: { ...FOUND.detection, twenty: 'guess' } as AutoDetection['detection'], lighting: OK });
+    expect(result.current.twenty).toBe('guess');
+    const first = result.current.result?.status === 'valid' ? result.current.result.calibration : null;
+    expect(first).toEqual(CALIBRATION);
+    // Następna próbka zgaduje drugie z dwóch możliwych 20, dwa pola dalej. Siatka zostaje przy pierwszym.
+    tick(AUTO_CALIBRATION_SAMPLE_MS);
+    await runner.resolve({
+      detection: { status: 'found', calibration: rotateCalibration(CALIBRATION, 2), quality: 0.9, twenty: 'guess' },
+      lighting: OK,
+    });
+    const second = result.current.result?.status === 'valid' ? result.current.result.calibration : null;
+    second?.points.forEach((point, index) => {
+      expect(point.x).toBeCloseTo(CALIBRATION.points[index]?.x ?? NaN, 3);
+      expect(point.y).toBeCloseTo(CALIBRATION.points[index]?.y ?? NaN, 3);
+    });
+  });
+
+  it('follows the detector when it is sure about the 20', async () => {
+    const runner = fakeRunner();
+    const { result } = setup(runner);
+    tick(AUTO_CALIBRATION_SAMPLE_MS);
+    await runner.resolve(FOUND);
+    tick(AUTO_CALIBRATION_SAMPLE_MS);
+    const rotated = rotateCalibration(CALIBRATION, 2);
+    await runner.resolve({ detection: { status: 'found', calibration: rotated, quality: 0.9, twenty: 'sure' }, lighting: OK });
+    expect(result.current.result?.status === 'valid' && result.current.result.calibration).toEqual(rotated);
   });
 
   it('becomes lost after the give-up time without any board from the start', () => {

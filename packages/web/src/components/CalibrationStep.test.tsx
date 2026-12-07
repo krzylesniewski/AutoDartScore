@@ -29,7 +29,7 @@ const CALIBRATION: CameraCalibration = {
 };
 const OK: LightingAssessment = { status: 'ok', meanLuminance: 120, clippedFraction: 0 };
 const DARK: LightingAssessment = { status: 'dark', meanLuminance: 30, clippedFraction: 0 };
-const FOUND: AutoDetection = { detection: { status: 'found', calibration: CALIBRATION, quality: 0.9 }, lighting: OK };
+const FOUND: AutoDetection = { detection: { status: 'found', calibration: CALIBRATION, quality: 0.9, twenty: 'sure' }, lighting: OK };
 const MISSING: AutoDetection = { detection: { status: 'not_found', reason: 'no_board' }, lighting: OK };
 
 // Każda próbka dostaje to, co jest w outcome w chwili wywołania.
@@ -195,14 +195,6 @@ describe('CalibrationStep automatic mode', () => {
         'Wiadomo, gdzie jest 20–sprawdzę, gdy punkty wyżej będą OK',
       ],
     ],
-    [
-      'ambiguous',
-      [
-        'Tarcza w obrazieOKw normie',
-        'Cała tarcza w kadrzeOKw normie',
-        'Wiadomo, gdzie jest 20NOKnie wiem, gdzie jest 20: ustaw kamerę tak, żeby 20 było u góry obrazu',
-      ],
-    ],
   ] as const)('marks the checks for a %s board', async (reason, rows) => {
     outcome = { detection: { status: 'not_found', reason }, lighting: OK };
     renderStep();
@@ -212,6 +204,26 @@ describe('CalibrationStep automatic mode', () => {
       .getAllByRole('listitem')
       .map((row) => row.textContent);
     expect(shown).toEqual([...rows, 'ŚwiatłoOKw normie']);
+  });
+
+  it('asks to check the numbers when the 20 is only guessed, until the player rotates them', async () => {
+    renderStep();
+    outcome = { detection: { status: 'found', calibration: CALIBRATION, quality: 0.9, twenty: 'guess' }, lighting: OK };
+    await advance(AUTO_CALIBRATION_SAMPLE_MS);
+    expect(screen.getByText('Tarcza znaleziona')).toBeTruthy();
+    const list = screen.getByRole('list', { name: 'Co widzi kamera' });
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((row) => row.textContent),
+    ).toEqual([
+      'Tarcza w obrazieOKw normie',
+      'Cała tarcza w kadrzeOKw normie',
+      'Wiadomo, gdzie jest 20?zgaduję: sprawdź numery na siatce, a jeśli 20 nie jest na swoim miejscu, naciśnij „20 nie tutaj”',
+    ]);
+    expect(button('Zapisz ustawienie').disabled).toBe(false);
+    fireEvent.click(button('20 nie tutaj'));
+    expect(screen.queryByRole('list', { name: 'Co widzi kamera' })).toBeNull();
   });
 
   it('hides the search list once the board is found', async () => {

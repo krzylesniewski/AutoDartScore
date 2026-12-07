@@ -1,5 +1,6 @@
 import type { CameraCalibration } from '@autoscore/schema';
 import { useState, type ReactNode } from 'react';
+import { useCameraLock } from '../camera/use-camera-lock';
 import { useCameraStream } from '../camera/use-camera-stream';
 import { useCameraZoom } from '../camera/use-camera-zoom';
 import { useSavedCalibration } from '../camera/use-saved-calibration';
@@ -33,6 +34,12 @@ export function CameraWizardSteps({ token, cameraId, linkNotice }: CameraWizardS
   const screenMayDim = useWakeLock(live !== null);
   const zoom = useCameraZoom(live);
   const { saved, setSaved } = useSavedCalibration(cameraId, token, step === CALIBRATION_STEP);
+  // Po zapisanej kalibracji ostrość, ekspozycja i balans bieli stoją w miejscu, także w trybie pracy.
+  // W kroku „Kadr” wracają do automatu, bo tam kamerę się ustawia.
+  const lock = useCameraLock(
+    live?.getVideoTracks()[0] ?? null,
+    live !== null && saved !== null && (step === CALIBRATION_STEP || collecting !== null),
+  );
 
   // Tryb pracy zastępuje kroki, ale zostaje w tym komponencie, żeby mieć ten sam strumień i tę samą blokadę wygaszania.
   if (collecting !== null && cameraId !== null) {
@@ -123,6 +130,7 @@ export function CameraWizardSteps({ token, cameraId, linkNotice }: CameraWizardS
               cameraId={cameraId}
               saved={saved}
               onSaved={setSaved}
+              lock={lock}
               token={token}
               screenMayDim={screenMayDim}
               onCollect={setCollecting}
