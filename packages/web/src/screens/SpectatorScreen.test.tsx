@@ -55,13 +55,16 @@ describe('SpectatorScreen', () => {
     render(<SpectatorScreen />);
     const link = await screen.findByRole('link', { name: /Anna/ });
     expect(link.getAttribute('href')).toBe('#/spectator/m1');
-    expect(within(link).getByText('Mecz 1v1 · 501 · do 2 wygranych legów')).toBeTruthy();
-    expect(within(link).getByText('rzuca').closest('li')?.textContent).toContain('Bartek');
-    expect(within(link).getByText('legi 1 z 2')).toBeTruthy();
+    expect(within(link).getByText('Mecz 1v1 · 501 · bo3')).toBeTruthy();
+    expect(within(link).getByText('Leg 2')).toBeTruthy();
+    expect(within(link).getByText('rzuca teraz · legi 0').closest('li')?.textContent).toContain('Bartek');
+    expect(within(link).getByText('legi 1').closest('li')?.textContent).toContain('Anna');
     expect(within(link).getByText('121')).toBeTruthy();
-    expect(within(link).getByText(/^start \d\d:\d\d$/)).toBeTruthy();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Teraz grają');
-    expect(screen.getByText('podgląd publiczny')).toBeTruthy();
+    expect(within(link).getByText(/^Od \d\d:\d\d · ostatni rzut /)).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Na żywo');
+    expect(screen.getByText('1 gra w trakcie · odświeża się samo')).toBeTruthy();
+    expect(screen.getByText('Kibic')).toBeTruthy();
+    expect(screen.queryByText('podgląd publiczny')).toBeNull();
     expect(requests[0]?.url).toBe('/api/public/live');
     expect(new Headers(requests[0]?.init?.headers).get('authorization')).toBeNull();
   });
@@ -86,23 +89,40 @@ describe('SpectatorScreen', () => {
       });
     render(<SpectatorScreen />);
     const links = await screen.findAllByRole('link');
-    expect(within(links[0]!).getByText('Zabawa · 501')).toBeTruthy();
-    expect(within(links[0]!).getByText('1. miejsce')).toBeTruthy();
-    expect(within(links[0]!).getByText('czeka na pierwszą rzutkę')).toBeTruthy();
-    expect(within(links[1]!).getByText('Finał · 501 · do 2 wygranych legów')).toBeTruthy();
+    expect(within(links[0]!).getByText('Zabawa · 501 · 3 graczy')).toBeTruthy();
+    expect(within(links[0]!).queryByText(/^Leg/)).toBeNull();
+    expect(within(links[0]!).getByText('1. miejsce').closest('li')?.textContent).toContain('Anna');
+    expect(within(links[0]!).getByText('Czeka na pierwszą rzutkę')).toBeTruthy();
+    expect(within(links[1]!).getByText('Finał · 501 · bo3')).toBeTruthy();
+    expect(screen.getByText('2 gry w trakcie · odświeża się samo')).toBeTruthy();
+  });
+
+  it('says right after a throw that the last one was a moment ago', async () => {
+    reply = () => json(200, { matches: [item({ lastActivityAt: new Date().toISOString() })] });
+    render(<SpectatorScreen />);
+    const link = await screen.findByRole('link', { name: /Anna/ });
+    expect(within(link).getByText(/ostatni rzut przed chwilą$/)).toBeTruthy();
+  });
+
+  it('counts the minutes since the last throw', async () => {
+    reply = () => json(200, { matches: [item({ lastActivityAt: new Date(Date.now() - 7 * 60_000 - 1000).toISOString() })] });
+    render(<SpectatorScreen />);
+    const link = await screen.findByRole('link', { name: /Anna/ });
+    expect(within(link).getByText(/ostatni rzut 7 min temu$/)).toBeTruthy();
   });
 
   it('says nobody plays and picks up a new game on the next poll', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     reply = () => json(200, { matches: [] });
     render(<SpectatorScreen />);
-    expect(await screen.findByText('Teraz nikt nie gra.')).toBeTruthy();
+    expect(await screen.findByText('Teraz nikt nie gra')).toBeTruthy();
+    expect(screen.getByText(/Nie trzeba odświeżać strony/)).toBeTruthy();
     reply = () => json(200, { matches: [item()] });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(SPECTATOR_LIST_POLL_MS);
     });
     expect(screen.getByRole('link', { name: /Anna/ })).toBeTruthy();
-    expect(screen.queryByText('Teraz nikt nie gra.')).toBeNull();
+    expect(screen.queryByText('Teraz nikt nie gra')).toBeNull();
   });
 
   it('shows an error when the list cannot be loaded', async () => {

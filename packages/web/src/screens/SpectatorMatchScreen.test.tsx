@@ -90,41 +90,90 @@ async function renderPage(): Promise<void> {
 describe('SpectatorMatchScreen', () => {
   it('shows the board with the open turn of the player throwing now', async () => {
     await renderPage();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Anna vs Bartek');
-    expect(screen.getByText('Mecz 1v1 · 301 · do 2 wygranych legów · Leg 2')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Anna kontra Bartek');
+    expect(screen.getByText('Mecz 1v1 · 301 · double-out · best of 3')).toBeTruthy();
+    expect(screen.getByText('Na żywo')).toBeTruthy();
     const throwing = screen.getAllByText('rzuca')[0]!.closest('li')!;
     expect(within(throwing).getByText('Anna')).toBeTruthy();
     expect(within(throwing).getByText('241')).toBeTruthy();
-    expect(within(throwing).getByText('legi 1 z 2')).toBeTruthy();
+    expect(throwing.textContent).toContain('legi 1');
+    const waiting = screen.getAllByText('czeka')[0]!.closest('li')!;
+    expect(within(waiting).getByText('Bartek')).toBeTruthy();
+    const turn = screen.getByRole('region', { name: 'Bieżąca tura' });
+    expect(within(turn).getByText('Anna · rzutka 3 z 3')).toBeTruthy();
+    expect(within(turn).getByText('Suma 65')).toBeTruthy();
     expect(
-      within(throwing)
-        .getAllByText(/^(T20|5|—)$/)
-        .map((node) => node.textContent),
-    ).toEqual(['T20', '5', '—']);
-    expect(within(throwing).getByText('65 pkt')).toBeTruthy();
+      within(turn)
+        .getAllByRole('listitem')
+        .map((slot) => slot.textContent),
+    ).toEqual(['T20', 'S5', 'teraz']);
+    expect(within(turn).getByText('Zostało 241')).toBeTruthy();
     expect(requests[0]?.url).toBe('/api/public/live/m1');
   });
 
-  it('shows who threw what in the current leg, newest round first, with the bust and the open turn', async () => {
+  it('suggests the checkout route when the player throwing can finish', async () => {
+    reply = () =>
+      json(
+        200,
+        liveMatch({
+          match: publicMatch(
+            snapshot({
+              id: 'm1',
+              startingScore: 301,
+              legsToWin: 2,
+              currentPlayerId: 'p1',
+              players: [player('p1', 'Anna', { legsWon: 1, remaining: 8 }), player('p2', 'Bartek', { legsWon: 0, remaining: 121 })],
+            }),
+          ),
+          currentDarts: [{ segment: 8, multiplier: 1 }],
+        }),
+      );
+    await renderPage();
+    const turn = screen.getByRole('region', { name: 'Bieżąca tura' });
+    expect(within(turn).getByText('Anna · rzutka 2 z 3')).toBeTruthy();
+    expect(within(turn).getByText('Zostało 8 · zamknięcie: D4')).toBeTruthy();
+  });
+
+  it('shows who threw what in the current leg, oldest round first, with the bust and the open turn last', async () => {
     await renderPage();
     const table = screen.getByRole('table', { name: 'Kto co rzucił' });
     const rows = within(table).getAllByRole('row').slice(1);
-    expect(rows.map((row) => within(row).getByRole('rowheader').textContent)).toEqual(['kolejka 22', 'kolejka 11']);
+    expect(rows.map((row) => within(row).getByRole('rowheader').textContent)).toEqual(['kolejka 11', 'kolejka 22']);
+    expect(rows[0]?.textContent).toContain('T20 · Miss · Miss');
+    expect(rows[0]?.textContent).toContain('zostaje 241');
+    expect(rows[0]?.textContent).toContain('180');
+    expect(rows[1]?.textContent).toContain('T20 · S5 · …');
+    expect(rows[1]?.textContent).toContain('w trakcie');
+    expect(rows[1]?.textContent).toContain('Bust');
+    expect(screen.getByRole('button', { name: 'Leg 2 · teraz' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('marks the waiting player in the open round', async () => {
+    reply = () =>
+      json(
+        200,
+        liveMatch({
+          legs: [liveMatch().legs[0]!, { legIndex: 1, winnerId: null, turns: [] }],
+          currentDarts: [T20],
+        }),
+      );
+    await renderPage();
+    const table = screen.getByRole('table', { name: 'Kto co rzucił' });
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(1);
     expect(rows[0]?.textContent).toContain('w trakcie');
-    expect(rows[0]?.textContent).toContain('Bust');
-    expect(rows[1]?.textContent).toContain('180');
-    expect(rows[1]?.textContent).toContain('zostaje 241');
-    expect(screen.getByRole('button', { name: /Leg 2/ }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(rows[0]!).getByText('czeka')).toBeTruthy();
   });
 
   it('switches to a finished leg and marks its checkout', async () => {
     await renderPage();
-    fireEvent.click(screen.getByRole('button', { name: /Leg 1/ }));
-    expect(screen.getByRole('button', { name: /Leg 1/ }).textContent).toContain('wygrał Anna');
+    fireEvent.click(screen.getByRole('button', { name: 'Leg 1 · Anna D16' }));
+    expect(screen.getByRole('button', { name: 'Leg 1 · Anna D16' }).getAttribute('aria-pressed')).toBe('true');
     const table = screen.getByRole('table', { name: 'Kto co rzucił' });
     expect(within(table).getByText('zamknięcie')).toBeTruthy();
     expect(within(table).queryByText('w trakcie')).toBeNull();
-    expect(within(table).getByText('D16')).toBeTruthy();
+    expect(within(table).getByText('T20 · T17 · D16')).toBeTruthy();
+    expect(screen.getByRole('img', { name: /Wykres pozostałego wyniku w legu 1: Anna z 301 do 0, Bartek z 301 do 301/ })).toBeTruthy();
   });
 
   it('shows the match stats of every player', async () => {
@@ -135,6 +184,8 @@ describe('SpectatorMatchScreen', () => {
     expect(row('Rzutki')).toBe('Rzutki98');
     expect(row('Najwyższa tura')).toBe('Najwyższa tura180180');
     expect(row('Najwyższe zamknięcie')).toBe('Najwyższe zamknięcie143—');
+    expect(row('180 · 140+ · 100+')).toBe('180 · 140+ · 100+0 · 0 · 00 · 0 · 0');
+    expect(screen.getByText('Z zamkniętych tur całego meczu · odświeża się co 3 s')).toBeTruthy();
   });
 
   it('shows the winner banner after the last dart', async () => {
@@ -157,8 +208,10 @@ describe('SpectatorMatchScreen', () => {
         }),
       );
     await renderPage();
-    expect(screen.getByRole('status').textContent).toBe('Wygrywa Anna!');
+    expect(screen.getByRole('status').textContent).toBe('Wygrywa Anna');
     expect(screen.queryByText('rzuca')).toBeNull();
+    expect(screen.getByText('Koniec')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Bieżąca tura' })).toBeNull();
   });
 
   it('says the match is gone on 404 and links back to the list', async () => {

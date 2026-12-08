@@ -478,7 +478,7 @@ describe('public routes', () => {
     window.location.hash = '#/spectator';
     render(<App />);
     // Leniwy ekran przy pełnym przebiegu testów wczytuje się dłużej niż domyślna sekunda.
-    expect(await screen.findByText('Teraz nikt nie gra.', {}, { timeout: 5000 })).toBeTruthy();
+    expect(await screen.findByText('Teraz nikt nie gra', {}, { timeout: 5000 })).toBeTruthy();
     expect(screen.queryByRole('navigation', { name: 'Główna nawigacja' })).toBeNull();
     expect(screen.queryByLabelText('Hasło')).toBeNull();
     expect(stageLight()).toBe('list');

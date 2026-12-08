@@ -1,8 +1,9 @@
-import type { LegTurn, MatchSummaryPlayer, PublicMatchPlayer, SpectatorLeg, MatchSummary } from '@autoscore/schema';
+import type { LegTurn, MatchSummary, MatchSummaryPlayer, PublicMatchPlayer, SpectatorLeg } from '@autoscore/schema';
 import { useId } from 'react';
-import { formatAverage, formatDoubles, formatNumber } from '../game/format-stat';
+import { NO_VALUE, formatAverage, formatNumber } from '../game/format-stat';
 import { highestTurn } from '../game/spectator-rounds';
 import { pl } from '../i18n/pl';
+import { spectatorLabelClass } from './SpectatorBits';
 
 export interface SpectatorStatsTableProps {
   players: readonly PublicMatchPlayer[];
@@ -15,15 +16,21 @@ interface StatRow {
   text(line: MatchSummaryPlayer, turns: readonly LegTurn[]): string;
 }
 
+// Skuteczność na double z liczbą trafień, np. „1/4 · 25%”.
+export function doublesText(line: Pick<MatchSummaryPlayer, 'doublesHit' | 'doubleAttempts' | 'doublesPercent'>): string {
+  if (line.doublesPercent === null) {
+    return NO_VALUE;
+  }
+  return `${line.doublesHit}/${line.doubleAttempts} · ${Math.round(line.doublesPercent)}%`;
+}
+
 const ROWS: readonly StatRow[] = [
-  { label: pl.statAverage, text: (line) => formatAverage(line.average) },
+  { label: pl.spectatorAverage, text: (line) => formatAverage(line.average) },
   { label: pl.statFirst9, text: (line) => formatAverage(line.first9Average) },
   { label: pl.spectatorDarts, text: (line) => String(line.dartsThrown) },
   { label: pl.spectatorHighestTurn, text: (line, turns) => formatNumber(highestTurn(turns, line.playerId)) },
-  { label: pl.stat180, text: (line) => String(line.scores180) },
-  { label: pl.stat140, text: (line) => String(line.scores140) },
-  { label: pl.stat100, text: (line) => String(line.scores100) },
-  { label: pl.statDoubles, text: (line) => formatDoubles(line) },
+  { label: pl.spectatorBigScores, text: (line) => `${line.scores180} · ${line.scores140} · ${line.scores100}` },
+  { label: pl.spectatorDoubles, text: (line) => doublesText(line) },
   { label: pl.statHighestCheckout, text: (line) => formatNumber(line.highestCheckout) },
 ];
 
@@ -33,19 +40,19 @@ export function SpectatorStatsTable({ players, summary, legs }: SpectatorStatsTa
   const turns = legs.flatMap((leg) => leg.turns);
   const lines = players.map((player) => summary.players.find((line) => line.playerId === player.id));
   return (
-    <section aria-labelledby={titleId} className="sc-panel min-w-0 gap-3 px-3 py-4 sm:px-5.5">
-      <h2 id={titleId} className="font-display text-[26px] leading-tight font-extrabold">
+    <section aria-labelledby={titleId} className="sc-panel min-w-0 gap-2 p-4 lg:px-4.5">
+      <h2 id={titleId} className="font-display text-2xl leading-tight font-extrabold">
         {pl.spectatorStats}
       </h2>
       <div role="region" aria-labelledby={titleId} tabIndex={0} className="max-w-full overflow-x-auto">
-        <table aria-labelledby={titleId} className="w-full border-collapse">
+        <table aria-labelledby={titleId} className="w-full border-collapse tabular-nums">
           <thead>
-            <tr>
-              <th scope="col" className="sr-only">
-                {pl.spectatorStat}
+            <tr className={spectatorLabelClass}>
+              <th scope="col" className="py-1.5 text-left font-bold">
+                <span className="sr-only">{pl.spectatorStat}</span>
               </th>
               {players.map((player) => (
-                <th key={player.id} scope="col" className="max-w-0 truncate px-2 pb-2 text-right font-display text-lg font-bold">
+                <th key={player.id} scope="col" className="max-w-0 truncate py-1.5 pl-2 text-right font-bold">
                   {player.name}
                 </th>
               ))}
@@ -53,13 +60,16 @@ export function SpectatorStatsTable({ players, summary, legs }: SpectatorStatsTa
           </thead>
           <tbody>
             {ROWS.map((row) => (
-              <tr key={row.label} className="border-t border-(--color-border-subtle)">
-                <th scope="row" className="py-2 pr-2 text-left text-[15px] font-normal text-(--color-text-sub)">
+              <tr key={row.label} className="border-t border-(--color-border)">
+                <th scope="row" className="py-2 pr-2 text-left text-sm font-medium text-(--color-text-sub) lg:py-1.5">
                   {row.label}
                 </th>
                 {lines.map((line, index) => (
-                  <td key={players[index]?.id ?? index} className="px-2 py-2 text-right font-display text-xl font-bold tabular-nums">
-                    {line === undefined ? '—' : row.text(line, turns)}
+                  <td
+                    key={players[index]?.id ?? index}
+                    className={`py-2 pl-2 text-right font-display font-extrabold whitespace-nowrap lg:py-1.5 ${players.length > 2 ? 'text-lg' : 'text-xl'}`}
+                  >
+                    {line === undefined ? NO_VALUE : row.text(line, turns)}
                   </td>
                 ))}
               </tr>
@@ -67,6 +77,7 @@ export function SpectatorStatsTable({ players, summary, legs }: SpectatorStatsTa
           </tbody>
         </table>
       </div>
+      <p className="text-[13px] text-(--color-text-muted)">{pl.spectatorStatsHint}</p>
     </section>
   );
 }

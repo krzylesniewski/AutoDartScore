@@ -1,5 +1,5 @@
 import { hitPoints } from '@autoscore/engine';
-import type { Hit, LegTurn } from '@autoscore/schema';
+import type { Hit, LegTurn, SpectatorLeg } from '@autoscore/schema';
 
 export interface SpectatorCell {
   readonly darts: readonly Hit[];
@@ -21,7 +21,7 @@ export interface OpenTurn {
 }
 
 // Kolejka to n-ta tura gracza w legu, więc gracz, który w zabawie już skończył, ma po prostu puste komórki.
-// Najnowsza kolejka idzie na górę: na telefonie i na TV ostatnia tura jest widoczna bez przewijania.
+// Kolejki idą od góry jak na kredowej tablicy, otwarta tura jest w ostatniej.
 export function spectatorRounds(turns: readonly LegTurn[], playerIds: readonly string[], open: OpenTurn | null): SpectatorRound[] {
   const columns = new Map(playerIds.map((playerId, index) => [playerId, index]));
   const counts = playerIds.map(() => 0);
@@ -52,7 +52,7 @@ export function spectatorRounds(turns: readonly LegTurn[], playerIds: readonly s
     const points = open.darts.reduce((sum, dart) => sum + hitPoints(dart), 0);
     place(open.playerId, { darts: open.darts, points, remainingAfter: null, bust: false, checkout: false, open: true });
   }
-  return rounds.map((cells, index) => ({ round: index + 1, cells })).reverse();
+  return rounds.map((cells, index) => ({ round: index + 1, cells }));
 }
 
 // Najwyższa tura gracza ze wszystkich zamkniętych tur, bez bustów. null, gdy gracz jeszcze nie rzucał.
@@ -64,4 +64,29 @@ export function highestTurn(turns: readonly LegTurn[], playerId: string): number
     }
   }
   return best;
+}
+
+// Rzutka, którą zwycięzca zamknął leg, np. D16. null w legu bez zwycięzcy.
+export function legCheckoutDart(leg: SpectatorLeg): Hit | null {
+  if (leg.winnerId === null) {
+    return null;
+  }
+  const closing = leg.turns.findLast((turn) => turn.playerId === leg.winnerId && !turn.bust && turn.remainingAfter === 0);
+  return closing?.darts.at(-1) ?? null;
+}
+
+export interface RemainingSeries {
+  readonly playerId: string;
+  readonly points: readonly number[]; // wynik na starcie, potem po każdej zamkniętej turze gracza
+}
+
+// Pozostały wynik każdego gracza po kolejnych kolejkach lega, do wykresu. Bust zostawia wynik bez zmian.
+export function remainingSeries(turns: readonly LegTurn[], playerIds: readonly string[], startingScore: number): RemainingSeries[] {
+  return playerIds.map((playerId) => ({
+    playerId,
+    points: [
+      startingScore,
+      ...turns.flatMap((turn) => (turn.playerId === playerId && turn.remainingAfter !== null ? [turn.remainingAfter] : [])),
+    ],
+  }));
 }
