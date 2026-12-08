@@ -27,14 +27,15 @@ test('a spectator opens /spectator without a password and watches who threw what
   await card.click();
 
   await expect(page).toHaveURL(new RegExp(`#/spectator/${match.id}$`));
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${anna.name} vs ${bartek.name}`);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${anna.name} kontra ${bartek.name}`);
   const rounds = page.getByRole('table', { name: 'Kto co rzucił' });
-  await expect(rounds.getByText('T19')).toBeVisible();
+  await expect(rounds.getByText(/T20 · T19 · S5/)).toBeVisible();
+  await expect(page.getByText('Na żywo')).toBeVisible();
   await expect(rounds.getByText('w trakcie')).toBeVisible();
   await expect(page.getByRole('table', { name: 'Statystyki meczu' })).toBeVisible();
   await expectNoHorizontalScroll(page);
 
   // Następna rzutka pojawia się sama, bez przeładowania.
   await postThrowsByApi(request, token, match.id, [{ segment: 25, multiplier: 2 }]);
-  await expect(rounds.getByText('Bull')).toBeVisible({ timeout: 10_000 });
+  await expect(rounds.getByText(/S1 · Bull/)).toBeVisible({ timeout: 10_000 });
 });

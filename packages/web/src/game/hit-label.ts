@@ -16,3 +16,8 @@ export function hitLabel(hit: Hit): string {
   }
   return String(hit.segment);
 }
+
+// Etykieta z literą także dla singla (S20), jak na tablicy kibica, gdzie rzutki stoją w jednym wierszu.
+export function fullHitLabel(hit: Hit): string {
+  return hit.multiplier === 1 && hit.segment !== BULL_SEGMENT ? `S${hit.segment}` : hitLabel(hit);
+}

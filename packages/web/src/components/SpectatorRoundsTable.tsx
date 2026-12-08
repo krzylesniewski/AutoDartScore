@@ -1,118 +1,187 @@
 import type { PublicMatchPlayer, SpectatorLeg } from '@autoscore/schema';
-import { useId, useState } from 'react';
-import { hitLabel } from '../game/hit-label';
-import { spectatorRounds, type OpenTurn, type SpectatorCell } from '../game/spectator-rounds';
+import { useId } from 'react';
+import { fullHitLabel } from '../game/hit-label';
+import { legCheckoutDart, spectatorRounds, type OpenTurn, type SpectatorCell } from '../game/spectator-rounds';
 import { pl } from '../i18n/pl';
-import { BustIcon, ThrowingIcon, TrophyIcon } from './icons';
+import { spectatorLabelClass } from './SpectatorBits';
+import { BustIcon, TrophyIcon } from './icons';
 
-export interface SpectatorRoundsTableProps {
+export interface SpectatorLegSwitchProps {
   legs: readonly SpectatorLeg[];
   players: readonly PublicMatchPlayer[];
-  open: OpenTurn | null; // otwarta tura bieżącego lega
+  selected: number; // legIndex
+  live: boolean; // ostatni leg jeszcze trwa
+  onSelect(legIndex: number): void;
 }
 
-const headClass = 'px-2 pb-2 text-left font-display text-[15px] font-bold tracking-[0.1em] text-(--color-text-muted) uppercase';
-
-function TurnCell({ cell }: { cell: SpectatorCell | null }) {
-  if (cell === null) {
-    return <td className="px-2 py-2" />;
-  }
-  const tone = cell.checkout
-    ? 'bg-(--color-surface-active) ring-1 ring-(--color-gold)'
-    : cell.open
-      ? 'bg-(--color-surface-soft) ring-1 ring-(--color-accent)'
-      : '';
+// Przełącznik legów jak segmentowany przełącznik Sceny: wybrany leg na kremie.
+export function SpectatorLegSwitch({ legs, players, selected, live, onSelect }: SpectatorLegSwitchProps) {
+  const names = new Map(players.map((player) => [player.id, player.name]));
+  const last = legs.at(-1);
   return (
-    <td className="px-1 py-1.5 align-top sm:px-2">
-      <div className={`flex flex-col gap-1 rounded-(--radius-card) px-2 py-1.5 ${tone}`}>
-        <span className="flex flex-wrap gap-x-2 font-display text-lg font-semibold text-(--color-text-sub) tabular-nums">
-          {cell.darts.map((dart, index) => (
-            <span key={index}>{hitLabel(dart)}</span>
-          ))}
-        </span>
-        <span className="flex flex-wrap items-baseline gap-x-2">
-          {cell.bust ? (
-            <span className="inline-flex items-center gap-1 font-display text-xl font-bold text-(--color-text-muted)">
-              <BustIcon className="size-4 text-(--color-accent)" />
-              {pl.bust}
+    <div
+      role="group"
+      aria-label={pl.spectatorLegTabs}
+      className="flex gap-1.5 rounded-[14px] bg-(--color-surface-softer) p-1 shadow-(--shadow-inset-line)"
+    >
+      {legs.map((leg) => {
+        const isSelected = leg.legIndex === selected;
+        const checkout = legCheckoutDart(leg);
+        const label =
+          leg.winnerId === null
+            ? leg === last && live
+              ? pl.spectatorLegNow(leg.legIndex + 1)
+              : pl.spectatorLegLabel(leg.legIndex + 1)
+            : pl.spectatorLegWon(leg.legIndex + 1, names.get(leg.winnerId) ?? '', checkout === null ? null : fullHitLabel(checkout));
+        return (
+          <button
+            key={leg.legIndex}
+            type="button"
+            aria-pressed={isSelected}
+            onClick={() => onSelect(leg.legIndex)}
+            className={`min-h-11 min-w-0 flex-1 truncate rounded-(--radius-button) px-2 font-display text-[17px] lg:text-[19px] ${isSelected ? 'bg-(--color-text) font-extrabold text-(--color-text-inverse) shadow-(--shadow-selected)' : 'font-bold text-(--color-text-sub)'}`}
+          >
+            {label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+const cellBox = 'flex min-h-16 rounded-(--radius-button) px-2.5 py-2 lg:rounded-[14px]';
+// Dwóch graczy: od lg jeden wiersz w komórce. Zabawa 3-4 graczy: zawsze rzutki nad wynikiem, bo kolumny są węższe.
+const wideRow = 'lg:flex-row lg:items-center lg:gap-2.5 lg:px-3.5 lg:py-0';
+
+function Darts({ cell, compact }: { cell: SpectatorCell; compact: boolean }) {
+  const labels = cell.darts.map(fullHitLabel);
+  const text = cell.open && cell.darts.length < 3 ? [...labels, '…'] : labels;
+  const size = compact ? 'text-[13px] lg:text-base' : 'text-[15px] lg:order-1 lg:min-w-0 lg:flex-1 lg:text-lg';
+  return (
+    <span
+      className={`font-display font-semibold tracking-[0.03em] ${size} ${cell.open ? 'text-(--color-text)' : 'text-(--color-text-sub)'}`}
+    >
+      {text.join(compact ? ' ' : ' · ')}
+    </span>
+  );
+}
+
+function Left({ value, compact }: { value: number; compact: boolean }) {
+  return (
+    <span
+      className={`font-display font-semibold text-(--color-text-muted) tabular-nums ${compact ? 'text-[15px] lg:text-lg' : 'text-[17px] lg:w-11 lg:text-right lg:text-xl'}`}
+    >
+      <span aria-hidden="true" className={compact ? '' : 'lg:hidden'}>
+        →{' '}
+      </span>
+      <span className="sr-only">{pl.spectatorLeftSr} </span>
+      {value}
+    </span>
+  );
+}
+
+function TurnCell({ cell, waiting, compact }: { cell: SpectatorCell | null; waiting: boolean; compact: boolean }) {
+  if (cell === null) {
+    return (
+      <td className="p-0 align-top">
+        {waiting && (
+          <div
+            className={`${cellBox} items-center justify-center border border-dashed border-(--color-border) text-[13px] text-(--color-text-muted) lg:text-[15px]`}
+          >
+            {pl.spectatorWaiting}
+          </div>
+        )}
+      </td>
+    );
+  }
+  const tone = cell.open
+    ? 'bg-(--color-surface-soft) ring-1 ring-(--color-accent) ring-inset'
+    : cell.checkout
+      ? 'bg-(--color-surface-soft) ring-1 ring-(--color-gold) ring-inset'
+      : 'bg-(--color-surface-softer) shadow-(--shadow-inset-line)';
+  const big = compact ? 'text-xl lg:text-2xl' : 'text-2xl lg:text-[28px]';
+  const points = <span className={`font-display leading-tight font-extrabold tabular-nums ${big}`}>{cell.points}</span>;
+  let result;
+  if (cell.bust) {
+    result = (
+      <span className="inline-flex items-center gap-1 font-display text-lg font-extrabold tracking-[0.08em] uppercase lg:text-xl">
+        <BustIcon className="text-[0.9em] text-(--color-text)" />
+        {pl.bust}
+      </span>
+    );
+  } else if (cell.checkout) {
+    result = (
+      <span className={`inline-flex items-center gap-1.5 font-display font-extrabold text-(--color-gold) ${big}`}>
+        <TrophyIcon className="text-[0.7em]" />
+        {cell.points}
+      </span>
+    );
+  } else {
+    result = points;
+  }
+  // Na telefonie rzutki nad wynikiem, od lg w jednym wierszu: rzutki, (w trakcie), suma, zostaje.
+  return (
+    <td className="p-0 align-top">
+      <div className={`${cellBox} flex-col justify-center gap-0.5 ${compact ? '' : wideRow} ${tone}`}>
+        <Darts cell={cell} compact={compact} />
+        <span className={`flex flex-wrap items-baseline justify-between gap-x-2 ${compact ? '' : 'lg:contents'}`}>
+          <span className="lg:order-3">{result}</span>
+          {cell.open ? (
+            <span className="text-[13px] text-(--color-text-sub) lg:order-2 lg:text-[15px]">{pl.spectatorOpenTurn}</span>
+          ) : cell.checkout ? (
+            <span className={`font-display text-[15px] font-bold text-(--color-gold) lg:order-4 ${compact ? 'sr-only' : ''}`}>
+              {pl.checkoutSr}
             </span>
           ) : (
-            <span className={`font-display text-2xl tabular-nums ${cell.points >= 100 ? 'font-black' : 'font-bold'}`}>{cell.points}</span>
-          )}
-          {cell.remainingAfter !== null && !cell.checkout && (
-            <span className="text-[15px] text-(--color-text-muted) tabular-nums">{pl.spectatorLeft(cell.remainingAfter)}</span>
+            cell.remainingAfter !== null && (
+              <span className="lg:order-4">
+                <Left value={cell.remainingAfter} compact={compact} />
+              </span>
+            )
           )}
         </span>
-        {cell.checkout && (
-          <span className="inline-flex items-center gap-1 font-display text-base font-bold text-(--color-gold)">
-            <TrophyIcon className="size-4" />
-            {pl.checkoutSr}
-          </span>
-        )}
-        {cell.open && (
-          <span className="inline-flex items-center gap-1 text-sm text-(--color-text-sub)">
-            <ThrowingIcon className="size-3.5 text-(--color-accent)" />
-            {pl.spectatorOpenTurn}
-          </span>
-        )}
       </div>
     </td>
   );
 }
 
-// Bez wyboru zaznaczony jest ostatni leg, więc widok idzie za nowym legiem na żywo. Wybrany leg zostaje po odświeżeniu.
-export function SpectatorRoundsTable({ legs, players, open }: SpectatorRoundsTableProps) {
+export interface SpectatorRoundsTableProps {
+  leg: SpectatorLeg | null;
+  players: readonly PublicMatchPlayer[];
+  open: OpenTurn | null; // otwarta tura, tylko w bieżącym legu
+  finished: ReadonlySet<string>; // gracze zabawy, którzy już zamknęli leg i nie rzucają
+}
+
+// Przebieg lega jak na kredowej tablicy: kolejka 1 na górze, otwarta tura na dole z obwódką akcentu.
+export function SpectatorRoundsTable({ leg, players, open, finished }: SpectatorRoundsTableProps) {
   const titleId = useId();
-  const [picked, setPicked] = useState<number | null>(null);
-  const current = legs.at(-1);
-  const selected = legs.find((leg) => leg.legIndex === picked) ?? current;
-  const names = new Map(players.map((player) => [player.id, player.name]));
   const playerIds = players.map((player) => player.id);
-  const rounds = selected ? spectatorRounds(selected.turns, playerIds, selected === current ? open : null) : [];
+  const rounds = leg === null ? [] : spectatorRounds(leg.turns, playerIds, open);
+  const compact = players.length > 2;
+  const openRound = open === null ? null : rounds.findLast((round) => round.cells.some((cell) => cell?.open === true));
 
   return (
-    <section aria-labelledby={titleId} className="sc-panel min-w-0 gap-3 px-2 py-4 sm:px-5.5">
-      <h2 id={titleId} className="px-2 font-display text-[26px] leading-tight font-extrabold sm:px-0">
+    <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-1.5 lg:gap-2">
+      <h2 id={titleId} className="sr-only">
         {pl.spectatorRounds}
       </h2>
-      {legs.length > 1 && (
-        <div role="group" aria-label={pl.spectatorLegTabs} className="flex flex-wrap gap-2 px-2 sm:px-0">
-          {legs.map((leg) => {
-            const isSelected = leg === selected;
-            const winner = leg.winnerId === null ? pl.spectatorLegLive : pl.spectatorLegWonBy(names.get(leg.winnerId) ?? '');
-            return (
-              <button
-                key={leg.legIndex}
-                type="button"
-                aria-pressed={isSelected}
-                onClick={() => setPicked(leg.legIndex)}
-                className={`flex min-h-11 flex-col items-start rounded-(--radius-card) px-3 py-1.5 text-left ${isSelected ? 'bg-(--color-surface-active) text-(--color-text) shadow-(--shadow-inset-line)' : 'bg-(--color-surface-soft) text-(--color-text-sub)'}`}
-              >
-                <span className="font-display text-lg font-bold">{pl.spectatorLegTab(leg.legIndex + 1)}</span>
-                <span className="text-sm">{winner}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
       {rounds.length === 0 ? (
-        <p className="px-2 text-(--color-text-muted) sm:px-0">{pl.spectatorNoTurns}</p>
+        <p className="text-(--color-text-muted)">{pl.spectatorNoTurns}</p>
       ) : (
-        <div role="region" aria-labelledby={titleId} tabIndex={0} className="max-w-full overflow-x-auto">
-          <table aria-labelledby={titleId} className="w-full table-fixed border-collapse">
+        <div role="region" aria-labelledby={titleId} tabIndex={0} className="-mx-1 max-w-none overflow-x-auto px-1">
+          <table
+            aria-labelledby={titleId}
+            className="w-full table-fixed border-separate border-spacing-x-2 border-spacing-y-1.5 lg:border-spacing-x-2.5"
+          >
             <thead>
-              <tr>
-                <th scope="col" className={`${headClass} w-12 sm:w-16`}>
+              <tr className={spectatorLabelClass}>
+                <th scope="col" className="w-6.5 pb-0.5 text-left font-bold lg:w-8">
                   <abbr title={pl.spectatorRound} className="no-underline">
                     #
                   </abbr>
                 </th>
                 {players.map((player) => (
-                  <th
-                    key={player.id}
-                    scope="col"
-                    className={`${headClass} truncate normal-case tracking-normal text-lg text-(--color-text)`}
-                  >
+                  <th key={player.id} scope="col" className="truncate pb-0.5 text-left font-bold">
                     {player.name}
                   </th>
                 ))}
@@ -120,23 +189,29 @@ export function SpectatorRoundsTable({ legs, players, open }: SpectatorRoundsTab
             </thead>
             <tbody>
               {rounds.map((round) => (
-                <tr key={round.round} className="border-t border-(--color-border-subtle)">
-                  <th
-                    scope="row"
-                    className="px-2 py-2 text-left align-top font-display text-xl font-bold text-(--color-text-muted) tabular-nums"
-                  >
+                <tr key={round.round}>
+                  <th scope="row" className="text-left font-display text-base font-bold text-(--color-text-muted) tabular-nums lg:text-xl">
                     <span className="sr-only">{pl.spectatorRoundSr(round.round)}</span>
                     <span aria-hidden="true">{round.round}</span>
                   </th>
-                  {round.cells.map((cell, index) => (
-                    <TurnCell key={playerIds[index]} cell={cell} />
-                  ))}
+                  {round.cells.map((cell, index) => {
+                    const playerId = playerIds[index] ?? '';
+                    return (
+                      <TurnCell
+                        key={playerId}
+                        cell={cell}
+                        compact={compact}
+                        waiting={round === openRound && cell === null && !finished.has(playerId)}
+                      />
+                    );
+                  })}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
+      <p className="hidden text-sm text-(--color-text-muted) lg:block">{pl.spectatorRoundsHint}</p>
     </section>
   );
 }
