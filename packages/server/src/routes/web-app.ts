@@ -10,6 +10,9 @@ export interface WebAppOptions {
   readonly apiSegments: ReadonlySet<string>; // pierwsze segmenty tras API zebrane przez onRoute
 }
 
+export const SPECTATOR_PATH = '/spectator';
+export const SPECTATOR_REDIRECT = '/#/spectator';
+
 // ':' i '*' to składnia routera, więc plik z takim znakiem zmieniłby się w trasę parametryczną.
 const SAFE_URL_PATH = /^[A-Za-z0-9._~/-]+$/;
 
@@ -59,6 +62,7 @@ export async function webAppRoutes(app: FastifyInstance, { webDir, webRoutes, ap
   }
   // Kopia, bo onRoute dopisuje też segmenty tras deklarowanych niżej.
   const reserved = new Set(apiSegments);
+  reserved.add(firstSegment(SPECTATOR_PATH));
   const files = (await listFiles(webDir)).filter((urlPath) => {
     if (!SAFE_URL_PATH.test(urlPath)) {
       app.log.warn(`Skipping web file with unsupported characters: ${urlPath}`);
@@ -78,6 +82,9 @@ export async function webAppRoutes(app: FastifyInstance, { webDir, webRoutes, ap
     app.get(url, async (_request, reply) => reply.header('cache-control', cacheControl(url)).sendFile(file));
   };
   serve('/', 'index.html');
+  // Krótki adres trybu kibica do wpisania w telefonie. Front ma trasy w hashu, więc przekierowanie zamiast kopii index.html.
+  webRoutes.add(SPECTATOR_PATH);
+  app.get(SPECTATOR_PATH, async (_request, reply) => reply.redirect(SPECTATOR_REDIRECT, 302));
   for (const urlPath of files) {
     serve(urlPath, urlPath.slice(1));
   }

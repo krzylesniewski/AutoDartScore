@@ -266,6 +266,27 @@ Publiczna wersja strony meczu turnieju. Tak jak podgląd turnieju nie wymaga log
 - Nagłówek, „Statystyki meczu” i „Przebieg lega” wyglądają jak na stronie meczu turnieju. Numer trwającego lega to liczba legów w odpowiedzi. Poprawiony wynik pokazuje wynik turnieju z „popr.” i „rozegrano X:Y”, a walkower, który zachował id meczu, „wo”. Statystyki i przebieg legów zawsze pokazują mecz tak, jak go rozegrano.
 - Stany: „Ładowanie…” do obu pierwszych odpowiedzi. `404` turnieju to „Ten turniej nie istnieje albo nie jest udostępniony.”, a `404` meczu to „Nie znaleziono meczu w tym turnieju.” z linkiem „Wróć do turnieju” do `#/t/:id`. Inny błąd przed pierwszymi danymi to „Nie udało się pobrać turnieju” albo „Nie udało się pobrać meczu”. Nieudane odświeżenie zostawia ostatnie dane z tym samym komunikatem co podgląd turnieju.
 
+### `#/spectator`: tryb kibica, lista gier
+
+Otwarta lista gier, które teraz trwają. Jak publiczny podgląd turnieju nie wymaga logowania, nie ma nawigacji aplikacji, komend ani WebSocketa i nie wysyła tokenu. Krótki adres `/spectator` na serwerze przekierowuje tutaj.
+
+- Dane: `GET /public/live` od razu, a potem 5 s po każdej odpowiedzi (`SPECTATOR_LIST_POLL_MS`).
+- Nagłówek „Teraz grają · dotknij, by oglądać”. Każda gra to karta-link do `#/spectator/:matchId`: etykieta (typ gry albo etykieta meczu turnieju, punkty startowe, „do N wygranych legów” w meczu 1v1), „na żywo”, gracze z avatarem, imieniem, legami (1v1), miejscem (zabawa) i pozostałym wynikiem, a u rzucającego ikona z tekstem „rzuca”. Pod spodem „start 18:06” albo „czeka na pierwszą rzutkę”.
+- Bez gier: „Teraz nikt nie gra.” z dopiskiem, że lista odświeża się sama. Błąd przed pierwszymi danymi to „Nie udało się pobrać listy gier.”, a nieudane odświeżenie zostawia ostatnie dane z komunikatem jak na podglądzie turnieju.
+- Układ: jedna kolumna na telefonie, dwie od md, trzy od xl.
+
+### `#/spectator/:matchId`: tryb kibica, mecz
+
+Strona dla kibica, skupiona na tym, kto co rzucił. Bez logowania, nawigacji, komend i WebSocketa.
+
+- Dane: `GET /public/live/:matchId` od razu, a potem 3 s po każdej odpowiedzi (`SPECTATOR_MATCH_POLL_MS`).
+- Na górze link „‹ Wszystkie mecze” do `#/spectator`, nagłówek z imionami („Anna vs Bartek”) i linia z typem gry, punktami, „do N wygranych legów” i numerem lega.
+- Tablica: karta każdego gracza z avatarem, imieniem, legami i dużym pozostałym wynikiem. Rzucający ma obwódkę, ikonę z tekstem „rzuca”, rzutki otwartej tury („T20 · 5 · —”) i ich sumę. W zabawie gracz po zamknięciu ma „N. miejsce” z ikoną.
+- „Kto co rzucił”: tabela lega, wiersz to kolejka, kolumna to gracz. Komórka ma rzutki (`hitLabel`), punkty tury i „zostaje N”. Bust ma ikonę i tekst „Bust”, tura zamykająca leg ikonę pucharu i „zamknięcie”, a otwarta tura obwódkę i „w trakcie”. Najnowsza kolejka jest na górze, żeby ostatnia tura była widoczna bez przewijania na telefonie i na TV. W meczu z kilkoma legami przyciski „Leg N” (z „trwa” albo „wygrał …”) przełączają leg. Bez wyboru zaznaczony jest bieżący leg, więc widok idzie za nowym legiem.
+- „Statystyki meczu”: tabela z kolumną na gracza: średnia, first 9, rzutki, najwyższa tura (z zamkniętych tur wszystkich legów, bez bustów), 180, 140+, 100+, % doubli i najwyższe zamknięcie.
+- Po końcu gry baner z pucharem „Wygrywa Anna!” (w zabawie „Zabawa zakończona”). `404` (gra skończona ponad 15 min temu, trening albo nieznane id) to „Ten mecz już się skończył albo nie istnieje.” z linkiem do listy i koniec odpytywania.
+- Układ: na telefonie jedna kolumna (tablica, przebieg, statystyki). Od lg tablica i przebieg po lewej, statystyki po prawej. Tabela przebiegu przewija się w poziomie we własnej ramce.
+
 ### `#/camera`: telefon jako kamera
 
 Ekran telefonu przy tarczy (iPhone z Safari). Telefon nie zna hasła aplikacji, więc ekran działa bez logowania i bez nawigacji aplikacji, a `401` z innego żądania nie zasłania go ekranem logowania. Układ jest pionowy, na pełną wysokość.

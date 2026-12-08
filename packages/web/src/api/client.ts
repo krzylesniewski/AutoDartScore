@@ -24,6 +24,8 @@ import {
   PublicTournamentMatch,
   PublicTournamentStats,
   PublicTournamentView,
+  SpectatorList,
+  SpectatorMatch,
   RestMissResult,
   ReviewResult,
   STALE_STATE,
@@ -258,6 +260,15 @@ export function getPublicTournamentStats(id: string): Promise<PublicTournamentSt
 
 export function getPublicTournamentMatch(id: string, matchId: string): Promise<PublicTournamentMatch> {
   return publicRequest(`/public/tournaments/${encodeURIComponent(id)}/matches/${encodeURIComponent(matchId)}`, PublicTournamentMatch);
+}
+
+// Tryb kibica: gry w trakcie, bez logowania.
+export function getSpectatorList(): Promise<SpectatorList> {
+  return publicRequest('/public/live', SpectatorList);
+}
+
+export function getSpectatorMatch(matchId: string): Promise<SpectatorMatch> {
+  return publicRequest(`/public/live/${encodeURIComponent(matchId)}`, SpectatorMatch);
 }
 
 export function archiveTournament(tournamentId: string, expectedSeq?: number): Promise<TournamentView> {

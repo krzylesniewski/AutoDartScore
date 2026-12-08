@@ -21,6 +21,10 @@ const PublicTournamentScreen = lazy(() =>
   import('./screens/PublicTournamentScreen').then((module) => ({ default: module.PublicTournamentScreen })),
 );
 const PublicMatchScreen = lazy(() => import('./screens/PublicMatchScreen').then((module) => ({ default: module.PublicMatchScreen })));
+const SpectatorScreen = lazy(() => import('./screens/SpectatorScreen').then((module) => ({ default: module.SpectatorScreen })));
+const SpectatorMatchScreen = lazy(() =>
+  import('./screens/SpectatorMatchScreen').then((module) => ({ default: module.SpectatorMatchScreen })),
+);
 const CameraScreen = lazy(() => import('./screens/CameraScreen').then((module) => ({ default: module.CameraScreen })));
 const CalibrationFileScreen = lazy(() =>
   import('./screens/CalibrationFileScreen').then((module) => ({ default: module.CalibrationFileScreen })),
@@ -42,6 +46,8 @@ type Route =
   | { screen: 'tournament-tv'; tournamentId: string }
   | { screen: 'public-tournament'; tournamentId: string }
   | { screen: 'public-match'; tournamentId: string; matchId: string }
+  | { screen: 'spectator' }
+  | { screen: 'spectator-match'; matchId: string }
   | { screen: 'camera'; code: string | null }
   | null;
 
@@ -104,6 +110,13 @@ function parseRoute(hash: string): Route {
       matchId: decodeURIComponent(publicMatch[2]),
     };
   }
+  if (hash === '#/spectator') {
+    return { screen: 'spectator' };
+  }
+  const spectatorMatch = /^#\/spectator\/([^/]+)$/.exec(hash);
+  if (spectatorMatch?.[1]) {
+    return { screen: 'spectator-match', matchId: decodeURIComponent(spectatorMatch[1]) };
+  }
   if (hash === '#/camera' || hash.startsWith('#/camera?')) {
     return { screen: 'camera', code: readPairingCode(hash) };
   }
@@ -145,6 +158,26 @@ export function App() {
       <Stage light="list">
         <LazyScreen key={route.screen}>
           <PublicMatchScreen key={`${route.tournamentId}/${route.matchId}`} tournamentId={route.tournamentId} matchId={route.matchId} />
+        </LazyScreen>
+      </Stage>
+    );
+  }
+
+  // Tryb kibica jest otwarty jak publiczny link turnieju.
+  if (route?.screen === 'spectator') {
+    return (
+      <Stage light="list">
+        <LazyScreen key={route.screen}>
+          <SpectatorScreen />
+        </LazyScreen>
+      </Stage>
+    );
+  }
+  if (route?.screen === 'spectator-match') {
+    return (
+      <Stage light="list">
+        <LazyScreen key={route.screen}>
+          <SpectatorMatchScreen key={route.matchId} matchId={route.matchId} />
         </LazyScreen>
       </Stage>
     );
