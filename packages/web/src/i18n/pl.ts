@@ -753,6 +753,8 @@ export const pl = {
   spectatorVersus: ' kontra ',
   spectatorLive: 'Na żywo',
   spectatorEnded: 'Koniec',
+  spectatorVoiceTurnOn: 'Włącz głos',
+  spectatorVoiceTurnOff: 'Wyłącz głos',
   spectatorThrowing: 'rzuca',
   spectatorThrowingNow: 'rzuca teraz',
   spectatorWaiting: 'czeka',
