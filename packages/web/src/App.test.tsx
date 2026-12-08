@@ -417,6 +417,12 @@ describe('public routes', () => {
         if (url === '/api/public/tournaments/t%201/matches/m%2F2') {
           return Promise.resolve(json(200, publicTournamentMatch({ tournamentId: 't 1', match: publicMatch(snapshot({ id: 'm/2' })) })));
         }
+        if (url === '/api/public/live') {
+          return Promise.resolve(json(200, { matches: [] }));
+        }
+        if (url === '/api/public/live/m%2F2') {
+          return Promise.resolve(json(404, { error: 'not_found', message: 'Not found' }));
+        }
         // Każde inne zapytanie wymaga logowania, więc prywatny ekran pokazałby tu logowanie.
         return Promise.resolve(json(401, { error: 'unauthorized', message: 'Missing or invalid token' }));
       }),
@@ -429,7 +435,7 @@ describe('public routes', () => {
 
   function expectPublicOnly(): void {
     expect(requests.length).toBeGreaterThan(0);
-    expect(requests.every((request) => request.url.startsWith('/api/public/tournaments/'))).toBe(true);
+    expect(requests.every((request) => request.url.startsWith('/api/public/'))).toBe(true);
     expect(requests.map((request) => new Headers(request.init?.headers).get('authorization'))).toEqual(requests.map(() => null));
     expect(sockets).toBe(0);
   }
@@ -466,6 +472,36 @@ describe('public routes', () => {
     });
     expect(screen.queryByLabelText('Hasło')).toBeNull();
     expect(screen.getByRole('link', { name: 'Wróć do turnieju Liga klubowa' })).toBe(back);
+  });
+
+  it('renders the spectator list on #/spectator without login and without the app navigation', async () => {
+    window.location.hash = '#/spectator';
+    render(<App />);
+    // Leniwy ekran przy pełnym przebiegu testów wczytuje się dłużej niż domyślna sekunda.
+    expect(await screen.findByText('Teraz nikt nie gra.', {}, { timeout: 5000 })).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'Główna nawigacja' })).toBeNull();
+    expect(screen.queryByLabelText('Hasło')).toBeNull();
+    expect(stageLight()).toBe('list');
+    expectPublicOnly();
+
+    act(() => {
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    });
+    expect(screen.queryByLabelText('Hasło')).toBeNull();
+  });
+
+  it('renders the spectator match on #/spectator/:matchId without login', async () => {
+    window.location.hash = `#/spectator/${encodeURIComponent('m/2')}`;
+    render(<App />);
+    expect(await screen.findByText('Ten mecz już się skończył albo nie istnieje.', {}, { timeout: 5000 })).toBeTruthy();
+    expect(screen.queryByLabelText('Hasło')).toBeNull();
+    expectPublicOnly();
+  });
+
+  it('redirects other #/spectator/ shapes to #/', async () => {
+    window.location.hash = '#/spectator/m1/stats';
+    render(<App />);
+    await vi.waitFor(() => expect(window.location.hash).toBe('#/'));
   });
 
   it('redirects other #/t/ shapes to #/', async () => {

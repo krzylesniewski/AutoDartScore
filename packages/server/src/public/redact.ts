@@ -50,13 +50,17 @@ export function publicMatch(snapshot: MatchSnapshot): PublicMatch {
     pausedMs: snapshot.pausedMs,
     currentPlayerId: snapshot.currentPlayerId,
     winnerId: snapshot.winnerId,
-    players: snapshot.players.map((player): PublicMatchPlayer => ({
-      id: player.id,
-      name: player.name,
-      avatar: publicAvatar(player.avatar),
-      color: player.color,
-      legsWon: player.legsWon,
-      remaining: player.remaining,
-    })),
+    players: snapshot.players.map(publicMatchPlayer),
+  };
+}
+
+export function publicMatchPlayer(player: MatchSnapshot['players'][number]): PublicMatchPlayer {
+  return {
+    id: player.id,
+    name: player.name,
+    avatar: publicAvatar(player.avatar),
+    color: player.color,
+    legsWon: player.legsWon,
+    remaining: player.remaining,
   };
 }

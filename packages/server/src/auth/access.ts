@@ -4,7 +4,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { AuthConfig } from '../config.js';
 import { HttpError, unauthorized } from '../errors.js';
 import { CAMERA_ROUTES } from '../routes/cameras.js';
-import { PUBLIC_TOURNAMENT_ROUTES } from '../routes/public.js';
+import { PUBLIC_LIVE_ROUTES, PUBLIC_TOURNAMENT_ROUTES } from '../routes/public.js';
 import type { CameraStore } from '../store/camera-store.js';
 import { cameraScopeError } from './camera-scope.js';
 import { hashCameraToken, isCameraToken } from './camera-token.js';
@@ -29,8 +29,8 @@ export const CAMERA_LAST_SEEN_INTERVAL_MS = 60_000;
 
 const PUBLIC_ROUTES = new Set(['/health', '/auth/login', '/cameras/pair']);
 
-// Publiczny link do turnieju, tylko do odczytu. Zapis pod /public nie trafia w żadną trasę, więc dalej wymaga tokenu.
-const PUBLIC_READ_ROUTES = new Set<string>(Object.values(PUBLIC_TOURNAMENT_ROUTES));
+// Publiczny link do turnieju i tryb kibica, tylko do odczytu. Zapis pod /public nie trafia w żadną trasę, więc dalej wymaga tokenu.
+const PUBLIC_READ_ROUTES = new Set<string>([...Object.values(PUBLIC_TOURNAMENT_ROUTES), ...Object.values(PUBLIC_LIVE_ROUTES)]);
 
 function bearerToken(request: FastifyRequest): string | null {
   const match = /^Bearer +(\S+)$/i.exec(request.headers.authorization ?? '');

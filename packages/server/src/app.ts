@@ -28,6 +28,7 @@ import { statsRoutes } from './routes/stats.js';
 import { tournamentRoutes } from './routes/tournaments.js';
 import { firstSegment, webAppRoutes } from './routes/web-app.js';
 import { createSerialQueue } from './serial-queue.js';
+import { createSpectatorService } from './spectator-service.js';
 import { createStatsService } from './stats-service.js';
 import { createCameraPhotoStore } from './store/camera-photo-store.js';
 import { createCameraStore } from './store/camera-store.js';
@@ -162,6 +163,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   // Przed plikami frontu, żeby public było zarezerwowanym pierwszym segmentem.
   await publicRoutes(app, {
     service: createPublicTournamentService({ tournaments, matches: service, stats, cache: publicCache }),
+    spectator: createSpectatorService({ matches: service, stats, now }),
     limiter: createPublicRateLimiter(now),
   });
   if (webDir !== null) {

@@ -149,7 +149,13 @@ Front ma trasy w hashu adresu. Nieznana trasa przekierowuje na `#/`. Kolumna „
 | `#/tournaments/:id/tv` | Widok TV turnieju | tak |
 | `#/t/:id` | Publiczny podgląd turnieju, tylko do odczytu | nie |
 | `#/t/:id/matches/:matchId` | Publiczny mecz turnieju | nie |
+| `#/spectator` | Tryb kibica: gry w trakcie (krótki adres `/spectator` przekierowuje tutaj) | nie |
+| `#/spectator/:matchId` | Tryb kibica: kto co rzucił, wynik na żywo i statystyki meczu | nie |
 | `#/camera` | Telefon jako kamera: parowanie kodem, kreator i tryb pracy | nie, telefon dostaje token kamery z kodu |
+
+### Tryb kibica i prywatność
+
+`/spectator` (i `#/spectator`) jest otwarty bez hasła, także na serwerze z `AUTOSCORE_AUTH=on`. Każdy, kto zna adres serwera, widzi gry, które właśnie trwają (mecze 1v1 i zabawy, bez treningów): imiona graczy, avatar tylko jako emoji (zdjęcie nigdy nie wychodzi), kolor, pozostały wynik, legi, rzutki każdej tury i statystyki meczu. Gra znika z listy po zakończeniu albo po 60 min bez rzutki, a strona meczu jest dostępna jeszcze 15 min po rzutce kończącej. Nie da się stąd niczego zmienić: zapis dalej wymaga tokenu.
 
 ## API w skrócie
 
@@ -190,8 +196,10 @@ Typy żądań, odpowiedzi i wiadomości są zdefiniowane tylko w [packages/schem
 | `POST` | `/tournaments/:id/fixtures/:fixtureId/result` | Ręczna korekta wyniku zakończonego meczu turnieju (`CorrectResultRequest`: `{ legs, expectedSeq? }`, legi w kolejności slotów). Odpowiedź 200 z `TournamentView`, a wynik meczu ma `corrected: true`. Rzutki meczu się nie zmieniają. Działa też w zakończonym turnieju. Przy kilku korektach jednego meczu liczy się ostatnia. Nieznany mecz daje 404 `not_found`, mecz bez wyniku z gry (także walkower) 409 `fixture_not_finished`, zwycięzca bez dokładnie `legsToWin` legów albo przegrany z co najmniej tyloma 400 `invalid_result`, a mecz, od którego wyniku zależy mecz już rozpoczęty, 409 `dependent_started`. |
 | `POST` | `/tournaments/:id/sharing` | Włączenie albo wyłączenie publicznego linku (`SharingRequest`: `{ sharing, expectedSeq? }`). Odpowiedź 200 z `TournamentView` z nowym `sharing`. Zmiana dopisuje `sharing_changed` i wysyła `tournament_updated`, a ta sama wartość niczego nie zapisuje. Działa też w zakończonym turnieju. Zarchiwizowany turniej daje 409 `tournament_archived`, niepoprawne body 400 `invalid_request`, nieznany turniej 404 `not_found`. |
 | `GET` | `/public/tournaments/:id` | Publiczny widok turnieju (`PublicTournamentView`), bez tokenu. Gracze mają tylko imię, avatar emoji i kolor. Nieznane id, wyłączone udostępnianie i zarchiwizowany turniej dają tę samą odpowiedź 404 `not_found`. |
+| `GET` | `/public/live` | Tryb kibica: gry w trakcie (`SpectatorList`), bez tokenu. Tylko mecze 1v1 i zabawy, bez treningów, porzuconych i zakończonych gier oraz bez gier bez wpisu od ponad 60 min. Najświeższa aktywność pierwsza. Odpowiedź jest pamiętana do 2 s. |
+| `GET` | `/public/live/:matchId` | Tryb kibica: jeden mecz (`SpectatorMatch`: stan, rzutki otwartej tury, zamknięte tury każdego lega i `MatchSummary`), bez tokenu. Dostępny w trakcie gry i do 15 min po rzutce kończącej. Trening, porzucona, dawniej zakończona i nieznana gra dają tę samą odpowiedź 404 `not_found`. |
 | `GET` | `/public/tournaments/:id/stats` | Publiczne statystyki turnieju (`PublicTournamentStats`), bez tokenu. Ta sama odpowiedź 404 co wyżej. |
-| `GET` | `/public/tournaments/:id/matches/:matchId` | Publiczny mecz turnieju (`PublicTournamentMatch`: stan meczu, `MatchSummary` i `MatchLegs`), bez tokenu. Mecz spoza turnieju i nieznany mecz też dają tę samą odpowiedź 404. Trzy publiczne trasy mają limit 300 żądań na minutę z jednego adresu klienta, licząc też odpowiedzi 404. Ponad limit odpowiedź to 429 `too_many_requests` z `Retry-After`. Udane odpowiedzi są pamiętane do 5 s, a każda zmiana turnieju rozsyłana przez serwer od razu je czyści. |
+| `GET` | `/public/tournaments/:id/matches/:matchId` | Publiczny mecz turnieju (`PublicTournamentMatch`: stan meczu, `MatchSummary` i `MatchLegs`), bez tokenu. Mecz spoza turnieju i nieznany mecz też dają tę samą odpowiedź 404. Publiczne trasy turnieju i trybu kibica mają wspólny limit 300 żądań na minutę z jednego adresu klienta, licząc też odpowiedzi 404. Ponad limit odpowiedź to 429 `too_many_requests` z `Retry-After`. Udane odpowiedzi są pamiętane do 5 s, a każda zmiana turnieju rozsyłana przez serwer od razu je czyści. |
 | `POST` | `/cameras/pairing` | Jednorazowy kod parowania telefonu jako kamery. Odpowiedź 201 z `CameraPairingCode` (`code`, `expiresAt`). Kod jest ważny 5 minut. Nowy kod unieważnia poprzedni, niewykorzystany. |
 | `POST` | `/cameras/pair` | Telefon wymienia kod na token urządzenia (`PairCameraRequest`: `code`, opcjonalne `name` 1-40 znaków). Nie wymaga tokenu. Odpowiedź 201 z `PairCameraResponse` (`token`, `camera`). Nieznany, przeterminowany albo zużyty kod daje 401 `invalid_pairing_code`. Po 10 nieudanych próbach w ciągu minuty z jednego adresu 429 `too_many_attempts` z `Retry-After`. |
 | `GET` | `/cameras` | Lista sparowanych, nieodłączonych telefonów (`Camera`) z czasem parowania i ostatniego kontaktu oraz przełącznikiem `liveHits`, od najstarszego. |
@@ -293,7 +301,7 @@ Każdy błąd ma postać `{ "error": "<kod>", "message": "<opis>" }` (`ApiError`
 | `camera_hits_off` | 409 | Rzutka z telefonu, który ma wyłączony przełącznik „Rzuty z kamery”. |
 | `photo_conflict` | 409 | Zdjęcie z telefonu z `photoId`, który ma już zdjęcie innej kamery. |
 | `not_a_participant` | 400 | Porzucenie gry (`POST /matches/:id/abandon`) z `playerId` gracza, który w niej nie gra, albo wycofanie z turnieju gracza, który w nim nie gra. |
-| `too_many_requests` | 429 | Ponad 300 żądań na minutę z jednego adresu klienta do publicznych tras turnieju (`/public/tournaments/...`). Odpowiedź ma nagłówek `Retry-After` z liczbą sekund do ponownej próby. |
+| `too_many_requests` | 429 | Ponad 300 żądań na minutę z jednego adresu klienta do publicznych tras turnieju i trybu kibica (`/public/...`). Odpowiedź ma nagłówek `Retry-After` z liczbą sekund do ponownej próby. |
 | `internal_error` | 500 | Nieoczekiwany błąd serwera. |
 | `photos_disabled` | 503 | Zapis, eksport albo zapis eksportu (odczyt i usunięcie) zdjęć z telefonu na serwerze uruchomionym bez katalogu zdjęć. Serwer z `main.ts` zawsze ma katalog (`AUTOSCORE_PHOTOS_DIR`), więc ten kod daje tylko aplikacja zbudowana bez opcji `photos`, na przykład w testach. |
 

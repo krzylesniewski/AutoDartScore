@@ -102,6 +102,12 @@ Zapytania statystyk (`PlayerStatsQuery`, `RankingsQuery`, `PlayerFormQuery`, `Ov
 - `PublicMatch` to część `MatchSnapshot`: `id`, `status`, `startingScore`, `legsToWin`, `createdAt`, `startedAt`, `finishedAt`, `pausedMs`, `currentPlayerId`, `winnerId` i `players`. `PublicMatchPlayer` ma `id`, `name`, `avatar` (jak wyżej), `color`, `legsWon` i `remaining`.
 - `PublicTournamentMatch` (`tournamentId`, `fixtureId`, `label`, `match`, `summary`, `legs`) to jeden mecz turnieju z `MatchSummary` i `MatchLegs`.
 
+`spectator.ts`: `SpectatorMatchType` (`match`, `casual`), `SpectatorListItem`, `SpectatorList`, `SpectatorLeg`, `SpectatorMatch` oraz stałe `SPECTATOR_IDLE_MINUTES` (60) i `SPECTATOR_FINISHED_MINUTES` (15). To odpowiedzi trybu kibica, czytane bez tokenu.
+
+- `SpectatorListItem` to gra w trakcie: `id`, `type`, `startingScore`, `legsToWin` (tylko 1v1), `startedAt` (null przed pierwszą rzutką), `lastActivityAt`, `currentPlayerId`, `legIndex`, `tournamentLabel`, 2-4 gracze jako `PublicMatchPlayer` i `placements` zabawy.
+- `SpectatorLeg` (`legIndex`, `winnerId`, `turns`) to leg z zamkniętymi turami `LegTurn`. W zabawie jest jeden leg bez zwycięzcy.
+- `SpectatorMatch` ma `type`, `tournamentLabel`, `match` (`PublicMatch`), `placements`, `legIndex`, `currentDarts` (do dwóch rzutek otwartej tury), co najmniej jeden leg i `summary` (`MatchSummary`).
+
 ## Testy
 
 ```sh
