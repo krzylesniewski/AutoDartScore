@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BULL_SEGMENT } from './hit.js';
+import { BULL_SEGMENT, type Hit } from './hit.js';
 import { Placement } from './match.js';
 import { PlayerId } from './player.js';
 
@@ -28,6 +28,11 @@ export function sniperTargetLabel(target: SniperTarget): string {
     return target.multiplier === 2 ? 'Bull' : String(BULL_SEGMENT);
   }
   return `${PREFIXES[target.multiplier]}${target.segment}`;
+}
+
+// Trafienie pola wymaga tego samego segmentu i mnożnika, więc S20 nie trafia D20, a Miss nie trafia niczego.
+export function hitsSniperTarget(target: SniperTarget, hit: Hit): boolean {
+  return target.segment === hit.segment && target.multiplier === hit.multiplier;
 }
 
 export const SniperStanding = z.object({

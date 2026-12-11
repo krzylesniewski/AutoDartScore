@@ -8,7 +8,9 @@ import {
   SniperSession,
   SniperStanding,
   SniperTarget,
+  hitsSniperTarget,
   sniperTargetLabel,
+  type Hit,
 } from './index.js';
 
 const SEGMENTS = Array.from({ length: 20 }, (_, index) => index + 1);
@@ -47,6 +49,38 @@ describe('sniperTargetLabel', () => {
     [{ segment: 25, multiplier: 2 } as const, 'Bull'],
   ])('labels %o as %s', (target, label) => {
     expect(sniperTargetLabel(target)).toBe(label);
+  });
+});
+
+describe('hitsSniperTarget', () => {
+  const S20: SniperTarget = { segment: 20, multiplier: 1 };
+  const D20: SniperTarget = { segment: 20, multiplier: 2 };
+  const T20: SniperTarget = { segment: 20, multiplier: 3 };
+  const OUTER_BULL: SniperTarget = { segment: 25, multiplier: 1 };
+  const BULL: SniperTarget = { segment: 25, multiplier: 2 };
+  const ALL = [S20, D20, T20, OUTER_BULL, BULL];
+
+  it.each([
+    ['S20', S20, { segment: 20, multiplier: 1 }],
+    ['D20', D20, { segment: 20, multiplier: 2 }],
+    ['T20', T20, { segment: 20, multiplier: 3 }],
+    ['25', OUTER_BULL, { segment: 25, multiplier: 1 }],
+    ['Bull', BULL, { segment: 25, multiplier: 2 }],
+  ] as [string, SniperTarget, Hit][])('%s is hit only by the same segment and multiplier', (_name, target, hit) => {
+    for (const other of ALL) {
+      expect(hitsSniperTarget(other, hit)).toBe(other === target);
+    }
+  });
+
+  it('misses with another segment', () => {
+    expect(hitsSniperTarget(D20, { segment: 6, multiplier: 2 })).toBe(false);
+    expect(hitsSniperTarget(BULL, { segment: 20, multiplier: 2 })).toBe(false);
+  });
+
+  it('never hits with a miss', () => {
+    for (const target of ALL) {
+      expect(hitsSniperTarget(target, { segment: 0, multiplier: 0 })).toBe(false);
+    }
   });
 });
 

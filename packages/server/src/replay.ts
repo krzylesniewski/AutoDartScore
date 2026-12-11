@@ -266,6 +266,57 @@ function throwReviews(log: MatchLog): Map<string, ThrowReview> {
   return reviews;
 }
 
+// Rzutki kamery w Snajperze: potwierdzone, czyli powiązane z krokami, które nadal się liczą, i na końcu otwarta,
+// czekająca na weryfikację. Odrzucone (undo) i te z cofniętym krokiem odpadają. Decyzję o trafieniu w pole
+// trzyma krok, więc tu nic się nie przelicza.
+function sniperThrows(
+  log: MatchLog,
+  steps: readonly LoggedSniperStep[],
+  reviews: ReadonlyMap<string, ThrowReview>,
+): { reviewed: ReviewedThrow[]; pending: ReviewedThrow | null } {
+  const view = (throwId: string, entry: LogEntry, confirmed: boolean): ReviewedThrow => {
+    const stored = log.throws.get(throwId);
+    if (!stored) {
+      throw new Error(`Corrupt log: throw ${throwId} at seq ${entry.seq} is missing`);
+    }
+    const review = reviews.get(throwId) ?? null;
+    const reading = { segment: stored.segment, multiplier: stored.multiplier };
+    const resolved = review?.resolved;
+    return {
+      id: throwId,
+      sequence: stored.sequence,
+      source: stored.source,
+      confidence: stored.confidence,
+      reading,
+      value: confirmed && resolved ? { segment: resolved.segment, multiplier: resolved.multiplier } : reading,
+      status: confirmed ? 'confirmed' : 'pending',
+      scoring: confirmed ? 'counted' : 'waiting',
+      review,
+      ...(stored.photoId === undefined ? {} : { photoId: stored.photoId }),
+    };
+  };
+  const reviewed = steps.flatMap(({ entry }) =>
+    entry.type === 'sniper_dart' && entry.throwId !== null ? [view(entry.throwId, entry, true)] : [],
+  );
+  let open: Extract<LogEntry, { type: 'throw_flagged' }> | null = null;
+  for (const entry of log.entries) {
+    if (entry.type === 'throw_flagged') {
+      if (open) {
+        throw new Error(`Corrupt log: throw_flagged at seq ${entry.seq} while throw ${open.throwId} is pending`);
+      }
+      open = entry;
+    } else if ((entry.type === 'throw_verified' || entry.type === 'undo') && entry.throwId === open?.throwId) {
+      open = null;
+    }
+  }
+  return { reviewed, pending: open && view(open.throwId, open, false) };
+}
+
+// Id trafienia kamery, które w Snajperze czeka na weryfikację, albo null. W innych trybach zawsze null.
+export function pendingSniperThrowId({ game, lastTurnThrows }: Pick<ReplayedMatch, 'game' | 'lastTurnThrows'>): string | null {
+  return game.type === 'practice' && game.practiceMode === 'sniper' ? (lastTurnThrows[0]?.id ?? null) : null;
+}
+
 // Wszystko, co wynika z jednego logu gry. Wartości z pamięci podręcznej są wspólne dla żądań, więc nic ich nie zmienia.
 export interface ReplayedMatch {
   readonly log: MatchLog;
@@ -292,14 +343,15 @@ export interface ReplayedMatch {
 // nie trafia do throws ani reviewed, a koniec gry po nich daje finishedAt null.
 export function replayLog(match: StoredMatch, log: MatchLog, extra: readonly ThrowLogStep[] = []): ReplayedMatch {
   const config = gameConfig(match);
-  const logged = throwLogSteps(log);
+  const sniper = config.type === 'practice' && config.practiceMode === 'sniper';
+  // Oznaczenia, weryfikacje i odrzucenia trafień kamery w Snajperze nie trafiają do silnika, bo ten nie zna ich rzutek.
+  const logged = sniper ? [] : throwLogSteps(log);
   const replay = replayThrowLog(config, [...logged.map(({ step }) => step), ...extra]);
   const checkoutSteps = effectiveCheckoutSteps(log);
   const loggedSniper = effectiveSniperSteps(log);
   const sniperSteps = loggedSniper.map(({ step }) => step);
   // Trening checkoutów i Snajper odtwarzają się z własnych kroków. W innym trybie replayGame odrzuca te kroki błędem
   // wrong_mode, a rzutkę w Snajperze odrzuca już replayThrowLog.
-  const sniper = config.type === 'practice' && config.practiceMode === 'sniper';
   const stepped = sniper || (config.type === 'practice' && config.practiceMode === 'checkouts');
   const { state: game, events } =
     stepped || checkoutSteps.length > 0 || sniperSteps.length > 0 ? replayGame(config, [], checkoutSteps, sniperSteps) : replay;
@@ -324,6 +376,7 @@ export function replayLog(match: StoredMatch, log: MatchLog, extra: readonly Thr
     });
   }
   const throws = replay.counted.flatMap((throwId) => log.throws.get(throwId) ?? []);
+  const camera = sniper ? sniperThrows(log, loggedSniper, reviews) : null;
   const finishedStep = replay.finishedAtStep === null ? undefined : logged[replay.finishedAtStep];
   // Snajper kończy się ostatnim krokiem, który nadal się liczy, bo cofnięcie zdejmuje krok kończący grę.
   const finishedEntry = sniper ? (isGameFinished(game) ? loggedSniper.at(-1)?.entry : undefined) : finishedStep?.entry;
@@ -335,9 +388,9 @@ export function replayLog(match: StoredMatch, log: MatchLog, extra: readonly Thr
     sniperSteps,
     game,
     events,
-    reviewed: [...views.values()],
-    lastTurnThrows: replay.lastTurn.flatMap((throwId) => views.get(throwId) ?? []),
-    awaitingReview: replay.throws.some((entry) => entry.scoring === 'waiting'),
+    reviewed: camera ? [...camera.reviewed, ...(camera.pending ? [camera.pending] : [])] : [...views.values()],
+    lastTurnThrows: camera ? (camera.pending ? [camera.pending] : []) : replay.lastTurn.flatMap((throwId) => views.get(throwId) ?? []),
+    awaitingReview: camera ? camera.pending !== null : replay.throws.some((entry) => entry.scoring === 'waiting'),
     finishedAt: finishedEntry?.createdAt ?? null,
     abandonment: abandonment(log),
     endedAt: practiceEndedAt(log),

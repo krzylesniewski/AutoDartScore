@@ -134,6 +134,68 @@ describe('review entries', () => {
   });
 });
 
+describe('Snajper camera hits', () => {
+  it('writes the throw and a sniper_dart with its id and decision, without a throw entry', async () => {
+    const hit = hitEvent(matchId, S(20), { source: 'camera-1' });
+    const { throw: record, seq } = await store.appendSniperHit(hit, { success: true });
+    expect(seq).toBe(1);
+    expect(record).toMatchObject({ eventId: hit.eventId, source: 'camera-1', segment: 20, multiplier: 1 });
+    const missed = await store.appendSniperHit(hitEvent(matchId, MISS), { success: false });
+    expect(missed.seq).toBe(2);
+    const log = await store.loadLog(matchId);
+    expect(log.entries).toEqual([
+      { seq: 1, type: 'sniper_dart', hit: true, throwId: record.id, createdAt: record.receivedAt },
+      { seq: 2, type: 'sniper_dart', hit: false, throwId: missed.throw.id, createdAt: missed.throw.receivedAt },
+    ]);
+    expect(log.throws.get(record.id)).toEqual(record);
+    expect(await store.findThrowByEventId(hit.eventId)).toEqual(record);
+    expect((await store.loadLogs([matchId])).get(matchId)).toEqual(log);
+  });
+
+  it('writes the throw and its flag without a step', async () => {
+    const { throw: record, seq } = await store.appendSniperHit(hitEvent(matchId, S(20), { confidence: 0.4 }), {
+      flag: { reason: 'low_confidence', actor: 'system' },
+    });
+    expect(seq).toBe(1);
+    expect((await store.loadLog(matchId)).entries).toEqual([
+      { seq: 1, type: 'throw_flagged', throwId: record.id, reason: 'low_confidence', actor: 'system', createdAt: record.receivedAt },
+    ]);
+  });
+
+  it('reads a manual sniper_dart with a null throw id', async () => {
+    await store.appendSniperDart(matchId, true);
+    expect((await store.loadLog(matchId)).entries).toEqual([
+      { seq: 1, type: 'sniper_dart', hit: true, throwId: null, createdAt: expect.any(String) as string },
+    ]);
+  });
+
+  it('writes the verification and the step of the same throw and returns the seq of the step', async () => {
+    const { throw: record } = await store.appendSniperHit(hitEvent(matchId, S(20), { confidence: 0.4 }), {
+      flag: { reason: 'low_confidence', actor: 'system' },
+    });
+    expect(await store.appendSniperVerify(matchId, record.id, { segment: 20, multiplier: 2 }, true)).toBe(3);
+    expect((await store.loadLog(matchId)).entries.slice(1)).toEqual([
+      {
+        seq: 2,
+        type: 'throw_verified',
+        throwId: record.id,
+        hit: { segment: 20, multiplier: 2 },
+        actor: 'player',
+        createdAt: expect.any(String) as string,
+      },
+      { seq: 3, type: 'sniper_dart', hit: true, throwId: record.id, createdAt: expect.any(String) as string },
+    ]);
+  });
+
+  it('leaves no throw and no entry when the eventId is taken', async () => {
+    const hit = hitEvent(matchId, S(20));
+    await store.appendSniperHit(hit, { success: true });
+    await expect(store.appendSniperHit({ ...hit, segment: 5 }, { success: false })).rejects.toThrow();
+    expect(await countRows(db, 'throws')).toBe(1);
+    expect(await logEntries(db, matchId)).toHaveLength(1);
+  });
+});
+
 describe('tournaments', () => {
   async function tournament(): Promise<string> {
     const ids = [];

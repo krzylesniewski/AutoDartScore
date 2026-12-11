@@ -267,7 +267,7 @@ describe('GET /cameras/:cameraId/active-match', () => {
     expect(CameraActiveMatch.parse(response.json())).toEqual({ match: null, liveHits: true });
   });
 
-  it('picks the game changed last and skips a checkout practice, Snajper and free run', async () => {
+  it('picks the game changed last, skips a checkout practice and free run and offers Snajper', async () => {
     const app = await start();
     const { camera, token } = await pairCamera(app);
     const first = await newMatch(app);
@@ -281,11 +281,14 @@ describe('GET /cameras/:cameraId/active-match', () => {
 
     clock.now += 1000;
     await checkoutPractice(app);
-    await sniperPractice(app);
     players += 1;
     const solo = await createPlayer(app, `Darek ${players}`);
     await createGame(app, { type: 'practice', practiceMode: 'free_run', playerIds: [solo.id] });
     expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: first }, liveHits: true });
+
+    clock.now += 1000;
+    const sniper = await sniperPractice(app);
+    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: sniper }, liveHits: true });
   });
 
   it('keeps offering a 1v1 match between legs and drops it once the match is finished', async () => {
