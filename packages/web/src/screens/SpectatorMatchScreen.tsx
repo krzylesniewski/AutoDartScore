@@ -1,15 +1,17 @@
 import type { SpectatorMatch } from '@autoscore/schema';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getSpectatorMatch } from '../api/client';
 import { SPECTATOR_MATCH_POLL_MS, usePublicPoll } from '../api/use-public-poll';
+import { useSpectatorVoice } from '../audio/use-spectator-voice';
 import { Notice } from '../components/Notice';
 import { PublicBrand } from '../components/PublicBrand';
-import { LivePill } from '../components/SpectatorBits';
+import { LivePill, SpectatorVoiceButton } from '../components/SpectatorBits';
 import { SpectatorBoard } from '../components/SpectatorBoard';
 import { SpectatorProgressChart } from '../components/SpectatorProgressChart';
 import { SpectatorLegSwitch, SpectatorRoundsTable } from '../components/SpectatorRoundsTable';
 import { SpectatorStatsTable } from '../components/SpectatorStatsTable';
 import { TrophyIcon } from '../components/icons';
+import { spectatorAnnouncement } from '../game/spectator-announcements';
 import { SPECTATOR_HREF } from '../game/spectator-href';
 import { pl } from '../i18n/pl';
 
@@ -95,6 +97,21 @@ function MatchView({ data }: { data: SpectatorMatch }) {
 export function SpectatorMatchScreen({ matchId }: SpectatorMatchScreenProps) {
   const match = usePublicPoll(() => getSpectatorMatch(matchId), [matchId], SPECTATOR_MATCH_POLL_MS);
   const data = match.data;
+  const voice = useSpectatorVoice();
+  const { announce } = voice;
+  // Punkt odniesienia odczytu przesuwa się przy każdym odpytaniu, także przy wyłączonym głosie, więc po włączeniu
+  // lektor czyta tylko tury rzucone później.
+  const previous = useRef<SpectatorMatch | null>(null);
+  useEffect(() => {
+    if (data === null) {
+      return;
+    }
+    const events = spectatorAnnouncement(previous.current, data);
+    previous.current = data;
+    announce(events);
+  }, [data, announce]);
+  const live = data !== null && data.match.status === 'in_progress';
+  const voiceButton = live ? <SpectatorVoiceButton enabled={voice.enabled} onChange={voice.setEnabled} /> : null;
   const meta = data === null ? null : metaParts(data);
   const legText = data !== null && data.type === 'match' ? ` · ${pl.spectatorLegLabel(data.legIndex + 1).toLowerCase()}` : '';
 
@@ -119,7 +136,10 @@ export function SpectatorMatchScreen({ matchId }: SpectatorMatchScreenProps) {
     content = (
       <>
         <div className="flex flex-col lg:hidden">
-          <BackLink />
+          <div className="flex items-center justify-between gap-3">
+            <BackLink />
+            {voiceButton}
+          </div>
           <p className="text-sm text-(--color-text-sub)">{meta.join(' · ')}</p>
         </div>
         {match.refreshFailed && <Notice text={pl.publicRefreshFailed} tone="status" appearance="soft" />}
@@ -130,7 +150,17 @@ export function SpectatorMatchScreen({ matchId }: SpectatorMatchScreenProps) {
 
   return (
     <div className="flex h-full flex-col">
-      <PublicBrand preview={false} aside={data === null ? undefined : <LivePill live={data.match.status === 'in_progress'} />}>
+      <PublicBrand
+        preview={false}
+        aside={
+          data === null ? undefined : (
+            <span className="flex items-center gap-3">
+              {voiceButton !== null && <span className="hidden lg:contents">{voiceButton}</span>}
+              <LivePill live={live} />
+            </span>
+          )
+        }
+      >
         {meta !== null && (
           <span className="hidden min-w-0 flex-1 items-center gap-6 lg:ml-4 lg:flex">
             <BackLink />

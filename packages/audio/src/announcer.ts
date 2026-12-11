@@ -17,6 +17,8 @@ export interface EffectPlayer {
 
 export interface Announcer {
   handle(message: LiveMessage): void;
+  // Odczyt gotowej paczki zdarzeń jednej rzutki bez WebSocketa, np. w trybie kibica, który odpytuje API.
+  announce(events: readonly DomainEvent[]): void;
   stop(): void;
 }
 
@@ -79,6 +81,10 @@ export function createAnnouncer(
     const events = current ? buffer : [];
     const kinds = current ? achievements : [];
     clear();
+    play(events, kinds);
+  }
+
+  function play(events: readonly DomainEvent[], kinds: readonly AchievementKind[]): void {
     const effect = soundEffectFor(events);
     const language = options.language?.();
     const sniperClips = options.sniperClips?.();
@@ -128,6 +134,10 @@ export function createAnnouncer(
           add(message.eventSeq, message);
           break;
       }
+    },
+    announce(events) {
+      clear();
+      play(events, []);
     },
     stop() {
       clear();

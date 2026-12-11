@@ -489,3 +489,53 @@ describe('createAnnouncer with Snajper', () => {
     expect(speaker.calls.filter((call) => call.startsWith('speak:'))).toHaveLength(3);
   });
 });
+
+describe('createAnnouncer.announce', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('speaks the score of a turn passed directly', () => {
+    announcer.announce([
+      {
+        type: 'turn_completed',
+        playerId: 'anna',
+        legIndex: 0,
+        turnIndex: 1,
+        darts: [{ segment: 20, multiplier: 3 }],
+        total: 100,
+        remaining: 201,
+      },
+    ]);
+    expect(speaker.calls).toEqual(['cancel', 'speak:scores/100.mp3|sto']);
+  });
+
+  it('speaks Zwycięzca for a finished match after the long fanfare', () => {
+    vi.useFakeTimers();
+    const effects = new FakeEffectPlayer(EFFECT_MS);
+    announcer = createAnnouncer(speaker, effects, firstVariant);
+    announcer.announce([
+      {
+        type: 'turn_completed',
+        playerId: 'anna',
+        legIndex: 0,
+        turnIndex: 4,
+        darts: [{ segment: 20, multiplier: 2 }],
+        total: 40,
+        remaining: 0,
+      },
+      { type: 'leg_won', playerId: 'anna', legIndex: 0, checkout: 40, dartsThrown: 13 },
+      { type: 'match_won', playerId: 'anna', legsWon: { anna: 1 } },
+    ]);
+    expect(effects.calls).toEqual(['stop', 'play:fanfare_long']);
+    vi.advanceTimersByTime(EFFECT_MS);
+    expect(speaker.calls).toEqual(['cancel', 'speak:events/winner_1.mp3|Zwycięzca']);
+  });
+
+  it('says nothing for an empty list and drops a half-built WebSocket batch', () => {
+    announcer.handle(turnCompleted(5, 60));
+    announcer.announce([]);
+    announcer.handle(stateUpdated(5));
+    expect(speaker.calls).toEqual([]);
+  });
+});
