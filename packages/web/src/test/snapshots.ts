@@ -18,6 +18,7 @@ import type {
   PublicTournamentMatch,
   PublicTournamentView,
   ReviewedThrow,
+  SniperSession,
   StandingRow,
   TournamentConfig,
   TournamentFormat,
@@ -178,6 +179,53 @@ export function checkoutPractice(session: CheckoutSession = checkoutSession(), o
     turnIndex: session.attempts,
     players: [player('p1', 'Anna', { remaining: null })],
     checkouts: session,
+    ...overrides,
+  });
+}
+
+// Snajper dwóch graczy na D20 i Bull przed pierwszą rzutką. Gracze p1 i p2 jak w snapshot().
+export function sniperSession(overrides: Partial<SniperSession> = {}): SniperSession {
+  return {
+    targets: [
+      { segment: 20, multiplier: 2 },
+      { segment: 25, multiplier: 2 },
+    ],
+    targetIndex: 0,
+    currentDarts: 0,
+    players: [
+      { playerId: 'p1', results: [] },
+      { playerId: 'p2', results: [] },
+    ],
+    ranking: [],
+    ...overrides,
+  };
+}
+
+// Snajper w kształcie snapshotu z serwera: bez wyniku, kolejki i legów. Gracze idą z sesji, z imionami z listy.
+export function sniperPractice(session: SniperSession = sniperSession(), overrides: Partial<MatchSnapshot> = {}): MatchSnapshot {
+  const names = ['Anna', 'Bartek', 'Celina', 'Damian'];
+  const players = session.players.map((progress, index) =>
+    player(progress.playerId, names[index] ?? progress.playerId, {
+      remaining: null,
+      place: session.ranking.find((standing) => standing.playerId === progress.playerId)?.place ?? null,
+    }),
+  );
+  const finished = session.ranking.length > 0;
+  const first = session.ranking.filter((standing) => standing.place === 1);
+  return snapshot({
+    type: 'practice',
+    practiceMode: 'sniper',
+    startingScore: null,
+    legsToWin: null,
+    countsToStats: false,
+    round: null,
+    players,
+    currentPlayerId: finished ? null : (players[0]?.id ?? null),
+    finished,
+    status: finished ? 'finished' : 'in_progress',
+    winnerId: first.length === 1 ? (first[0]?.playerId ?? null) : null,
+    placements: session.ranking.map(({ playerId, place }) => ({ playerId, place })),
+    sniper: session,
     ...overrides,
   });
 }

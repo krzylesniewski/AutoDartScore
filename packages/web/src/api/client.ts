@@ -55,6 +55,7 @@ import type {
   PairCameraRequest,
   RestMissRequest,
   SharingRequest,
+  SniperDartRequest,
   StatsFilter,
   StatsPeriod,
   TournamentListQuery,
@@ -364,6 +365,15 @@ export function postCheckoutAttempt(matchId: string, success: boolean, expectedS
 
 export function postCheckoutSkip(matchId: string, expectedSeq?: number): Promise<MatchSnapshot> {
   return request(`/matches/${encodeURIComponent(matchId)}/checkout-skips`, MatchSnapshot, postCommand(expectedSeq));
+}
+
+export function postSniperDart(matchId: string, hit: boolean, expectedSeq?: number): Promise<MatchSnapshot> {
+  const body: SniperDartRequest = { hit, ...withExpectedSeq(expectedSeq) };
+  return request(`/matches/${encodeURIComponent(matchId)}/sniper/darts`, MatchSnapshot, postJson(body));
+}
+
+export function postSniperSkip(matchId: string, expectedSeq?: number): Promise<MatchSnapshot> {
+  return request(`/matches/${encodeURIComponent(matchId)}/sniper/skip`, MatchSnapshot, postCommand(expectedSeq));
 }
 
 // DELETE odpowiada 204 bez treści, a send() zamienia pustą treść na null.

@@ -30,6 +30,9 @@ function typeLabel(game: Game): string {
   if (game.practiceMode === 'checkouts') {
     return pl.historyTypePractice(checkoutPracticeName(game.checkouts));
   }
+  if (game.practiceMode === 'sniper') {
+    return pl.historyTypePractice(pl.sniper);
+  }
   return pl.historyTypePractice(game.practiceMode === 'solo_501' ? pl.solo501 : pl.freeRun);
 }
 
@@ -56,6 +59,9 @@ function result(game: Game): string {
   if (game.type === 'casual') {
     return casualResult(game);
   }
+  if (game.practiceMode === 'sniper') {
+    return game.players.length > 1 ? casualResult(game) : (first?.name ?? '');
+  }
   if (game.practiceMode === 'solo_501') {
     return first?.name ?? '';
   }
@@ -69,6 +75,9 @@ function result(game: Game): string {
 function statusLabel(game: Game): string {
   switch (game.status) {
     case 'finished': {
+      if (game.practiceMode === 'sniper' && game.players.length > 1) {
+        return game.winnerId === null ? pl.sniperTieBadge : pl.winnerBadge(name(game, game.winnerId));
+      }
       if (game.type === 'practice') {
         return pl.statusFinished;
       }

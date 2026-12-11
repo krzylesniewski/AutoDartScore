@@ -21,6 +21,8 @@ import { MatchStatsPanel } from '../components/MatchStatsPanel';
 import { MatchSummaryPanel } from '../components/MatchSummaryPanel';
 import { Notice } from '../components/Notice';
 import { Scoreboard } from '../components/Scoreboard';
+import { SniperEndView } from '../components/SniperEndView';
+import { SniperGameView } from '../components/SniperGameView';
 import { TurnPanel } from '../components/TurnPanel';
 import { UncertainDartWithPhoto } from '../components/UncertainDartWithPhoto';
 import { UndoButton } from '../components/UndoButton';
@@ -61,17 +63,24 @@ export function GameScreen({ matchId }: { matchId: string }) {
     sendEndPractice,
     sendCheckoutAttempt,
     sendCheckoutSkip,
+    sendSniperDart,
+    sendSniperSkip,
     sendFlag,
     sendVerify,
     resolved,
   } = useMatch(matchId, audio.onLiveMessage);
-  // Zabawa i trening potrzebują podsumowania dopiero po końcu gry. Free run nigdy się nie kończy.
-  const stats = useMatchSummary(matchId, state?.eventSeq ?? null, state !== null && (state.type === 'match' || state.finished));
+  const sniperMode = state?.practiceMode === 'sniper';
+  // Zabawa i trening potrzebują podsumowania dopiero po końcu gry. Free run nigdy się nie kończy, a Snajper liczy wszystko ze stanu.
+  const stats = useMatchSummary(
+    matchId,
+    state?.eventSeq ?? null,
+    state !== null && !sniperMode && (state.type === 'match' || state.finished),
+  );
   // Historia legów jest potrzebna dopiero na podsumowaniu meczu 1v1, do wyboru lega w przebiegu.
   const legs = useMatchLegs(matchId, state?.type === 'match' && state.finished ? state.eventSeq : null);
   const checkoutMode = state?.practiceMode === 'checkouts';
-  // Trening końcówek nie ma klawiatury, więc podpowiedzi trafień są zbędne.
-  const frequentHits = useFrequentHits(state && !state.finished && !checkoutMode ? state.currentPlayerId : null);
+  // Trening końcówek i Snajper nie mają klawiatury, więc podpowiedzi trafień są zbędne.
+  const frequentHits = useFrequentHits(state && !state.finished && !checkoutMode && !sniperMode ? state.currentPlayerId : null);
   // Podpowiedzi wyłącza się na ekranie „Ustawienia”, który nigdy nie stoi obok gry, więc wystarcza odczyt przy montowaniu.
   const [checkoutHints] = useState(readCheckoutHintsEnabled);
   const [abandoning, setAbandoning] = useState(false);
@@ -259,6 +268,43 @@ export function GameScreen({ matchId }: { matchId: string }) {
         onEffectsChange={audio.setEffectsEnabled}
         achievements={achievements}
       />
+    );
+  }
+
+  if (state && sniperMode) {
+    return (
+      <div className="flex h-full flex-col">
+        <MatchHeader
+          state={state}
+          voiceEnabled={audio.voiceEnabled}
+          onVoiceChange={audio.setVoiceEnabled}
+          effectsEnabled={audio.effectsEnabled}
+          onEffectsChange={audio.setEffectsEnabled}
+          onResume={sendResume}
+        />
+        {state.finished ? (
+          <SniperEndView
+            state={state}
+            busy={busy}
+            connectionLost={connection === 'closed'}
+            error={shownError}
+            undoLocked={undoLocked}
+            undoCountdown={undoCountdown}
+            onUndo={sendUndo}
+          />
+        ) : (
+          <SniperGameView
+            state={state}
+            busy={busy}
+            connection={connection}
+            error={shownError}
+            undoLocked={undoLocked}
+            onDart={sendSniperDart}
+            onSkip={sendSniperSkip}
+            onUndo={sendUndo}
+          />
+        )}
+      </div>
     );
   }
 
