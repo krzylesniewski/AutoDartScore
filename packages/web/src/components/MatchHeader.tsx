@@ -262,6 +262,8 @@ function practiceChips(state: MatchSnapshot): string[] {
       return [pl.solo501];
     case 'checkouts':
       return state.checkouts ? [pl.checkoutPractice, state.checkouts.range] : [pl.checkoutPractice];
+    case 'sniper':
+      return [pl.sniper];
     default:
       return [pl.freeRun];
   }

@@ -64,3 +64,38 @@ describe('unfinishedRow', () => {
     expect(unfinishedRow(game)).toEqual({ title: 'Trening: Końcówki 51-100', detail: 'Anna · 0/0', state: '—' });
   });
 });
+
+describe('unfinishedRow Snajper', () => {
+  it('gives the field number, the thrower and the field label', () => {
+    const game = snapshot({
+      type: 'practice',
+      practiceMode: 'sniper',
+      startingScore: null,
+      legsToWin: null,
+      currentPlayerId: 'p2',
+      players: [player('p1', 'Anna'), player('p2', 'Kasia')],
+      sniper: {
+        targets: [
+          { segment: 20, multiplier: 2 },
+          { segment: 6, multiplier: 2 },
+          { segment: 11, multiplier: 2 },
+          { segment: 25, multiplier: 2 },
+        ],
+        targetIndex: 1,
+        currentDarts: 3,
+        players: [
+          {
+            playerId: 'p1',
+            results: [
+              { hit: true, darts: 2 },
+              { hit: true, darts: 1 },
+            ],
+          },
+          { playerId: 'p2', results: [{ hit: true, darts: 4 }] },
+        ],
+        ranking: [],
+      },
+    });
+    expect(unfinishedRow(game)).toEqual({ title: 'Trening: Snajper', detail: 'Pole 2 z 4 · rzuca Kasia', state: 'D6' });
+  });
+});

@@ -1,4 +1,4 @@
-import type { MatchListItem } from '@autoscore/schema';
+import { sniperTargetLabel, type MatchListItem } from '@autoscore/schema';
 import { pl } from '../i18n/pl';
 import { checkoutPracticeName, formatCheckoutPercent } from './checkout-practice';
 import { formatAverage } from './format-stat';
@@ -9,7 +9,10 @@ export interface UnfinishedRow {
   readonly state: string;
 }
 
-type Game = Pick<MatchListItem, 'type' | 'practiceMode' | 'startingScore' | 'legsToWin' | 'legIndex' | 'players' | 'freeRun' | 'checkouts'>;
+type Game = Pick<
+  MatchListItem,
+  'type' | 'practiceMode' | 'startingScore' | 'legsToWin' | 'legIndex' | 'players' | 'freeRun' | 'checkouts' | 'sniper' | 'currentPlayerId'
+>;
 
 // Teksty wiersza na liście gier do dokończenia.
 export function unfinishedRow(game: Game): UnfinishedRow {
@@ -35,6 +38,16 @@ export function unfinishedRow(game: Game): UnfinishedRow {
     };
   }
 
+  if (game.practiceMode === 'sniper' && game.sniper) {
+    const { targets, targetIndex } = game.sniper;
+    const target = targets[targetIndex];
+    const thrower = game.players.find((player) => player.id === game.currentPlayerId)?.name ?? '';
+    return {
+      title: pl.practiceTitle(pl.sniper),
+      detail: pl.sniperUnfinishedDetail(targetIndex + 1, targets.length, thrower),
+      state: target ? sniperTargetLabel(target) : '',
+    };
+  }
   const name = first?.name ?? '';
   if (game.practiceMode === 'solo_501') {
     const remaining = first?.remaining ?? 0;
