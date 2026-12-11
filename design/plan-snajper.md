@@ -18,6 +18,7 @@ Rollout `autoscore-snajper` na gałęzi integracyjnej `feat/snajper` (z `main`).
 10. **Głos:** nowe nagrania dla lektorów ElevenLabs (`pl-m`, `pl-f`, `en-m`, `en-f`). Komunikaty: zapowiedź pola na jego początku („Double dwadzieścia”), „Pudło” po każdej nietrafionej rzutce, „Trafione” z liczbą rzutek po trafieniu („Trafione. Siedem”), „Koniec gry” na końcu. Głos OG (Liam) nie ma tych nagrań, więc czyta je syntezator przeglądarki (`clip: null`), jak każdy brakujący klip.
 11. **Tryb kibica** (`/spectator`) pokaże Snajpera później, osobnym PR-em poza tym planem. Do tego czasu lista na żywo pomija Snajpera tak jak inne treningi.
 12. **Kamera:** gdy telefon albo kamera wysyła trafienie (`HitEvent`) do gry Snajper, serwer porównuje segment i mnożnik z bieżącym polem i zapisuje tylko trafione albo pudło (S6).
+13. **Bez porzucania** (decyzja autora 2026-12-11, pytanie z briefu S4): Snajper nie ma „Porzuć” ani „Zakończ” w UI. Niedokończona gra zostaje w „Gry do dokończenia”, dopóki ktoś jej nie dogra.
 
 ## Ekrany (z makiety, wiążące)
 
@@ -109,6 +110,7 @@ README: opis Snajpera (zasady, ranking, Cofnij, skróty, głos). Sprawdzenie e2e
 - Statystyki pól („rzutek na trafienie D20”) i wpływ na statystyki X01.
 - Limit rzutek na pole, inna kolejność graczy w kolejnych polach, zmiana gracza co 3 rzutki.
 - Turnieje w Snajpera.
+- Porzucanie i wcześniejsze kończenie gry z UI (decyzja 2026-12-11).
 
 ## Otwarte pytania
 
