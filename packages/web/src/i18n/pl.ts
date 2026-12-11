@@ -741,6 +741,7 @@ export const pl = {
   publicNotShared: 'Ten turniej nie istnieje albo nie jest udostępniony.',
   publicRefreshFailed: 'Nie udało się odświeżyć wyników. Spróbuję ponownie za chwilę.',
   spectatorBadge: 'Kibic',
+  spectatorNav: 'Kibic',
   spectatorTitle: 'Na żywo',
   spectatorLiveCount: (count: number) => `${count} ${plural(count, 'gra', 'gry', 'gier')} w trakcie · odświeża się samo`,
   spectatorEmpty: 'Teraz nikt nie gra',
