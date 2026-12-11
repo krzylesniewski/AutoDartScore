@@ -5,6 +5,21 @@ import { SPECTATOR_MATCH_POLL_MS } from '../api/use-public-poll';
 import { legTurn, player, publicMatch, snapshot, summary, summaryPlayer } from '../test/snapshots';
 import { SpectatorMatchScreen } from './SpectatorMatchScreen';
 
+const audio = vi.hoisted(() => ({ announce: vi.fn(), stop: vi.fn(), created: 0 }));
+
+vi.mock('@autoscore/audio', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@autoscore/audio')>()),
+  createAnnouncer: () => {
+    audio.created++;
+    return { handle: vi.fn(), announce: audio.announce, stop: audio.stop };
+  },
+}));
+
+// Bez prawdziwych nagrań: jsdom nie ładuje plików audio.
+vi.mock('../audio/recorded-speaker', () => ({
+  createRecordedSpeaker: () => ({ speak: vi.fn(), cancel: vi.fn(), preload: vi.fn(), setVoice: vi.fn() }),
+}));
+
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 }
@@ -66,6 +81,10 @@ let requests: { url: string; init: RequestInit | undefined }[];
 let reply: () => Response;
 
 beforeEach(() => {
+  localStorage.clear();
+  audio.announce.mockClear();
+  audio.stop.mockClear();
+  audio.created = 0;
   requests = [];
   reply = () => json(200, liveMatch());
   vi.stubGlobal(
@@ -219,6 +238,73 @@ describe('SpectatorMatchScreen', () => {
     render(<SpectatorMatchScreen matchId="m1" />);
     expect(await screen.findByText('Ten mecz już się skończył albo nie istnieje.')).toBeTruthy();
     expect(screen.getByRole('link', { name: /Wszystkie mecze/ }).getAttribute('href')).toBe('#/spectator');
+  });
+
+  describe('voice', () => {
+    const nextTurn = () =>
+      liveMatch({
+        legs: [
+          liveMatch().legs[0]!,
+          {
+            legIndex: 1,
+            winnerId: null,
+            turns: [
+              ...liveMatch().legs[1]!.turns,
+              legTurn('p1', { turnIndex: 3, darts: [T20, T20, S5], points: 125, remainingAfter: 116 }),
+            ],
+          },
+        ],
+      });
+
+    async function poll(): Promise<void> {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(SPECTATOR_MATCH_POLL_MS);
+      });
+    }
+
+    it('is off by default and does not load the announcer', async () => {
+      await renderPage();
+      const toggle = screen.getAllByRole('button', { name: 'Głos' })[0]!;
+      expect(toggle.getAttribute('aria-pressed')).toBe('false');
+      expect(toggle.textContent).toContain('Włącz głos');
+      expect(audio.created).toBe(0);
+    });
+
+    it('reads a turn thrown after switching it on, and remembers the choice', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await renderPage();
+      fireEvent.click(screen.getAllByRole('button', { name: 'Głos' })[0]!);
+      expect(localStorage.getItem('autoscore.spectatorVoice')).toBe('on');
+      expect(screen.getAllByRole('button', { name: 'Głos' })[0]!.getAttribute('aria-pressed')).toBe('true');
+      expect(audio.created).toBe(1);
+      expect(audio.announce).not.toHaveBeenCalled();
+      reply = () => json(200, nextTurn());
+      await poll();
+      expect(audio.announce).toHaveBeenCalledTimes(1);
+      expect(audio.announce.mock.calls[0]?.[0]).toEqual([
+        { type: 'turn_completed', playerId: 'p1', legIndex: 1, turnIndex: 3, darts: [T20, T20, S5], total: 125, remaining: 116 },
+      ]);
+      await poll();
+      expect(audio.announce).toHaveBeenCalledTimes(1);
+    });
+
+    it('stays silent while off, and switching off stops the announcer', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      localStorage.setItem('autoscore.spectatorVoice', 'on');
+      await renderPage();
+      fireEvent.click(screen.getAllByRole('button', { name: 'Głos' })[0]!);
+      expect(localStorage.getItem('autoscore.spectatorVoice')).toBe('off');
+      expect(audio.stop).toHaveBeenCalled();
+      reply = () => json(200, nextTurn());
+      await poll();
+      expect(audio.announce).not.toHaveBeenCalled();
+    });
+
+    it('hides the switch after the match ends', async () => {
+      reply = () => json(200, liveMatch({ match: { ...liveMatch().match, status: 'finished', winnerId: 'p1', currentPlayerId: null } }));
+      await renderPage();
+      expect(screen.queryByRole('button', { name: 'Głos' })).toBeNull();
+    });
   });
 
   it('polls every 3 seconds', async () => {
