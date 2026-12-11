@@ -1,3 +1,4 @@
+import { MIN_SNIPER_TARGETS } from '@autoscore/schema';
 import type { GameSetup } from './game-setup';
 import { pl } from '../i18n/pl';
 
@@ -19,6 +20,14 @@ function practiceParts(setup: GameSetup): string[] {
     case 'free_run':
       return [pl.freeRun, pl.rulesFreeRun];
     case 'sniper':
-      return [pl.sniper];
+      return sniperParts(setup);
   }
+}
+
+function sniperParts(setup: GameSetup): string[] {
+  const count = setup.sniperTargets.length;
+  if (count < MIN_SNIPER_TARGETS) {
+    return [pl.sniperPickMore(MIN_SNIPER_TARGETS - count)];
+  }
+  return [pl.sniperFieldCount(count), pl.sniperPlayerCount(setup.playerIds.length), pl.sniperNoDartLimit, pl.sniperSkipAllowed];
 }

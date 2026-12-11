@@ -25,7 +25,7 @@ import type { TournamentStartError, TournamentStartProps } from '../components/T
 import { TournamentStartBar } from '../components/TournamentStartBar';
 import { UnfinishedGames, type GameList } from '../components/UnfinishedGames';
 import type { GameKind } from '../game/game-kind';
-import { INITIAL_SETUP, changeType, createRequest, pickPlayer, type GameSetup } from '../game/game-setup';
+import { INITIAL_SETUP, changePracticeMode, changeType, createRequest, pickPlayer, type GameSetup } from '../game/game-setup';
 import { createTournamentRequest, initialTournamentSetup, pickTournamentPlayer, type TournamentSetup } from '../game/tournament-setup';
 import { useMediaQuery } from '../game/use-media-query';
 import { pl } from '../i18n/pl';
@@ -238,8 +238,9 @@ export function HomeScreen({ initialKind }: HomeScreenProps) {
             onPlayerToggle={(playerId) => setSetup((current) => pickPlayer(current, playerId))}
             onStartingScoreChange={(startingScore) => setSetup((current) => ({ ...current, startingScore }))}
             onBestOfChange={(bestOf) => setSetup((current) => ({ ...current, bestOf }))}
-            onPracticeModeChange={(practiceMode) => setSetup((current) => ({ ...current, practiceMode }))}
+            onPracticeModeChange={(practiceMode) => setSetup((current) => changePracticeMode(current, practiceMode))}
             onCheckoutRangeChange={(checkoutRange) => setSetup((current) => ({ ...current, checkoutRange }))}
+            onSniperTargetsChange={(sniperTargets) => setSetup((current) => ({ ...current, sniperTargets }))}
             onNewPlayer={() => setCreatingPlayer(true)}
           />
         )}
