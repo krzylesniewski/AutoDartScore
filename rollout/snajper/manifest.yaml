@@ -1,0 +1,145 @@
+# AutoScore Dart: trening „Snajper” (trafianie w wybrane pola, wygrywa najmniej rzutek) jako seria PR-ów S1-S7.
+# Źródło: CLAUDE.md, design/plan-snajper.md (decyzje autora i makieta zaakceptowana 2026-12-11).
+# Opis pól: ~/.claude/skills/rollout/docs/manifest.html
+# Ten plik jest w repo; ~/.rollouts/autoscore-snajper/manifest.yaml to dowiązanie do niego.
+# Stan rolloutu (ledger, logi, inbox, briefy) zostaje w ~/.rollouts/autoscore-snajper/.
+#
+# Nagrania głosu do S5 generuje Claude w głównej sesji po scaleniu S5 (klucz ElevenLabs nie jest dla agentów).
+rollout: autoscore-snajper
+model: opus
+claudeBin: ~/.nvm/versions/node/v24.22.2/bin/claude
+
+repo:
+  path: ~/Documents/00_Nauka/AutoScoreDart
+  github: krzylesniewski/AutoDartScore
+  # Gałąź integracyjna Snajpera: do main wchodzi PR-em autora po zakończeniu rolloutu.
+  base: feat/snajper
+  public: true
+  pathPrepend: [~/.nvm/versions/node/v24.22.2/bin]
+  install: pnpm install --frozen-lockfile
+  requiredChecks: ['test', 'typecheck', 'lint', 'build', 'smoke', 'e2e'] # joby z .github/workflows/ci.yml
+  maintainers: [KrzysztofLesniewski]
+  merge: { method: squash, admin: false }
+  # Plan, decyzje, zestaw testowy, źródła wyglądu i nagrania lektorów trzyma człowiek; agenci ich nie zmieniają.
+  forbid:
+    - auto-score-dart-pomysly.md
+    - CLAUDE.md
+    - 'rollout/**'
+    - 'fixtures/**'
+    - design/plan-snajper.md
+    - 'design/scena/**'
+    - 'design/mockups/**'
+    - 'packages/web/public/audio/**'
+  alwaysInScope:
+    - pnpm-lock.yaml
+  denylist: [/Users/]
+  verify:
+    common:
+      - pnpm install --frozen-lockfile
+      - pnpm test
+      - pnpm typecheck
+      - pnpm lint
+
+briefing:
+  sources:
+    - title: CLAUDE.md (zasady, stack, typy gier, front, konwencje; wiążące)
+      path: ~/Documents/00_Nauka/AutoScoreDart-snajper/CLAUDE.md
+      kind: markdown
+    - title: Snajper, zasady gry, ekrany z makiety i plan PR-ów S1-S7 (wiążący)
+      path: ~/Documents/00_Nauka/AutoScoreDart-snajper/design/plan-snajper.md
+      kind: markdown
+    # Tylko dla PR-ów z briefTags: [web].
+    - title: RWD ekranów, wspólne zasady układu (wiążące dla zmian we froncie)
+      path: ~/Documents/00_Nauka/AutoScoreDart-snajper/design/rwd.md
+      kind: markdown
+      tag: web
+    - title: Design system „Scena”, zasady użycia tokenów i komponentów (wiążące dla wyglądu)
+      path: ~/Documents/00_Nauka/AutoScoreDart-snajper/design/scena/README.md
+      kind: markdown
+      tag: web
+
+policy:
+  concurrency: 3
+  # Jak w etapach 3-5 i przy telefonie: auto do gałęzi integracyjnej, do main tylko PR-em autora.
+  merge: auto
+  # Agent odpowiada na pytania z briefu tylko tym, co rozstrzyga plan; reszta trafia do autora.
+  delegate: {}
+
+# Małe kroki: plik spoza zakresu PR-a wraca do implementera przed weryfikacją.
+gates:
+  preVerify:
+    scope: true
+
+prs:
+  - id: S1
+    branch: feat/sniper-engine
+    title: 'feat(engine): Snajper practice, hit or miss per chosen field, ranking with ties and skips'
+    brief: briefs/S1.md
+    priority: 90
+    effort: { brief: high, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/engine/**', 'packages/schema/**', 'README.md', 'packages/*/README.md']
+
+  - id: S2
+    branch: feat/sniper-server
+    title: 'feat(server): Snajper games, darts and skips in the log, snapshot and history'
+    brief: briefs/S2.md
+    deps: [S1]
+    priority: 85
+    effort: { brief: high, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/server/**', 'packages/schema/**', 'packages/web/src/test/**', 'packages/web/src/**/*.test.tsx', 'README.md', 'packages/*/README.md']
+
+  - id: S3
+    branch: feat/sniper-wizard
+    title: 'feat(web): Snajper in the new game wizard with the field picker'
+    brief: briefs/S3.md
+    deps: [S2]
+    priority: 80
+    effort: { brief: high, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/web/**', 'e2e/**']
+    briefTags: [web]
+
+  - id: S4
+    branch: feat/sniper-game-screen
+    title: 'feat(web): Snajper game screen with hit and miss buttons and the end table'
+    brief: briefs/S4.md
+    deps: [S2]
+    priority: 80
+    effort: { brief: high, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/web/**', 'e2e/**']
+    briefTags: [web]
+
+  - id: S5
+    branch: feat/sniper-voice
+    title: 'feat(audio): Snajper announcements, field call, miss, hit with dart count, game over'
+    brief: briefs/S5.md
+    deps: [S4]
+    priority: 70
+    effort: { brief: high, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/audio/**', 'packages/web/src/**', 'spikes/voice/lines.mjs', 'README.md', 'packages/*/README.md']
+    briefTags: [web]
+
+  - id: S6
+    branch: feat/sniper-camera-hits
+    title: 'feat(server): camera hits in Snajper count as hit or miss against the current field'
+    brief: briefs/S6.md
+    deps: [S2]
+    priority: 60
+    effort: { brief: medium, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/server/**', 'packages/schema/**', 'README.md', 'packages/*/README.md']
+
+  - id: S7
+    branch: docs/sniper-readme-e2e
+    title: 'docs: Snajper in the README and a full end-to-end run'
+    brief: briefs/S7.md
+    deps: [S3, S4, S5, S6]
+    priority: 40
+    effort: { brief: medium, implement: medium, verify: high }
+    changeset: none
+    scope: ['e2e/**', 'packages/web/**', 'README.md', 'packages/*/README.md']
+    briefTags: [web]
