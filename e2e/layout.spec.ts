@@ -176,10 +176,10 @@ for (const viewport of VIEWPORTS) {
       await expectNoHorizontalScroll(page);
     });
 
-    test('main navigation keeps its five links in one row, each at least 44 px tall', async ({ page }) => {
+    test('main navigation keeps its six links in one row, each at least 44 px tall', async ({ page }) => {
       await page.goto('/#/');
       const links = page.getByRole('navigation', { name: 'Główna nawigacja' }).getByRole('link');
-      await expect(links).toHaveText(['Nowa gra', 'Turniej', 'Statystyki', 'Historia', 'Ustawienia']);
+      await expect(links).toHaveText(['Nowa gra', 'Turniej', 'Statystyki', 'Historia', 'Kibic', 'Ustawienia']);
       await fontsReady(page);
       const boxes = await Promise.all((await links.all()).map((link) => boxOf(link)));
       const top = boxes[0]?.y ?? 0;
