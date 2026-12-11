@@ -75,6 +75,7 @@ export const pl = {
   freeRun: 'Free run',
   solo501: 'Solo 501',
   checkoutPractice: 'Końcówki',
+  sniper: 'Snajper',
   players: 'Gracze',
   noPlayers: 'Brak graczy. Dodaj pierwszego.',
   newPlayer: '+ Nowy gracz',

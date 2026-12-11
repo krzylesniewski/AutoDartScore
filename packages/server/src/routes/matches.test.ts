@@ -117,6 +117,26 @@ describe('POST /matches', () => {
     expect(ApiError.parse(response.json()).error).toBe(error);
   });
 
+  it('rejects Snajper with 400 invalid_config and stores nothing', async () => {
+    const [anna, bartek] = await createPlayers(t.app, 2);
+    const response = await t.app.inject({
+      method: 'POST',
+      url: '/matches',
+      payload: {
+        type: 'practice',
+        practiceMode: 'sniper',
+        playerIds: [anna, bartek],
+        sniperTargets: [
+          { segment: 20, multiplier: 2 },
+          { segment: 6, multiplier: 2 },
+        ],
+      },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(ApiError.parse(response.json()).error).toBe('invalid_config');
+    expect(await countRows(t.db, 'matches')).toBe(0);
+  });
+
   it("gives every player's color in GET /matches/:id", async () => {
     const anna = await createPlayer(t.app, 'Anna');
     const bartek = await createPlayer(t.app, 'Bartek', { color: 7 });

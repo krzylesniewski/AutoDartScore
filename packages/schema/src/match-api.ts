@@ -16,6 +16,7 @@ import {
 } from './match.js';
 import { PlayerColor, PlayerId } from './player.js';
 import { ReviewedThrow } from './review.js';
+import { MAX_SNIPER_PLAYERS, MAX_SNIPER_TARGETS, MIN_SNIPER_TARGETS, SniperTarget } from './sniper.js';
 import { MatchTournament, TournamentId } from './tournament.js';
 
 function distinct(ids: readonly string[]): boolean {
@@ -23,6 +24,10 @@ function distinct(ids: readonly string[]): boolean {
 }
 
 const distinctPlayers = { message: 'Player ids must be distinct', path: ['playerIds'] };
+
+function distinctTargets(targets: readonly SniperTarget[]): boolean {
+  return distinct(targets.map(({ segment, multiplier }) => `${segment}x${multiplier}`));
+}
 
 export const CreateMatchRequest = z.discriminatedUnion('type', [
   z
@@ -47,10 +52,25 @@ export const CreateMatchRequest = z.discriminatedUnion('type', [
     .object({
       type: z.literal('practice'),
       practiceMode: PracticeMode,
-      playerIds: z.tuple([PlayerId]),
+      playerIds: z.array(PlayerId).min(1).max(MAX_SNIPER_PLAYERS).refine(distinct, distinctPlayers),
       checkoutRange: CheckoutRange.optional(),
+      sniperTargets: z
+        .array(SniperTarget)
+        .min(MIN_SNIPER_TARGETS)
+        .max(MAX_SNIPER_TARGETS)
+        .refine(distinctTargets, { message: 'Sniper targets must be distinct' })
+        .optional(),
     })
     .superRefine((request, ctx) => {
+      if (request.practiceMode !== 'sniper' && request.playerIds.length !== 1) {
+        ctx.addIssue({ code: 'custom', message: 'This practice mode takes exactly one player', path: ['playerIds'] });
+      }
+      if (request.practiceMode === 'sniper' && request.sniperTargets === undefined) {
+        ctx.addIssue({ code: 'custom', message: 'Sniper practice needs targets', path: ['sniperTargets'] });
+      }
+      if (request.practiceMode !== 'sniper' && request.sniperTargets !== undefined) {
+        ctx.addIssue({ code: 'custom', message: 'Only sniper practice takes targets', path: ['sniperTargets'] });
+      }
       if (request.practiceMode === 'checkouts' && request.checkoutRange === undefined) {
         ctx.addIssue({ code: 'custom', message: 'Checkout practice needs a checkout range', path: ['checkoutRange'] });
       }

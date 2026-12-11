@@ -12,6 +12,15 @@ import {
 } from './checkouts.js';
 import { EngineError } from './errors.js';
 import { applyFreeRunThrow, createFreeRun, replayFreeRun, type FreeRunConfig, type FreeRunState } from './free-run.js';
+import {
+  applySniperDart,
+  applySniperSkip,
+  createSniper,
+  replaySniper,
+  type SniperConfig,
+  type SniperState,
+  type SniperStep,
+} from './sniper.js';
 import { applySolo501Throw, createSolo501, replaySolo501, type Solo501Config, type Solo501State } from './solo-501.js';
 import { applyThrow, createX01Match, replayX01Match, type X01MatchConfig, type X01MatchState } from './x01-match.js';
 
@@ -23,20 +32,23 @@ type Practice = Extract<MatchType, 'practice'>;
 type Solo501 = Extract<PracticeMode, 'solo_501'>;
 type FreeRun = Extract<PracticeMode, 'free_run'>;
 type Checkouts = Extract<PracticeMode, 'checkouts'>;
+type Sniper = Extract<PracticeMode, 'sniper'>;
 
 export type GameConfig =
   | (X01MatchConfig & { readonly type: Match })
   | (CasualMatchConfig & { readonly type: Casual })
   | (Solo501Config & { readonly type: Practice; readonly practiceMode: Solo501 })
   | (FreeRunConfig & { readonly type: Practice; readonly practiceMode: FreeRun })
-  | (CheckoutsConfig & { readonly type: Practice; readonly practiceMode: Checkouts });
+  | (CheckoutsConfig & { readonly type: Practice; readonly practiceMode: Checkouts })
+  | (SniperConfig & { readonly type: Practice; readonly practiceMode: Sniper });
 
 export type GameState =
   | { readonly type: Match; readonly state: X01MatchState }
   | { readonly type: Casual; readonly state: CasualMatchState }
   | { readonly type: Practice; readonly practiceMode: Solo501; readonly state: Solo501State }
   | { readonly type: Practice; readonly practiceMode: FreeRun; readonly state: FreeRunState }
-  | { readonly type: Practice; readonly practiceMode: Checkouts; readonly state: CheckoutsState };
+  | { readonly type: Practice; readonly practiceMode: Checkouts; readonly state: CheckoutsState }
+  | { readonly type: Practice; readonly practiceMode: Sniper; readonly state: SniperState };
 
 function wrongMode(message: string): EngineError {
   return new EngineError('wrong_mode', message);
@@ -56,6 +68,8 @@ export function createGame(config: GameConfig): GameState {
           return { type: config.type, practiceMode: config.practiceMode, state: createFreeRun(config) };
         case 'checkouts':
           return { type: config.type, practiceMode: config.practiceMode, state: createCheckouts(config) };
+        case 'sniper':
+          return { type: config.type, practiceMode: config.practiceMode, state: createSniper(config) };
       }
   }
 }
@@ -82,6 +96,8 @@ export function applyGameThrow(game: GameState, hit: Hit): ApplyResult<GameState
         }
         case 'checkouts':
           throw wrongMode('Checkout practice takes attempts, not throws');
+        case 'sniper':
+          throw wrongMode('Sniper practice takes hit or miss darts, not throws');
       }
   }
 }
@@ -102,9 +118,37 @@ export function applyGameCheckoutSkip(game: GameState): ApplyResult<GameState> {
   return { state: { ...game, state }, events };
 }
 
-// Trening checkoutów odtwarza się z prób i pominięć, każdy inny tryb z trafień.
-export function replayGame(config: GameConfig, hits: readonly Hit[], checkoutSteps: readonly CheckoutStep[] = []): ApplyResult<GameState> {
+export function applyGameSniperDart(game: GameState, hit: boolean): ApplyResult<GameState> {
+  if (game.type !== 'practice' || game.practiceMode !== 'sniper') {
+    throw wrongMode('Only sniper practice takes hit or miss darts');
+  }
+  const { state, events } = applySniperDart(game.state, hit);
+  return { state: { ...game, state }, events };
+}
+
+export function applyGameSniperSkip(game: GameState): ApplyResult<GameState> {
+  if (game.type !== 'practice' || game.practiceMode !== 'sniper') {
+    throw wrongMode('Only sniper practice takes field skips');
+  }
+  const { state, events } = applySniperSkip(game.state);
+  return { state: { ...game, state }, events };
+}
+
+// Trening checkoutów odtwarza się z prób i pominięć, Snajper z rzutek (trafienie albo pudło) i pominięć pól, każdy inny tryb z trafień.
+export function replayGame(
+  config: GameConfig,
+  hits: readonly Hit[],
+  checkoutSteps: readonly CheckoutStep[] = [],
+  sniperSteps: readonly SniperStep[] = [],
+): ApplyResult<GameState> {
   const checkouts = config.type === 'practice' && config.practiceMode === 'checkouts';
+  const sniper = config.type === 'practice' && config.practiceMode === 'sniper';
+  if (sniper && hits.length > 0) {
+    throw wrongMode('Sniper practice takes hit or miss darts, not throws');
+  }
+  if (!sniper && sniperSteps.length > 0) {
+    throw wrongMode('Only sniper practice takes hit or miss darts and skips');
+  }
   if (checkouts && hits.length > 0) {
     throw wrongMode('Checkout practice takes attempts, not throws');
   }
@@ -134,6 +178,10 @@ export function replayGame(config: GameConfig, hits: readonly Hit[], checkoutSte
           const { state, events } = replayCheckouts(config, checkoutSteps);
           return { state: { type: config.type, practiceMode: config.practiceMode, state }, events };
         }
+        case 'sniper': {
+          const { state, events } = replaySniper(config, sniperSteps);
+          return { state: { type: config.type, practiceMode: config.practiceMode, state }, events };
+        }
       }
   }
 }
@@ -147,6 +195,7 @@ export function isGameFinished(game: GameState): boolean {
     case 'practice':
       switch (game.practiceMode) {
         case 'solo_501':
+        case 'sniper':
           return game.state.finished;
         case 'free_run':
         case 'checkouts':
@@ -166,6 +215,7 @@ export function countsToStats(config: GameConfig): boolean {
           return true;
         case 'free_run':
         case 'checkouts':
+        case 'sniper':
           return false;
       }
   }
@@ -187,6 +237,7 @@ export function currentRound(game: GameState): number | null {
           return game.state.turnIndex + 1;
         case 'free_run':
         case 'checkouts':
+        case 'sniper':
           return null;
       }
   }
@@ -204,12 +255,13 @@ export function dartsInCurrentLeg(game: GameState): number {
         case 'free_run':
           return game.state.dartsThrown;
         case 'checkouts':
+        case 'sniper':
           return 0;
       }
   }
 }
 
-// Rzutki otwartej tury. Trening checkoutów nie ma rzutek.
+// Rzutki otwartej tury. Trening checkoutów nie ma rzutek, a Snajper zna tylko trafienie albo pudło.
 export function openTurnDarts(game: GameState): readonly Hit[] {
   switch (game.type) {
     case 'match':
@@ -221,6 +273,7 @@ export function openTurnDarts(game: GameState): readonly Hit[] {
         case 'free_run':
           return game.state.currentDarts;
         case 'checkouts':
+        case 'sniper':
           return [];
       }
   }

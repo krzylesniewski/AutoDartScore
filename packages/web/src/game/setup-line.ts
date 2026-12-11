@@ -18,5 +18,7 @@ function practiceParts(setup: GameSetup): string[] {
       return [pl.checkoutPractice, setup.checkoutRange, pl.rulesCheckouts];
     case 'free_run':
       return [pl.freeRun, pl.rulesFreeRun];
+    case 'sniper':
+      return [pl.sniper];
   }
 }

@@ -29,4 +29,8 @@ describe('setupLine', () => {
       'Końcówki · 51-100 · Po pudle ta sama końcówka, nowa po trafieniu albo pominięciu',
     );
   });
+
+  it('describes Snajper', () => {
+    expect(setupLine({ ...INITIAL_SETUP, type: 'practice', practiceMode: 'sniper' })).toBe('Snajper');
+  });
 });

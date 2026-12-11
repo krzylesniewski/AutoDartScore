@@ -5,7 +5,7 @@ import { PlayerId } from './player.js';
 export const MatchType = z.enum(['match', 'casual', 'practice']);
 export type MatchType = z.infer<typeof MatchType>;
 
-export const PracticeMode = z.enum(['free_run', 'solo_501', 'checkouts']);
+export const PracticeMode = z.enum(['free_run', 'solo_501', 'checkouts', 'sniper']);
 export type PracticeMode = z.infer<typeof PracticeMode>;
 
 // Zakres losowanych wyników w treningu checkoutów.

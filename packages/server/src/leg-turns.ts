@@ -49,6 +49,7 @@ export function buildLegTurns(game: GameState, events: readonly DomainEvent[], h
         case 'free_run':
           return freeRunTurns(game.state.config.playerId, hits);
         case 'checkouts':
+        case 'sniper':
           return [];
       }
   }

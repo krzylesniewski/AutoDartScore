@@ -132,6 +132,9 @@ function progress(game: GameState, finished: boolean): Progress {
             perPlayer: () => ({ remaining: null, legsWon: null, place: null, dartsThrownInLeg: 0 }),
           };
         }
+        case 'sniper':
+          // Nieosiągalne, dopóki serwer nie zapisuje gier Snajper.
+          throw new Error('Sniper practice has no snapshot yet');
       }
   }
 }

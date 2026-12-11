@@ -1,5 +1,6 @@
 import {
   dartsInCurrentLeg,
+  EngineError,
   replayGame,
   replayThrowLog,
   type CheckoutStep,
@@ -162,6 +163,8 @@ export function gameConfig(match: MatchSetup): GameConfig {
             seed: required(match.checkoutSeed, 'checkout_seed', match.id),
             rule: required(match.checkoutRule, 'checkout_rule', match.id),
           };
+        case 'sniper':
+          throw new EngineError('invalid_config', 'Sniper practice is not supported by the server yet');
       }
     }
   }

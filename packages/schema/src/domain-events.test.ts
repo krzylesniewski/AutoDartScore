@@ -59,4 +59,36 @@ describe('DomainEvent', () => {
   it('rejects casual_finished with a single placement', () => {
     expect(DomainEvent.safeParse({ type: 'casual_finished', placements: [{ playerId: 'p1', place: 1 }] }).success).toBe(false);
   });
+
+  it('parses each Snajper event', () => {
+    const events = [
+      { type: 'sniper_target_started', targetIndex: 0, target: { segment: 20, multiplier: 2 } },
+      { type: 'sniper_missed', playerId: 'p1', targetIndex: 1, darts: 1 },
+      { type: 'sniper_hit', playerId: 'p1', targetIndex: 1, darts: 8 },
+      { type: 'sniper_skipped', playerId: 'p2', targetIndex: 5, darts: 0 },
+      { type: 'sniper_finished', ranking: [{ playerId: 'p1', place: 1, targetsHit: 2, darts: 9 }] },
+      {
+        type: 'sniper_finished',
+        ranking: [
+          { playerId: 'p1', place: 1, targetsHit: 2, darts: 3 },
+          { playerId: 'p2', place: 1, targetsHit: 2, darts: 3 },
+          { playerId: 'p3', place: 3, targetsHit: 1, darts: 1 },
+        ],
+      },
+    ];
+    for (const event of events) {
+      expect(DomainEvent.parse(event)).toEqual(event);
+    }
+  });
+
+  it.each([
+    ['a target index past the last field', { type: 'sniper_hit', playerId: 'p1', targetIndex: 6, darts: 1 }],
+    ['a hit with 0 darts', { type: 'sniper_hit', playerId: 'p1', targetIndex: 0, darts: 0 }],
+    ['a miss with 0 darts', { type: 'sniper_missed', playerId: 'p1', targetIndex: 0, darts: 0 }],
+    ['a skip with negative darts', { type: 'sniper_skipped', playerId: 'p1', targetIndex: 0, darts: -1 }],
+    ['a treble Bull target', { type: 'sniper_target_started', targetIndex: 0, target: { segment: 25, multiplier: 3 } }],
+    ['an empty ranking', { type: 'sniper_finished', ranking: [] }],
+  ])('rejects a Snajper event with %s', (_name, event) => {
+    expect(DomainEvent.safeParse(event).success).toBe(false);
+  });
 });
