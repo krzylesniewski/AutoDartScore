@@ -964,6 +964,138 @@ describe('migrateToLatest', () => {
       await db.destroy();
     }
   });
+
+  it('adds sniper_targets under 0015_sniper, keeps the games written under 0014_live_hits and plays a new Snajper game', async () => {
+    const db = openDatabase(':memory:');
+    await migrateTo(db, '0014_live_hits');
+    const at = '2026-12-10T18:00:00.000Z';
+    await db
+      .insertInto('players')
+      .values([
+        { id: 'p1', name: 'Anna', avatar: null, color: 1, guest: 0, created_at: at },
+        { id: 'p2', name: 'Bartek', avatar: null, color: 2, guest: 0, created_at: at },
+      ])
+      .execute();
+    const game = { starting_score: null, legs_to_win: null, first_player_index: null, created_at: at };
+    await db
+      .insertInto('matches')
+      .values([
+        {
+          ...game,
+          id: 'c1',
+          type: 'practice',
+          practice_mode: 'checkouts',
+          counts_to_stats: 0,
+          checkout_range: '2-50',
+          checkout_seed: 7,
+          checkout_rule: 'repeat_on_miss',
+        },
+        {
+          ...game,
+          id: 'm1',
+          type: 'match',
+          practice_mode: null,
+          starting_score: 301,
+          legs_to_win: 1,
+          first_player_index: 0,
+          counts_to_stats: 1,
+          checkout_range: null,
+          checkout_seed: null,
+          checkout_rule: null,
+        },
+      ])
+      .execute();
+    await db
+      .insertInto('match_players')
+      .values([
+        { match_id: 'c1', player_id: 'p1', position: 0 },
+        { match_id: 'm1', player_id: 'p1', position: 0 },
+        { match_id: 'm1', player_id: 'p2', position: 1 },
+      ])
+      .execute();
+    await db
+      .insertInto('throws')
+      .values({
+        id: 't1',
+        match_id: 'm1',
+        event_id: '6d0a9c83-4e2b-4b7a-9f3c-8e5d4c3b2a1f',
+        source: 'keypad',
+        sequence: 0,
+        segment: 20,
+        multiplier: 3,
+        confidence: 1,
+        detected_at: at,
+        received_at: at,
+        review: null,
+        photo_id: null,
+      })
+      .execute();
+    await db
+      .insertInto('match_events')
+      .values([
+        { match_id: 'c1', seq: 1, type: 'checkout_attempt', success: 1, created_at: at },
+        { match_id: 'm1', seq: 1, type: 'throw', throw_id: 't1', created_at: at },
+      ])
+      .execute();
+
+    await migrateToLatest(db);
+    const tables = await db.introspection.getTables();
+    const column = tables
+      .find((table) => table.name === 'matches')
+      ?.columns.filter((candidate) => candidate.name === 'sniper_targets')
+      .map((candidate) => [candidate.name, candidate.dataType.toLowerCase(), candidate.isNullable, candidate.hasDefaultValue]);
+    expect(column).toEqual([['sniper_targets', 'text', true, false]]);
+    expect(await db.selectFrom('matches').select(['id', 'sniper_targets']).orderBy('id').execute()).toEqual([
+      { id: 'c1', sniper_targets: null },
+      { id: 'm1', sniper_targets: null },
+    ]);
+
+    const app = await buildApp({ db, auth: null, random: () => 0 });
+    try {
+      const checkouts = await app.inject({ method: 'GET', url: '/matches/c1' });
+      expect(checkouts.statusCode).toBe(200);
+      expect(checkouts.json<MatchSnapshot>()).toMatchObject({ sniper: null, checkouts: { attempts: 1, successes: 1 } });
+      const match = await app.inject({ method: 'GET', url: '/matches/m1' });
+      expect(match.statusCode).toBe(200);
+      expect(match.json<MatchSnapshot>()).toMatchObject({ sniper: null, currentDarts: [S20x3] });
+
+      const created = await app.inject({
+        method: 'POST',
+        url: '/matches',
+        payload: {
+          type: 'practice',
+          practiceMode: 'sniper',
+          playerIds: ['p1', 'p2'],
+          sniperTargets: [
+            { segment: 20, multiplier: 2 },
+            { segment: 25, multiplier: 2 },
+          ],
+        },
+      });
+      expect(created.statusCode).toBe(201);
+      const { id } = created.json<MatchSnapshot>();
+      let state = created.json<MatchSnapshot>();
+      for (const url of ['darts', 'darts', 'darts', 'skip']) {
+        const response = await app.inject({ method: 'POST', url: `/matches/${id}/sniper/${url}`, payload: { hit: true } });
+        expect(response.statusCode).toBe(201);
+        state = response.json<MatchSnapshot>();
+      }
+      expect(state).toMatchObject({
+        status: 'finished',
+        winnerId: 'p1',
+        placements: [
+          { playerId: 'p1', place: 1 },
+          { playerId: 'p2', place: 2 },
+        ],
+      });
+      expect(await db.selectFrom('matches').select('sniper_targets').where('id', '=', id).executeTakeFirstOrThrow()).toEqual({
+        sniper_targets: 'D20,Bull',
+      });
+    } finally {
+      await app.close();
+      await db.destroy();
+    }
+  });
 });
 
 const S20x3 = { segment: 20, multiplier: 3 };

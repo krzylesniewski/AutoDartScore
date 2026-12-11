@@ -14,3 +14,4 @@ export * from './tournament-public.js';
 export * from './camera.js';
 export * from './camera-photo.js';
 export * from './spectator.js';
+export * from './sniper.js';

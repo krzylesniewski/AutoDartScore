@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   applyGameCheckoutAttempt,
   applyGameCheckoutSkip,
+  applyGameSniperDart,
+  applyGameSniperSkip,
   applyGameThrow,
   checkoutTarget,
   countsToStats,
@@ -10,6 +12,7 @@ import {
   createCheckouts,
   createFreeRun,
   createGame,
+  createSniper,
   createSolo501,
   createX01Match,
   currentRound,
@@ -21,11 +24,13 @@ import {
   replayCheckouts,
   replayFreeRun,
   replayGame,
+  replaySniper,
   replaySolo501,
   replayX01Match,
   type CheckoutStep,
   type GameConfig,
   type GameState,
+  type SniperStep,
 } from './index.js';
 
 const S = (n: number): Hit => ({ segment: n, multiplier: 1 });
@@ -53,6 +58,19 @@ const checkoutsConfig = {
 } satisfies GameConfig;
 const attempt = (success: boolean): CheckoutStep => ({ type: 'attempt', success });
 const skip: CheckoutStep = { type: 'skip' };
+const sniperConfig = {
+  type: 'practice',
+  practiceMode: 'sniper',
+  playerIds: ['anna', 'bartek'],
+  targets: [
+    { segment: 20, multiplier: 2 },
+    { segment: 6, multiplier: 2 },
+  ],
+} satisfies GameConfig;
+const dart = (hit: boolean): SniperStep => ({ type: 'dart', hit });
+const sniperSkip: SniperStep = { type: 'skip' };
+// anna trafia D20 drugą rzutką, bartek pomija, potem oboje trafiają D6 pierwszą rzutką.
+const sniperGame = [dart(false), dart(true), sniperSkip, dart(true), dart(true)];
 
 // anna kończy leg 301 w drugiej turze (180, potem 121), bartek pudłuje.
 const leg301 = [T(20), T(20), T(20), MISS, MISS, MISS, T(20), T(17), D(5)];
@@ -87,6 +105,7 @@ describe('countsToStats', () => {
     ['solo_501', solo501Config, true],
     ['free_run', freeRunConfig, false],
     ['checkouts', checkoutsConfig, false],
+    ['sniper', sniperConfig, false],
   ])('%s counts to stats: %s', (_name, config: GameConfig, expected) => {
     expect(countsToStats(config)).toBe(expected);
   });
@@ -99,6 +118,7 @@ describe('createGame', () => {
     expect(createGame(solo501Config)).toEqual({ type: 'practice', practiceMode: 'solo_501', state: createSolo501(solo501Config) });
     expect(createGame(freeRunConfig)).toEqual({ type: 'practice', practiceMode: 'free_run', state: createFreeRun(freeRunConfig) });
     expect(createGame(checkoutsConfig)).toEqual({ type: 'practice', practiceMode: 'checkouts', state: createCheckouts(checkoutsConfig) });
+    expect(createGame(sniperConfig)).toEqual({ type: 'practice', practiceMode: 'sniper', state: createSniper(sniperConfig) });
   });
 
   it('keeps the full config in the mode state', () => {
@@ -133,6 +153,33 @@ describe('replayGame', () => {
       state: { type: 'practice', practiceMode: 'checkouts', state: checkouts.state },
       events: checkouts.events,
     });
+
+    const sniper = replaySniper(sniperConfig, sniperGame);
+    expect(replayGame(sniperConfig, [], [], sniperGame)).toEqual({
+      state: { type: 'practice', practiceMode: 'sniper', state: sniper.state },
+      events: sniper.events,
+    });
+  });
+
+  it('rejects throws in sniper practice', () => {
+    expectEngineError(() => replayGame(sniperConfig, [T(20)]), 'wrong_mode');
+    expectEngineError(() => replayGame(sniperConfig, [T(20)], [], sniperGame), 'wrong_mode');
+  });
+
+  it('rejects checkout steps in sniper practice', () => {
+    expectEngineError(() => replayGame(sniperConfig, [], [attempt(true)]), 'wrong_mode');
+  });
+
+  it.each([
+    ['match', matchConfig],
+    ['casual', casualConfig],
+    ['solo_501', solo501Config],
+    ['free_run', freeRunConfig],
+    ['checkouts', checkoutsConfig],
+  ])('rejects sniper darts and skips in %s', (_name, config: GameConfig) => {
+    expectEngineError(() => replayGame(config, [], [], [dart(true)]), 'wrong_mode');
+    expectEngineError(() => replayGame(config, [], [], [sniperSkip]), 'wrong_mode');
+    expect(replayGame(config, [], [], [])).toEqual(replayGame(config, []));
   });
 
   it('rejects throws in checkout practice', () => {
@@ -194,6 +241,39 @@ describe('applyGameCheckoutSkip', () => {
   });
 });
 
+describe('applyGameSniperDart and applyGameSniperSkip', () => {
+  it('keep the sniper wrapper and match the replay without the first field announcement', () => {
+    let game = createGame(sniperConfig);
+    const events = [];
+    for (const step of sniperGame) {
+      const result = step.type === 'dart' ? applyGameSniperDart(game, step.hit) : applyGameSniperSkip(game);
+      expect(result.state).toMatchObject({ type: 'practice', practiceMode: 'sniper' });
+      game = result.state;
+      events.push(...result.events);
+    }
+    const replay = replayGame(sniperConfig, [], [], sniperGame);
+    expect(game).toEqual(replay.state);
+    expect(events).toEqual(replay.events.slice(1));
+    expect(replay.events[0]).toEqual({ type: 'sniper_target_started', targetIndex: 0, target: { segment: 20, multiplier: 2 } });
+  });
+
+  it.each([
+    ['match', matchConfig],
+    ['casual', casualConfig],
+    ['solo_501', solo501Config],
+    ['free_run', freeRunConfig],
+    ['checkouts', checkoutsConfig],
+  ])('reject a dart and a skip in %s', (_name, config: GameConfig) => {
+    expectEngineError(() => applyGameSniperDart(createGame(config), true), 'wrong_mode');
+    expectEngineError(() => applyGameSniperSkip(createGame(config)), 'wrong_mode');
+  });
+
+  it('do not let checkout attempts and skips into sniper practice', () => {
+    expectEngineError(() => applyGameCheckoutAttempt(createGame(sniperConfig), true), 'wrong_mode');
+    expectEngineError(() => applyGameCheckoutSkip(createGame(sniperConfig)), 'wrong_mode');
+  });
+});
+
 describe('applyGameThrow', () => {
   it.each([
     ['match', matchConfig, { type: 'match' }],
@@ -209,6 +289,10 @@ describe('applyGameThrow', () => {
 
   it('rejects a throw in checkout practice', () => {
     expectEngineError(() => applyGameThrow(createGame(checkoutsConfig), T(20)), 'wrong_mode');
+  });
+
+  it('rejects a throw in sniper practice', () => {
+    expectEngineError(() => applyGameThrow(createGame(sniperConfig), T(20)), 'wrong_mode');
   });
 });
 
@@ -245,6 +329,12 @@ describe('isGameFinished', () => {
       ),
     ).toBe(false);
   });
+
+  it('ends sniper practice after the last player in the last field', () => {
+    expect(isGameFinished(createGame(sniperConfig))).toBe(false);
+    expect(isGameFinished(replayGame(sniperConfig, [], [], sniperGame.slice(0, -1)).state)).toBe(false);
+    expect(isGameFinished(replayGame(sniperConfig, [], [], sniperGame).state)).toBe(true);
+  });
 });
 
 describe('currentRound', () => {
@@ -256,6 +346,11 @@ describe('currentRound', () => {
   it('is null in checkout practice', () => {
     expect(currentRound(createGame(checkoutsConfig))).toBeNull();
     expect(currentRound(replayGame(checkoutsConfig, [], [attempt(true), skip, attempt(false)]).state)).toBeNull();
+  });
+
+  it('is null in sniper practice', () => {
+    expect(currentRound(createGame(sniperConfig))).toBeNull();
+    expect(currentRound(replayGame(sniperConfig, [], [], sniperGame.slice(0, 2)).state)).toBeNull();
   });
 
   it.each([
@@ -299,6 +394,11 @@ describe('dartsInCurrentLeg', () => {
     expect(dartsInCurrentLeg(createGame(checkoutsConfig))).toBe(0);
     expect(dartsInCurrentLeg(replayGame(checkoutsConfig, [], [attempt(true), attempt(false), skip, attempt(true)]).state)).toBe(0);
   });
+
+  it('is 0 in sniper practice', () => {
+    expect(dartsInCurrentLeg(createGame(sniperConfig))).toBe(0);
+    expect(dartsInCurrentLeg(replayGame(sniperConfig, [], [], sniperGame.slice(0, 2)).state)).toBe(0);
+  });
 });
 
 describe('openTurnDarts', () => {
@@ -315,5 +415,10 @@ describe('openTurnDarts', () => {
     expect(openTurnDarts(replayGame(matchConfig, leg301).state)).toEqual([]);
     expect(openTurnDarts(replayGame(solo501Config, nineDarter).state)).toEqual([]);
     expect(openTurnDarts(replayGame(checkoutsConfig, [], [attempt(true)]).state)).toEqual([]);
+  });
+
+  it('is empty in sniper practice', () => {
+    expect(openTurnDarts(createGame(sniperConfig))).toEqual([]);
+    expect(openTurnDarts(replayGame(sniperConfig, [], [], [dart(false)]).state)).toEqual([]);
   });
 });

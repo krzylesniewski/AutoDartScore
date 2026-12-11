@@ -36,7 +36,15 @@ Po lewej formularz nowej gry:
 - Najpierw typ: „Mecz 1v1”, „Zabawa”, „Trening” albo „Turniej”.
 - Potem gracze, od ostatnio aktywnego, z przyciskiem „+ Nowy gracz”. Nowy gracz ma imię, avatar emoji i jeden z 16 kolorów. Bez wyboru kolor jest dobrany automatycznie.
 - Emoji wybiera się z siatki 3 grup po 10: „Film i gry”, „Sport”, „Postaci”. Można też wpisać jedno własne w polu „Inne emoji”, a „Bez emoji” zostawia inicjał.
-- Opcje zależne od typu: punkty startowe, liczba legów albo tryb treningu (Free run, Solo 501, Końcówki). Przy „Końcówkach” dochodzi przedział „2-50” albo „51-100” (domyślnie 2-50).
+- Opcje zależne od typu: punkty startowe, liczba legów albo tryb treningu (Free run, Solo 501, Końcówki, Snajper). Przy „Końcówkach” dochodzi przedział „2-50” albo „51-100” (domyślnie 2-50).
+- Trening poza Snajperem ma jednego gracza, więc wybór innego gracza zastępuje poprzedniego. Snajper przyjmuje od 1 do 4 graczy, a kolejność rzucania w każdym polu to kolejność wyboru, nie kolejność na liście. Gracz dodany przez „+ Nowy gracz” jest od razu wybrany.
+- Snajper ma kartę „Pola do trafienia” z licznikiem „N z 6”:
+  - 6 miejsc na pola w kolejności gry. Każde wybrane pole ma przycisk usuwania („Usuń pole D20”), a puste miejsce jest przerywaną ramką,
+  - przełącznik mnożnika S/D/T, od lg z pełnymi nazwami „Single”, „Double” i „Treble”. Mnożnik zostaje po dodaniu pola,
+  - siatkę z 1-20 w wybranym mnożniku oraz „25” i „Bull”, które od mnożnika nie zależą. Pole już wybrane i cała siatka przy 6 polach są nieaktywne,
+  - „Losuj”, który zastępuje listę losowymi polami: tyle, ile jest wybranych (co najmniej 2), a przy pustej liście 4,
+  - „Wyczyść”, który czyści listę.
+- W Snajperze podsumowanie po prawej ma wiersze „Pola” (wybrane pola po kolei albo „Nie wybrano pól”) i „Zasady”. Linia w pasku ze „Start gry” (od sm) mówi „Wybierz jeszcze 2 pola” albo „Wybierz jeszcze 1 pole”, dopóki nie ma 2 pól, a potem na przykład „4 pola · 3 graczy · bez limitu rzutek · pole można pominąć (✗)”. „Start gry” działa od 2 pól i co najmniej jednego gracza.
 - Turniej ma własny wybór graczy, osobny od pozostałych typów, więc przełączanie kafli go nie zmienia. „Mecz 1v1”, „Zabawa” i „Trening” dzielą jeden wybór, a zmiana typu przycina go do limitu nowego typu.
 
 „Turniej” ma własne pola:
@@ -52,9 +60,10 @@ Po prawej, zamiast podsumowania, panel „Plan turnieju” z liczbą meczów w k
 Po prawej (przy pozostałych typach) podsumowanie wybranych ustawień, a przy każdym typie lista gier do dokończenia (w trakcie i porzuconych, od najnowszej):
 
 - Każdy wiersz ma przycisk „Dokończ”.
-- „Porzuć” pojawia się po co najmniej jednym ukończonym legu.
-- „Zakończ trening” (z potwierdzeniem) pojawia się w treningu po pierwszej rzutce, a w „Końcówkach” po pierwszej próbie.
+- „Porzuć” pojawia się przy meczu 1v1 i zabawie w toku, od startu, także przed pierwszą rzutką. Trening nie ma „Porzuć”.
+- „Zakończ trening” (z potwierdzeniem) pojawia się w treningu po pierwszej rzutce, a w „Końcówkach” po pierwszej próbie. Snajper go nie ma.
 - Wiersz „Końcówek” pokazuje udane próby, wszystkie próby i skuteczność, np. „7/12” i „58%”.
+- Wiersz Snajpera („Trening: Snajper”) pokazuje bieżące pole i rzucającego, np. „Pole 2 z 4 · rzuca Ola”, a obok etykietę pola. Ma tylko „Dokończ”, bez „Porzuć” i „Zakończ trening”, więc zostaje na liście, dopóki ktoś nie dokończy gry.
 - Zakończony trening znika z listy.
 
 ### `#/matches/:id`: ekran gry
@@ -64,8 +73,8 @@ Ekran ma:
 - pasek wyników, trzy sloty rzutek, sumę tury i podpowiedź zamknięcia,
 - klawiaturę: 1-20 w kolejności z tarczy, osobne „25” i „Bull”, „Miss”, „Reszta Miss” i S/D/T,
 - „Cofnij”,
-- „Porzuć mecz”, z potwierdzeniem, po co najmniej jednym ukończonym legu,
-- „Zakończ trening”, z potwierdzeniem, w treningu po pierwszej rzutce albo próbie,
+- „Porzuć mecz”, z potwierdzeniem, w meczu 1v1 i zabawie w toku, od startu,
+- „Zakończ trening”, z potwierdzeniem, w treningu po pierwszej rzutce albo próbie, poza Snajperem,
 - „Do weryfikacji”, gdy ostatnia tura ma rzutkę, którą da się oznaczyć,
 - okno niepewnej lotki dla rzutki do weryfikacji. Rzutka z telefonu z `photoId` ma w oknie kwadratowy wycinek zdjęcia lotki wokół grotu z kółkiem na grocie (`DartPhoto`, `GET /matches/:id/throws/:throwId/photo`). Bez grotu okno pokazuje całe zdjęcie. Zdjęcie, które jeszcze nie doszło (`404`), telefon pyta jeszcze 3 razy co 2 s, a potem okno zostaje bez zdjęcia. Lotka, której telefon nie odczytał, ma zdanie „Kamera zauważyła lotkę, ale nie odczytała pola. Wybierz właściwe pole.” zamiast odczytu i bez przycisku potwierdzenia. Kto pierwszy wybierze, na laptopie albo na telefonie, ten rozstrzyga. Gdy wybór padnie na innym urządzeniu, okno znika, a ekran najwyżej przez 5 s pokazuje „Lotka N: wybrano … na innym urządzeniu.”. Ten sam tekst pojawia się, gdy weryfikacja z laptopa dostanie 409 `throw_not_pending`, a świeżo pobrany stan pokazuje rzutkę rozstrzygniętą,
 - przełączniki głosu i efektów.
@@ -123,6 +132,33 @@ Skróty na klawiaturze komputera:
 - Nagłówek nie ma kolejki ani zegara.
 - Skróty: Enter albo 1 to „Udało się”, 0 to „Nie udało się”, N to „Nowa końcówka”, Backspace to „Cofnij”. Działają tylko w trwającej sesji z połączeniem z serwerem, z tymi samymi wyjątkami co na klawiaturze rzutek i bez reakcji na przytrzymany klawisz. Backspace bez prób i pominięć zostaje dla przeglądarki.
 - Zakończony trening pokazuje podsumowanie z liczbą prób, udanych, skutecznością i listą wszystkich prób.
+
+#### Trening „Snajper”
+
+- Zamiast paska wyników, slotów, sumy tury i klawiatury ekran ma własny układ, od lg w dwóch kolumnach. Stan liczy serwer, a ekran tylko go pokazuje.
+- Lewa kolumna ma tytuł „Snajper” i trzy części:
+  - pasek pól w kolejności gry, z etykietą pola i stanem „zrobione” (z ikoną), „teraz” albo „następne”. Pasek zawija się zamiast przewijać,
+  - kolejkę bieżącego pola („Pole D20 · kolejka”) z graczami w kolejności rzucania i stanem każdego: „trafione D20” albo „pominięte” z liczbą rzutek, „rzuca” albo np. „rzuca · 7 rzutek, bez trafienia” oraz „czeka”,
+  - „Suma rzutek”: przy każdym graczu pola, które już skończył (np. „D20 2 · T19 ✗ 2”), pole w trakcie u rzucającego z wielokropkiem i suma. Miejsca w trakcie gry nie ma, bo ranking powstaje dopiero na końcu.
+- Prawa kolumna zaczyna się kartą bieżącego pola: „Pole N z M”, duża etykieta pola, avatar rzucającego z „X rzuca”, zdanie „Rzuca, aż trafi D20.” z „Następny: Y.” albo „Następne pole: T19.” i licznik „Rzutki w tym polu”.
+- Pod kartą rząd rzutek: nagłówek „Rzutki w polu D20 · 2 pudła” zawsze z dokładną liczbą pudeł, kółko z ikoną pudła za każde pudło i obramowane kółko następnej rzutki, wszystkie z numerami. Do 9 kółek stoi w jednym rzędzie. Dłuższa seria ma mniejsze kółka w trójkach liczonych od pierwszej rzutki. Widać do 8 ostatnich trójek w dwóch rzędach, a wcześniejsze pudła zwijają się w „+N”.
+- Przyciski: duże „Pudło” i „Trafione D20” z podpisami „klawisz Spacja” i „klawisz Enter”, a pod nimi „Cofnij” i „Pomiń pole (✗)”.
+  - „Pudło”, „Trafione …” i „Pomiń pole (✗)” wymagają połączenia z serwerem i trwającej gry.
+  - „Cofnij” cofa ostatni wpis (pudło, trafienie albo pominięcie), także przez granicę gracza i pola. Jest aktywne, gdy jest co cofnąć albo czeka trafienie z kamery, a w porzuconej grze nie działa.
+  - „Pomiń pole (✗)” otwiera okno „Pominąć pole D20?” ze zdaniem o ✗ i liczbie oddanych rzutek oraz przyciskami „Pomiń pole” i „Anuluj”. Okno zamyka się samo, gdy inne urządzenie zmieni rzucającego albo pole.
+- Skróty: Spacja to „Pudło”, Enter to „Trafione …”. Działają tylko wtedy, gdy oba przyciski są aktywne, a nie działają w polach tekstowych, przy otwartym oknie, z wciśniętym Ctrl, Cmd albo Alt ani z fokusem na kontrolce spoza przycisków Snajpera. Przytrzymany klawisz zapisuje jedną rzutkę.
+- Trafienie z kamery, które czeka na weryfikację, pokazuje nad przyciskami „Trafienie z kamery czeka na potwierdzenie. Pudło, Trafione albo Cofnij je zastąpi.”.
+- Nagłówek nie ma „Porzuć mecz” ani „Zakończ trening”. Niedokończona gra czeka na liście „Gry do dokończenia”.
+- Od lg lewa kolumna przewija się sama, a prawa dzieli wysokość okna, więc strona się nie przewija. Poniżej lg (telefon) jest jedna kolumna: najpierw karta pola, rząd rzutek i przyciski, a pod nimi tytuł, pasek pól, kolejka i „Suma rzutek”.
+
+Koniec gry Snajper (i strona tej gry otwarta z historii):
+
+- Nad tytułem stoi „Snajper · koniec gry”. Tytuł to „X wygrywa”, przy remisie na 1. miejscu „X i Y ex aequo”, a przy jednym graczu „X: N rzutek”.
+- Zdanie pod tytułem: „N rzutek na M pola.”, przy remisie „Po N rzutek na M pola. Remis: wspólne 1. miejsce.”, a gdy prowadzący pominął pole, „Trafione H z M pól · N rzutek.”.
+- Tabela „Wyniki gry” w kolejności rankingu: „Miejsce”, „Gracz”, kolumna na każde pole i „Suma”. W każdym polu ramkę ma każde trafienie z najmniejszą liczbą rzutek. Pominięte pole to „✗ (N)”, a suma gracza z pominięciem „N ✗”. Remisujący mają to samo miejsce i zostają w kolejności rzucania. Pod tabelą jest legenda ramki i ✗. Na wąskim ekranie przewija się w poziomie tylko tabela.
+- Trzy kafelki: „Najszybciej trafione pole” (gracz, pole, rzutki), „Najtrudniejsze pole” (pole ze średnią rzutek wszystkich graczy, z pudłami przed pominięciem) i „Razem rzutek” z czasem gry („Czas gry …”), gdy jest znany.
+- Pasek na dole ma „Cofnij” z odliczaniem, np. „Cofnij (4:12)”. Cofnięcie otwiera grę z powrotem. Po `editableUntil` przycisk znika, a ekran pokazuje kłódkę i „Mecz zamknięty, nie można go już zmienić”.
+- „Na start” wraca na `#/`, a „Jeszcze raz: te same pola” zakłada nową grę z tymi samymi graczami i polami w tej samej kolejności i ją otwiera. Gdy to się nie uda, ekran pokazuje „Nie udało się utworzyć nowej gry”.
 
 #### Koniec gry
 
@@ -398,8 +434,9 @@ Kod ekranów statystyk, historii, ustawień i turniejów (`#/tournaments`, `#/to
   1. wynik tury (albo bust, game shot, zwycięzca),
   2. po turze za 0 jeden z dwóch żartobliwych komentarzy, tylko gdy przełącznik „Komentarze do zera” w „Ustawieniach” jest włączony,
   3. na końcu po jednym nagraniu na każdy rodzaj osiągnięcia meczu 1v1.
+- W Snajperze lektor mówi „Pudło” po pudle, „Trafione” z liczbą rzutek po trafieniu, zapowiada następne pole po końcu poprzedniego i mówi „Koniec gry”. Pierwszego pola nie zapowiada, a pominięcie pola jest ciche. Głos `og` nie ma nagrań Snajpera, więc te komunikaty, z liczbą rzutek, czyta Web Speech API. Pozostałe głosy grają `targets/*.mp3` i `events/sniper_*.mp3` ze swojego folderu, a brakujące nagranie też czyta Web Speech API. Nagrania Snajpera wczytują się przy pierwszym użyciu.
 - Gdy nagrania brak albo nie da się go odtworzyć (błąd sieci, blokada autoodtwarzania), tę część czyta Web Speech API w języku lektora (`pl-PL` albo `en-GB`; płci głosu przeglądarki nie da się wybrać), a po odczycie gra następna.
-- Nagrania powstają skryptem `spikes/voice/generate.mjs` (`VOICE=pl-m|pl-f|en-m|en-f|all`, `--dry-run` liczy klipy i znaki bez wywołania API).
+- Nagrania powstają skryptem `spikes/voice/generate.mjs` (`VOICE=pl-m|pl-f|en-m|en-f|all`, zestaw `all` albo sam Snajper `sniper`, `--dry-run` liczy klipy i znaki bez wywołania API).
 - Ekran gry wczytuje 16 nagrań zdarzeń (także komentarze i osiągnięcia) od razu, a nagrania sum przy pierwszym użyciu.
 - Logikę komunikatów dostarcza [@autoscore/audio](../audio/README.md).
 

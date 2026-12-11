@@ -22,6 +22,7 @@ export interface MatchesTable {
   checkout_range: string | null; // tylko w treningu checkoutów
   checkout_seed: number | null; // tylko w treningu checkoutów, od 0 do MAX_CHECKOUT_SEED
   checkout_rule: string | null; // tylko w treningu checkoutów, CheckoutRule z @autoscore/schema
+  sniper_targets: string | null; // tylko w Snajperze, etykiety pól po przecinku, np. D20,D6,25,Bull
   tournament_id: string | null; // tylko w meczu turnieju
   fixture_id: string | null; // tylko w meczu turnieju
   created_at: string;
@@ -59,13 +60,17 @@ export type MatchEventType =
   | 'checkout_skipped'
   | 'checkout_skip_undone'
   | 'throw_flagged'
-  | 'throw_verified';
+  | 'throw_verified'
+  | 'sniper_dart'
+  | 'sniper_skipped'
+  | 'sniper_step_undone';
 
 // Log gry: tylko dopisywanie. Stan meczu wynika z odtworzenia wpisów w kolejności seq.
-// throw_id mają throw, undo, throw_flagged i throw_verified. player_id ma tylko match_abandoned, a reason match_abandoned
-// i throw_flagged. success (0 albo 1) ma tylko checkout_attempt. actor (system albo player) mają throw_flagged i throw_verified,
-// a segment i multiplier (wartość po weryfikacji) tylko throw_verified.
+// throw_id mają throw, undo, throw_flagged i throw_verified, a sniper_dart tylko z trafienia kamery. player_id ma tylko
+// match_abandoned, a reason match_abandoned i throw_flagged. success (0 albo 1) mają checkout_attempt i sniper_dart.
+// actor (system albo player) mają throw_flagged i throw_verified, a segment i multiplier (wartość po weryfikacji) tylko throw_verified.
 // checkout_attempt_undone cofa ostatnią próbę, a checkout_skip_undone ostatnie pominięcie (checkout_skipped).
+// sniper_step_undone cofa ostatni krok Snajpera: rzutkę (sniper_dart) albo pominięcie pola (sniper_skipped).
 export interface MatchEventsTable {
   match_id: string;
   seq: number;

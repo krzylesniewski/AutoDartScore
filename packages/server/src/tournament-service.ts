@@ -205,6 +205,7 @@ export function createTournamentService({
       checkoutRange: null,
       checkoutSeed: null,
       checkoutRule: null,
+      sniperTargets: null,
     };
     const config = gameConfig({ ...setup, id: 'new', players });
     createGame(config); // odrzuca złą konfigurację, zanim cokolwiek zapiszemy

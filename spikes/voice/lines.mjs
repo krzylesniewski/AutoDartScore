@@ -4,6 +4,7 @@
 // więc nagrania mówią to samo co odczyt tekstowy w aplikacji.
 import { en } from '../../packages/audio/src/en.ts';
 import { pl } from '../../packages/audio/src/pl.ts';
+import { allSniperTargets, sniperTargetClip, sniperTargetText } from '../../packages/audio/src/sniper-speech.ts';
 import { spokenNumberEn } from '../../packages/audio/src/spoken-number-en.ts';
 import { spokenNumber } from '../../packages/audio/src/spoken-number.ts';
 
@@ -104,6 +105,21 @@ export function eventsFor(voice) {
   return [...BASE_EVENTS[language], ...achievementAndZeroEvents(LANGUAGES[language].texts)];
 }
 
+// Snajper: zapowiedź każdego z 62 pól, dwa warianty pudła, trafienie i koniec gry. Liczbę rzutek czytają klipy scores/.
+export function sniperLinesFor(voice) {
+  const { spoken, texts } = LANGUAGES[languageOf(voice)];
+  return [
+    ...allSniperTargets().map((target) => ({
+      file: sniperTargetClip(target),
+      text: `${capital(sniperTargetText(target, texts, spoken))}.`,
+    })),
+    { file: 'events/sniper_miss_1.mp3', text: `${texts.sniperMiss}.` },
+    { file: 'events/sniper_miss_2.mp3', text: `[sighs] ${texts.sniperMiss}...` },
+    { file: 'events/sniper_hit.mp3', text: `[excited] ${texts.sniperHit}!` },
+    { file: 'events/sniper_game_over.mp3', text: `[excited] ${texts.sniperGameOver}!` },
+  ];
+}
+
 // Humor po liczbie z pierwszej wersji spike'u. Aplikacja ich nie gra, więc nie wchodzą do zestawu all; tylko po polsku.
 const comments = {
   disappointed: [
@@ -126,12 +142,15 @@ export const commentLines = Object.entries(comments).flatMap(([name, lines]) =>
 // Próbka do odsłuchu przed pełnym generowaniem: po jednej liczbie z każdego nastroju, 180 i bust.
 const SAMPLE = ['scores/7.mp3', 'scores/26.mp3', 'scores/60.mp3', 'scores/100.mp3', 'scores/140.mp3', 'scores/180.mp3', 'events/bust_1.mp3'];
 
-// Zestawy klipów jednego głosu: all to wszystko, co gra aplikacja (172 sumy i 16 zdarzeń).
+// Zestawy klipów jednego głosu: all to wszystko, co gra aplikacja (172 sumy, 16 zdarzeń i 66 klipów Snajpera),
+// sniper to tylko klipy Snajpera.
 export function linesFor(voice, set) {
-  const all = [...scoresFor(voice), ...eventsFor(voice)];
+  const all = [...scoresFor(voice), ...eventsFor(voice), ...sniperLinesFor(voice)];
   switch (set) {
     case 'all':
       return all;
+    case 'sniper':
+      return sniperLinesFor(voice);
     case 'comments':
       return languageOf(voice) === 'pl' ? commentLines : [];
     default:

@@ -1,5 +1,17 @@
 import { z } from 'zod';
-import { Bust, CasualFinished, LegWon, MatchWon, PlayerFinished, TurnCompleted } from './domain-events.js';
+import {
+  Bust,
+  CasualFinished,
+  LegWon,
+  MatchWon,
+  PlayerFinished,
+  SniperFinished,
+  SniperHit,
+  SniperMissed,
+  SniperSkipped,
+  SniperTargetStarted,
+  TurnCompleted,
+} from './domain-events.js';
 import { MatchSnapshot, ThrowRecord } from './match-api.js';
 import { ReviewedThrow } from './review.js';
 
@@ -60,6 +72,11 @@ export const LiveMessage = z.discriminatedUnion('type', [
   MatchWon.extend(meta),
   PlayerFinished.extend(meta),
   CasualFinished.extend(meta),
+  SniperTargetStarted.extend(meta),
+  SniperMissed.extend(meta),
+  SniperHit.extend(meta),
+  SniperSkipped.extend(meta),
+  SniperFinished.extend(meta),
   Achievement,
 ]);
 export type LiveMessage = z.infer<typeof LiveMessage>;

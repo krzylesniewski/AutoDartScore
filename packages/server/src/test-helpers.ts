@@ -109,6 +109,14 @@ export function checkoutSkip(app: FastifyInstance, matchId: string, payload?: ob
   return app.inject({ method: 'POST', url: `/matches/${matchId}/checkout-skips`, ...(payload && { payload }) });
 }
 
+export function sniperDart(app: FastifyInstance, matchId: string, hit: boolean, extra: object = {}) {
+  return app.inject({ method: 'POST', url: `/matches/${matchId}/sniper/darts`, payload: { hit, ...extra } });
+}
+
+export function sniperSkip(app: FastifyInstance, matchId: string, payload?: object) {
+  return app.inject({ method: 'POST', url: `/matches/${matchId}/sniper/skip`, ...(payload && { payload }) });
+}
+
 export function abandon(app: FastifyInstance, matchId: string, payload: object) {
   return app.inject({ method: 'POST', url: `/matches/${matchId}/abandon`, payload });
 }

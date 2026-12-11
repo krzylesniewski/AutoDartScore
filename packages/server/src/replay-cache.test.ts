@@ -55,6 +55,7 @@ async function freeRun(darts = 1): Promise<StoredMatch> {
     checkoutRange: null,
     checkoutSeed: null,
     checkoutRule: null,
+    sniperTargets: null,
     playerIds: [playerId],
   });
   for (let dart = 0; dart < darts; dart++) {

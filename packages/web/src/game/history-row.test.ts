@@ -132,3 +132,78 @@ describe('historyRow', () => {
     expect(historyRow(listItem(), now)).toMatchObject({ result: 'Anna 0 : 0 Bartek', status: 'in_progress', statusLabel: 'W trakcie' });
   });
 });
+
+describe('historyRow Snajper', () => {
+  const D20 = { segment: 20, multiplier: 2 } as const;
+  const BULL = { segment: 25, multiplier: 2 } as const;
+  const session = { targets: [D20, BULL], targetIndex: 1, currentDarts: 0, ranking: [] };
+
+  function sniperGame(overrides: Parameters<typeof listItem>[0] = {}) {
+    return listItem({
+      type: 'practice',
+      practiceMode: 'sniper',
+      startingScore: null,
+      legsToWin: null,
+      status: 'finished',
+      currentPlayerId: null,
+      players: [player('p1', 'Anna'), player('p2', 'Bartek'), player('p3', 'Celina')],
+      sniper: {
+        ...session,
+        players: [
+          { playerId: 'p1', results: [] },
+          { playerId: 'p2', results: [] },
+          { playerId: 'p3', results: [] },
+        ],
+      },
+      ...overrides,
+    });
+  }
+
+  it('names the type, the places and the winner of a finished game', () => {
+    const game = sniperGame({
+      winnerId: 'p2',
+      placements: [
+        { playerId: 'p2', place: 1 },
+        { playerId: 'p1', place: 2 },
+        { playerId: 'p3', place: 3 },
+      ],
+    });
+    expect(historyRow(game, now)).toMatchObject({
+      type: 'Trening · Snajper',
+      result: '1. Bartek · 2. Anna · 3. Celina',
+      status: 'finished',
+      statusLabel: 'Wygrywa Bartek',
+    });
+  });
+
+  it('says Ex aequo on a shared first place', () => {
+    const game = sniperGame({
+      winnerId: null,
+      placements: [
+        { playerId: 'p1', place: 1 },
+        { playerId: 'p3', place: 1 },
+        { playerId: 'p2', place: 3 },
+      ],
+    });
+    expect(historyRow(game, now)).toMatchObject({ result: '1. Anna · 1. Celina · 3. Bartek', statusLabel: 'Ex aequo' });
+  });
+
+  it('lists the players without places while the game runs', () => {
+    const game = sniperGame({ status: 'in_progress', currentPlayerId: 'p1' });
+    expect(historyRow(game, now)).toMatchObject({ result: 'Anna · Bartek · Celina', statusLabel: 'W trakcie' });
+  });
+
+  it('names the only player and says finished in a one-player game', () => {
+    const game = sniperGame({
+      players: [player('p1', 'Anna')],
+      winnerId: 'p1',
+      placements: [{ playerId: 'p1', place: 1 }],
+      sniper: { ...session, players: [{ playerId: 'p1', results: [] }] },
+    });
+    expect(historyRow(game, now)).toMatchObject({ type: 'Trening · Snajper', result: 'Anna', statusLabel: 'Ukończony' });
+  });
+
+  it('never calls Snajper Free run', () => {
+    expect(JSON.stringify(historyRow(sniperGame(), now))).not.toContain('Free run');
+  });
+});

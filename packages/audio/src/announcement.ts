@@ -1,6 +1,7 @@
 import type { AchievementKind, DomainEvent } from '@autoscore/schema';
 import { announcerTexts, DEFAULT_ANNOUNCER_LANGUAGE, spokenTotal, type AnnouncerLanguage } from './language.js';
 import type { AnnouncerTexts } from './pl.js';
+import { SNIPER_GAME_OVER_CLIP, SNIPER_HIT_CLIP, SNIPER_MISS_CLIPS, sniperTargetClip, sniperTargetText } from './sniper-speech.js';
 
 export interface AnnouncementPart {
   readonly text: string;
@@ -10,7 +11,7 @@ export interface AnnouncementPart {
 
 export interface Announcement {
   // Rodzaj głównego odczytu, czyli pierwszej części.
-  readonly kind: 'score' | 'bust' | 'winner' | 'game_shot';
+  readonly kind: 'score' | 'bust' | 'winner' | 'game_shot' | 'sniper_target' | 'sniper_miss' | 'sniper_hit' | 'sniper_finished';
   readonly parts: readonly [AnnouncementPart, ...AnnouncementPart[]];
 }
 
@@ -104,12 +105,77 @@ export interface AnnouncementOptions {
   readonly zeroComments?: boolean;
   // Język tekstów komunikatu. Ścieżki nagrań są te same w każdym języku. Domyślnie polski.
   readonly language?: AnnouncerLanguage;
+  // false oznacza głos bez nagrań Snajpera. Wtedy cały komunikat Snajpera, z liczbą rzutek, czyta syntezator. Domyślnie true.
+  readonly sniperClips?: boolean;
+}
+
+type SniperKind = Extract<Announcement['kind'], `sniper_${string}`>;
+
+function sniperParts(event: DomainEvent, language: AnnouncerLanguage): { kind: SniperKind; parts: AnnouncementPart[] } | null {
+  const texts = announcerTexts(language);
+  switch (event.type) {
+    case 'sniper_missed':
+      return {
+        kind: 'sniper_miss',
+        parts: [{ text: texts.sniperMiss, clip: event.darts % 2 === 1 ? SNIPER_MISS_CLIPS[0] : SNIPER_MISS_CLIPS[1] }],
+      };
+    case 'sniper_hit': {
+      // spokenNumber i spokenNumberEn kończą się na 180, więc dłuższe pole czytamy cyframi.
+      const count =
+        event.darts <= MAX_TURN_TOTAL
+          ? { text: spokenTotal(event.darts, language), clip: scoreClip(event.darts) }
+          : { text: String(event.darts), clip: null };
+      return { kind: 'sniper_hit', parts: [{ text: texts.sniperHit, clip: SNIPER_HIT_CLIP }, count] };
+    }
+    case 'sniper_target_started':
+      // Pierwsze pole gracze właśnie wybrali w kreatorze, więc go nie zapowiadamy.
+      if (event.targetIndex === 0) {
+        return null;
+      }
+      return {
+        kind: 'sniper_target',
+        parts: [
+          {
+            text: sniperTargetText(event.target, texts, (value) => spokenTotal(value, language)),
+            clip: sniperTargetClip(event.target),
+          },
+        ],
+      };
+    case 'sniper_finished':
+      return { kind: 'sniper_finished', parts: [{ text: texts.sniperGameOver, clip: SNIPER_GAME_OVER_CLIP }] };
+    default:
+      return null;
+  }
+}
+
+const SNIPER_EVENT_TYPES: readonly DomainEvent['type'][] = [
+  'sniper_target_started',
+  'sniper_missed',
+  'sniper_hit',
+  'sniper_skipped',
+  'sniper_finished',
+];
+
+// Jedna część na zdarzenie w kolejności paczki. Pominięcie pola jest ciche. Bez losowania, więc wynik jest powtarzalny.
+function sniperAnnouncement(events: readonly DomainEvent[], language: AnnouncerLanguage, clips: boolean): Announcement | null {
+  let kind: SniperKind | null = null;
+  const parts: AnnouncementPart[] = [];
+  for (const event of events) {
+    const mapped = sniperParts(event, language);
+    if (mapped) {
+      kind ??= mapped.kind;
+      parts.push(...mapped.parts.map((part) => (clips ? part : { text: part.text, clip: null })));
+    }
+  }
+  const [first, ...rest] = parts;
+  return kind && first ? { kind, parts: [first, ...rest] } : null;
 }
 
 // Jedna rzutka daje najwyżej jeden komunikat. Zwycięzca i game shot zastępują sumę tury, którą zamknęli.
 // Po głównym odczycie idzie komentarz do zerowej tury, tylko z opcją zeroComments, a potem po jednej części na rodzaj osiągnięcia.
 // Nagrania osiągnięć nie mają imienia, więc dwa longest_leg z jednego lega dają jedną część.
 // random zwraca liczbę z [0, 1) i wybiera wariant nagrania.
+// Paczka ze zdarzeniem Snajpera daje komunikat tylko ze zdarzeń Snajpera, bez komentarzy i osiągnięć.
 export function announcementFor(
   events: readonly DomainEvent[],
   achievements: readonly AchievementKind[],
@@ -117,6 +183,9 @@ export function announcementFor(
   options: AnnouncementOptions = {},
 ): Announcement | null {
   const language = options.language ?? DEFAULT_ANNOUNCER_LANGUAGE;
+  if (events.some((event) => SNIPER_EVENT_TYPES.includes(event.type))) {
+    return sniperAnnouncement(events, language, options.sniperClips ?? true);
+  }
   const texts = announcerTexts(language);
   const main = mainPart(events, random, language);
   if (!main) {

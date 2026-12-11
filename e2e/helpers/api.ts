@@ -14,6 +14,9 @@ import type {
   LoginResponse,
   MatchSnapshot,
   Player,
+  PlayerStats,
+  SniperDartRequest,
+  SniperTarget,
   StartFixtureResult,
   TournamentView,
   CreateTournamentRequest,
@@ -100,6 +103,35 @@ export async function createPracticeByApi(
   const response = await request.post('/matches', { headers: authorization(token), data: body });
   await expect(response).toBeOK();
   return (await response.json()) as MatchSnapshot;
+}
+
+export async function createSniperByApi(
+  request: APIRequestContext,
+  token: string,
+  playerIds: readonly string[],
+  targets: readonly SniperTarget[],
+): Promise<MatchSnapshot> {
+  const body: CreateMatchRequest = { type: 'practice', practiceMode: 'sniper', playerIds: [...playerIds], sniperTargets: [...targets] };
+  const response = await request.post('/matches', { headers: authorization(token), data: body });
+  await expect(response).toBeOK();
+  return (await response.json()) as MatchSnapshot;
+}
+
+// Rzutka bieżącego gracza w bieżącym polu Snajpera.
+export async function sniperDartByApi(request: APIRequestContext, token: string, matchId: string, hit: boolean): Promise<MatchSnapshot> {
+  const body: SniperDartRequest = { hit };
+  const response = await request.post(`/matches/${encodeURIComponent(matchId)}/sniper/darts`, {
+    headers: authorization(token),
+    data: body,
+  });
+  await expect(response).toBeOK();
+  return (await response.json()) as MatchSnapshot;
+}
+
+export async function getPlayerStatsByApi(request: APIRequestContext, token: string, playerId: string): Promise<PlayerStats> {
+  const response = await request.get(`/players/${encodeURIComponent(playerId)}/stats`, { headers: authorization(token) });
+  await expect(response).toBeOK();
+  return (await response.json()) as PlayerStats;
 }
 
 export async function frequentHitsByApi(

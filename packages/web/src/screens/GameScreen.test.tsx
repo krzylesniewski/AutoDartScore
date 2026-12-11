@@ -11,6 +11,8 @@ import {
   player,
   reviewedThrow,
   snapshot,
+  sniperPractice,
+  sniperSession,
   matchLeg,
   matchLegs,
   summary,
@@ -2386,5 +2388,121 @@ describe('leg panel', () => {
   it('has no Tury button before the first state', () => {
     render(<GameScreen matchId={MATCH_ID} />);
     expect(screen.queryByRole('button', { name: 'Tury' })).toBeNull();
+  });
+});
+
+describe('Snajper', () => {
+  const D20 = { segment: 20, multiplier: 2 } as const;
+  const BULL = { segment: 25, multiplier: 2 } as const;
+  const fresh = sniperPractice(sniperSession({ targets: [D20, BULL] }), { id: MATCH_ID, eventSeq: 3 });
+  const missed = sniperPractice(sniperSession({ targets: [D20, BULL], currentDarts: 1 }), { id: MATCH_ID, eventSeq: 4 });
+  const ended = sniperPractice(
+    sniperSession({
+      targets: [D20, BULL],
+      targetIndex: 1,
+      players: [
+        {
+          playerId: 'p1',
+          results: [
+            { hit: true, darts: 3 },
+            { hit: false, darts: 4 },
+          ],
+        },
+        {
+          playerId: 'p2',
+          results: [
+            { hit: true, darts: 2 },
+            { hit: true, darts: 1 },
+          ],
+        },
+      ],
+      ranking: [
+        { playerId: 'p2', place: 1, targetsHit: 2, darts: 3 },
+        { playerId: 'p1', place: 2, targetsHit: 1, darts: 7 },
+      ],
+    }),
+    {
+      id: MATCH_ID,
+      eventSeq: 9,
+      finishedAt: new Date(Date.now() + 60_000).toISOString(),
+      editableUntil: new Date(Date.now() + 300_000).toISOString(),
+    },
+  );
+
+  function sniperBodies(): unknown[] {
+    return calls.filter((call) => call.url === `/api/matches/${MATCH_ID}/sniper/darts`).map((call) => call.body);
+  }
+
+  it('renders the Snajper view without the dart keypad', async () => {
+    connect(fresh);
+    expect(screen.getByRole('heading', { name: 'Snajper', level: 1 })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Pudło' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Trafione D20' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Klawiatura rzutek' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Miss' })).toBeNull();
+    expect(screen.queryByText('Free run')).toBeNull();
+    await flush();
+    expect(frequentCalls).toEqual([]);
+    expect(summaryCalls).toEqual([]);
+  });
+
+  it('posts Space as a miss and Enter as a hit with the eventSeq', async () => {
+    respond = () => Promise.resolve(json(201, missed));
+    connect(fresh);
+    fireEvent.keyDown(window, { key: ' ' });
+    await vi.waitFor(() => expect(sniperBodies()).toEqual([{ hit: false, expectedSeq: 3 }]));
+    expect(await screen.findByRole('heading', { name: 'Rzutki w polu D20 · 1 pudło' })).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'Enter' });
+    await vi.waitFor(() =>
+      expect(sniperBodies()).toEqual([
+        { hit: false, expectedSeq: 3 },
+        { hit: true, expectedSeq: 4 },
+      ]),
+    );
+  });
+
+  it('posts the skip only after the confirmation', async () => {
+    respond = () => Promise.resolve(json(201, { ...missed, eventSeq: 5 }));
+    connect(missed);
+    tap('Pomiń pole (✗)');
+    expect(calls).toEqual([]);
+    tap('Pomiń pole');
+    await vi.waitFor(() => expect(calls).toEqual([{ url: `/api/matches/${MATCH_ID}/sniper/skip`, body: { expectedSeq: 4 } }]));
+  });
+
+  it('renders the end table of a finished game', () => {
+    connect(ended);
+    expect(screen.getByRole('heading', { name: 'Bartek wygrywa' })).toBeTruthy();
+    expect(screen.getByRole('table', { name: 'Wyniki gry' })).toBeTruthy();
+    expect(screen.getByText('✗ (4)')).toBeTruthy();
+    expect(screen.getByText('7 ✗')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Pudło' })).toBeNull();
+    expect(summaryCalls).toEqual([]);
+  });
+
+  it('brings the game view back after Cofnij on the end view', async () => {
+    const reopened = sniperPractice(
+      sniperSession({
+        targets: [D20, BULL],
+        targetIndex: 1,
+        players: [
+          {
+            playerId: 'p1',
+            results: [
+              { hit: true, darts: 3 },
+              { hit: false, darts: 4 },
+            ],
+          },
+          { playerId: 'p2', results: [{ hit: true, darts: 2 }] },
+        ],
+      }),
+      { id: MATCH_ID, eventSeq: 10, currentPlayerId: 'p2' },
+    );
+    respond = () => Promise.resolve(json(200, { undoneThrowId: null, state: reopened }));
+    connect(ended);
+    fireEvent.click(screen.getByRole('button', { name: /^Cofnij/ }));
+    await vi.waitFor(() => expect(calls).toEqual([{ url: `/api/matches/${MATCH_ID}/undo`, body: { expectedSeq: 9 } }]));
+    expect(await screen.findByRole('button', { name: 'Trafione Bull' })).toBeTruthy();
+    expect(screen.queryByRole('table', { name: 'Wyniki gry' })).toBeNull();
   });
 });

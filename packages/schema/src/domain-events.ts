@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { Hit } from './hit.js';
 import { DARTS_PER_TURN, Placement } from './match.js';
 import { PlayerId } from './player.js';
+import { MAX_SNIPER_PLAYERS, MAX_SNIPER_TARGETS, SniperStanding, SniperTarget } from './sniper.js';
 
 // Zdarzenia domenowe silnika gry. Te same zdarzenia odbierają WebSocket i warstwa audio.
 const base = {
@@ -60,5 +61,60 @@ export const CasualFinished = z.object({
 });
 export type CasualFinished = z.infer<typeof CasualFinished>;
 
-export const DomainEvent = z.discriminatedUnion('type', [TurnCompleted, Bust, LegWon, MatchWon, PlayerFinished, CasualFinished]);
+const SniperTargetIndex = z
+  .int()
+  .min(0)
+  .max(MAX_SNIPER_TARGETS - 1);
+
+// Snajper: gra przechodzi do pola targetIndex z listy celów.
+export const SniperTargetStarted = z.object({
+  type: z.literal('sniper_target_started'),
+  targetIndex: SniperTargetIndex,
+  target: SniperTarget,
+});
+export type SniperTargetStarted = z.infer<typeof SniperTargetStarted>;
+
+export const SniperMissed = z.object({
+  type: z.literal('sniper_missed'),
+  playerId: PlayerId,
+  targetIndex: SniperTargetIndex,
+  darts: z.int().min(1), // rzutki gracza w tym polu do tej pory, z tym pudłem
+});
+export type SniperMissed = z.infer<typeof SniperMissed>;
+
+export const SniperHit = z.object({
+  type: z.literal('sniper_hit'),
+  playerId: PlayerId,
+  targetIndex: SniperTargetIndex,
+  darts: z.int().min(1), // wynik pola: rzutki do trafienia włącznie
+});
+export type SniperHit = z.infer<typeof SniperHit>;
+
+export const SniperSkipped = z.object({
+  type: z.literal('sniper_skipped'),
+  playerId: PlayerId,
+  targetIndex: SniperTargetIndex,
+  darts: z.int().min(0), // pudła przed pominięciem
+});
+export type SniperSkipped = z.infer<typeof SniperSkipped>;
+
+export const SniperFinished = z.object({
+  type: z.literal('sniper_finished'),
+  ranking: z.array(SniperStanding).min(1).max(MAX_SNIPER_PLAYERS), // w kolejności miejsc
+});
+export type SniperFinished = z.infer<typeof SniperFinished>;
+
+export const DomainEvent = z.discriminatedUnion('type', [
+  TurnCompleted,
+  Bust,
+  LegWon,
+  MatchWon,
+  PlayerFinished,
+  CasualFinished,
+  SniperTargetStarted,
+  SniperMissed,
+  SniperHit,
+  SniperSkipped,
+  SniperFinished,
+]);
 export type DomainEvent = z.infer<typeof DomainEvent>;

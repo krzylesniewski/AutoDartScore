@@ -1,7 +1,7 @@
 import type { MatchSnapshot } from '@autoscore/schema';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { casual, checkoutHistory, checkoutPractice, checkoutSession, player, snapshot } from '../test/snapshots';
+import { casual, checkoutHistory, checkoutPractice, checkoutSession, player, snapshot, sniperPractice } from '../test/snapshots';
 import { MatchHeader } from './MatchHeader';
 
 describe('MatchHeader', () => {
@@ -751,5 +751,17 @@ describe('MatchHeader Do weryfikacji', () => {
     expect(screen.getByRole('button', { name: 'Do weryfikacji' }).parentElement?.className).toContain('lg:hidden');
     fireEvent.click(toggle());
     expect(screen.getByRole('button', { name: 'Do weryfikacji' }).parentElement?.className).toContain('lg:flex');
+  });
+});
+
+describe('MatchHeader Snajper', () => {
+  it('shows Snajper and not Free run', () => {
+    render(
+      <MatchHeader state={sniperPractice()} voiceEnabled={false} onVoiceChange={vi.fn()} effectsEnabled={true} onEffectsChange={vi.fn()} />,
+    );
+    const chips = screen.getAllByRole('listitem').map((chip) => chip.textContent);
+    expect(chips).toEqual(['Snajper']);
+    expect(screen.queryByText('Free run')).toBeNull();
+    expect(screen.queryByText('Double-out')).toBeNull();
   });
 });

@@ -4,6 +4,7 @@ export * from './pl.js';
 export * from './en.js';
 export * from './language.js';
 export * from './announcement.js';
+export * from './sniper-speech.js';
 export * from './announcer.js';
 export * from './sound-effect.js';
 export * from './effect-tones.js';

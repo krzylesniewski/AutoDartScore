@@ -190,6 +190,16 @@ async function checkoutPractice(app: App): Promise<string> {
   return (await createGame(app, { type: 'practice', practiceMode: 'checkouts', playerIds: [anna.id], checkoutRange: '2-50' })).id;
 }
 
+async function sniperPractice(app: App): Promise<string> {
+  players += 1;
+  const ewa = await createPlayer(app, `Ewa ${players}`);
+  const sniperTargets = [
+    { segment: 20, multiplier: 2 },
+    { segment: 25, multiplier: 2 },
+  ];
+  return (await createGame(app, { type: 'practice', practiceMode: 'sniper', playerIds: [ewa.id], sniperTargets })).id;
+}
+
 function photoRows() {
   return t!.db.selectFrom('camera_photos').selectAll().orderBy('received_at').orderBy('id').execute();
 }
@@ -257,7 +267,7 @@ describe('GET /cameras/:cameraId/active-match', () => {
     expect(CameraActiveMatch.parse(response.json())).toEqual({ match: null, liveHits: true });
   });
 
-  it('picks the game changed last and skips a checkout practice and free run', async () => {
+  it('picks the game changed last, skips a checkout practice and free run and offers Snajper', async () => {
     const app = await start();
     const { camera, token } = await pairCamera(app);
     const first = await newMatch(app);
@@ -275,6 +285,10 @@ describe('GET /cameras/:cameraId/active-match', () => {
     const solo = await createPlayer(app, `Darek ${players}`);
     await createGame(app, { type: 'practice', practiceMode: 'free_run', playerIds: [solo.id] });
     expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: first }, liveHits: true });
+
+    clock.now += 1000;
+    const sniper = await sniperPractice(app);
+    expect((await activeMatch(app, camera.id, bearer(token))).json()).toEqual({ match: { id: sniper }, liveHits: true });
   });
 
   it('keeps offering a 1v1 match between legs and drops it once the match is finished', async () => {
@@ -379,7 +393,7 @@ describe('POST /cameras/:cameraId/photos', () => {
     expect(errorCode(response)).toBe('invalid_request');
   });
 
-  it('gives 404 for an unknown match and 409 for a checkout practice', async () => {
+  it('gives 404 for an unknown match and 409 for a checkout practice and Snajper', async () => {
     const app = await start();
     const { camera } = await pairCamera(app);
 
@@ -387,9 +401,11 @@ describe('POST /cameras/:cameraId/photos', () => {
     expect(unknown.statusCode).toBe(404);
     expect(errorCode(unknown)).toBe('not_found');
 
-    const practice = await upload(app, camera.id, photoBody(await checkoutPractice(app), 1, 0));
-    expect(practice.statusCode).toBe(409);
-    expect(errorCode(practice)).toBe('throws_not_allowed');
+    for (const matchId of [await checkoutPractice(app), await sniperPractice(app)]) {
+      const practice = await upload(app, camera.id, photoBody(matchId, 1, 0));
+      expect(practice.statusCode).toBe(409);
+      expect(errorCode(practice)).toBe('throws_not_allowed');
+    }
     expect(await photoRows()).toEqual([]);
   });
 

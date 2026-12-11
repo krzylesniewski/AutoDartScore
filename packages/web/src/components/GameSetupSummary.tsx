@@ -1,4 +1,4 @@
-import type { Player } from '@autoscore/schema';
+import { sniperTargetLabel, type Player } from '@autoscore/schema';
 import type { GameSetup } from '../game/game-setup';
 import { avatarRingClasses } from '../game/avatar-ring';
 import { pl } from '../i18n/pl';
@@ -19,6 +19,14 @@ function rows(setup: GameSetup): readonly [string, string][] {
       [pl.summaryMode, pl.checkoutPractice],
       [pl.summaryRange, setup.checkoutRange],
       [pl.summaryRules, pl.rulesCheckouts],
+    ];
+  }
+  if (setup.type === 'practice' && setup.practiceMode === 'sniper') {
+    return [
+      [pl.summaryType, pl.typePractice],
+      [pl.summaryMode, pl.sniper],
+      [pl.summaryTargets, setup.sniperTargets.length > 0 ? setup.sniperTargets.map(sniperTargetLabel).join(' · ') : pl.noSniperTargets],
+      [pl.summaryRules, pl.rulesSniper],
     ];
   }
   if (setup.type === 'practice') {

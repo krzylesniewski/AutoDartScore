@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { PASSWORD } from './env';
-import { blur, currentThrower, keypadKey, playerRow, pressKeys, throwerRow, waitForKeypad } from './helpers/game';
+import { addPlayer, blur, currentThrower, keypadKey, playerRow, pressKeys, throwerRow, waitForKeypad } from './helpers/game';
 import { keypadRegion } from './helpers/layout';
 import { uniqueName } from './helpers/session';
 
@@ -8,15 +8,6 @@ test.use({ viewport: { width: 1280, height: 800 } });
 
 function dartSlot(page: Page, index: number) {
   return page.getByRole('listitem', { name: `Rzutka ${index}` });
-}
-
-async function addPlayer(page: Page, name: string): Promise<void> {
-  await page.getByRole('button', { name: '+ Nowy gracz' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Nowy gracz' });
-  await dialog.getByLabel('Imię').fill(name);
-  await dialog.getByRole('button', { name: 'Dodaj', exact: true }).click();
-  await expect(dialog).toBeHidden();
-  await expect(page.getByRole('button', { name, pressed: true })).toBeVisible();
 }
 
 function statValue(page: Page, term: string) {

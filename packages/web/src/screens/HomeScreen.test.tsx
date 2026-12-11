@@ -47,6 +47,7 @@ function item(overrides: Partial<MatchListItem>): MatchListItem {
     players: [player('p1', 'Anna', { remaining: 321, legsWon: 0 }), player('p2', 'Bartek', { remaining: 140, legsWon: 0 })],
     freeRun: null,
     checkouts: null,
+    sniper: null,
     winnerId: null,
     placements: [],
     endedAt: null,
@@ -216,7 +217,7 @@ describe('HomeScreen: new game form', () => {
       within(screen.getByRole('group', { name: 'Tryb treningu' }))
         .getAllByRole('button')
         .map((segment) => segment.textContent),
-    ).toEqual(['Free run', 'Solo 501', 'Końcówki']);
+    ).toEqual(['Free run', 'Solo 501', 'Końcówki', 'Snajper']);
   });
 
   it('shows the checkout range group only for Końcówki, with 2-50 preselected', async () => {
@@ -430,6 +431,145 @@ describe('HomeScreen: new game form', () => {
     expect((await within(startBar()).findByRole('alert')).textContent).toBe(pl.unknownPlayer);
     expect(screen.queryByText('Unknown player p2')).toBeNull();
     expect(window.location.hash).toBe('#/');
+  });
+});
+
+describe('HomeScreen: Snajper', () => {
+  async function sniper(): Promise<void> {
+    render(<HomeScreen />);
+    await chips();
+    fireEvent.click(button('Trening'));
+    fireEvent.click(button('Snajper'));
+  }
+
+  function multiplier(letter: 'S' | 'D' | 'T'): void {
+    fireEvent.click(within(screen.getByRole('group', { name: 'Mnożnik' })).getByRole('button', { name: letter }));
+  }
+
+  // D20, S6, T19, Bull w tej kolejności.
+  function pickFourFields(): void {
+    multiplier('D');
+    fireEvent.click(button('D20'));
+    multiplier('S');
+    fireEvent.click(button('S6'));
+    multiplier('T');
+    fireEvent.click(button('T19'));
+    fireEvent.click(button('Bull'));
+  }
+
+  it('shows the field card only in Snajper', async () => {
+    render(<HomeScreen />);
+    await chips();
+    fireEvent.click(button('Trening'));
+    for (const mode of ['Free run', 'Solo 501', 'Końcówki']) {
+      fireEvent.click(button(mode));
+      expect(screen.queryByRole('region', { name: 'Pola do trafienia' })).toBeNull();
+    }
+    fireEvent.click(button('Snajper'));
+    expect(pressed('Snajper')).toBe('true');
+    expect(screen.getByRole('region', { name: 'Pola do trafienia' })).toBeTruthy();
+    fireEvent.click(button('Zabawa'));
+    expect(screen.queryByRole('region', { name: 'Pola do trafienia' })).toBeNull();
+  });
+
+  it('allows 1 to 4 players in pick order and explains the throwing order', async () => {
+    await sniper();
+    expect(screen.getByText('Wybierz od 1 do 4 graczy.')).toBeTruthy();
+    fireEvent.click(button('Celina'));
+    expect(screen.getByText('Wybrano 1 z 4 graczy. Kolejność rzucania w każdym polu jest taka jak kolejność wyboru.')).toBeTruthy();
+    for (const name of ['Anna', 'Ela', 'Bartek']) {
+      fireEvent.click(button(name));
+    }
+    expect(screen.getByText('Wybrano 4 z 4 graczy. Kolejność rzucania w każdym polu jest taka jak kolejność wyboru.')).toBeTruthy();
+    expect(screen.queryByText(/losowanie/)).toBeNull();
+    expect(button('Darek').disabled).toBe(true);
+    expect(chipNames(true)).toEqual(['Anna', 'Bartek', 'Celina', 'Ela']);
+  });
+
+  it('enables Start only with a player and 2 fields', async () => {
+    await sniper();
+    fireEvent.click(button('Anna'));
+    expect(button('Start gry').disabled).toBe(true);
+    fireEvent.click(button('S1'));
+    expect(button('Start gry').disabled).toBe(true);
+    fireEvent.click(button('S2'));
+    expect(button('Start gry').disabled).toBe(false);
+    fireEvent.click(button('Anna'));
+    expect(button('Start gry').disabled).toBe(true);
+  });
+
+  it('shows the fields and the players in the start bar line', async () => {
+    await sniper();
+    expect(within(startBar()).getByText('Wybierz jeszcze 2 pola')).toBeTruthy();
+    fireEvent.click(button('S1'));
+    expect(within(startBar()).getByText('Wybierz jeszcze 1 pole')).toBeTruthy();
+    fireEvent.click(button('Wyczyść'));
+    pickFourFields();
+    for (const name of ['Anna', 'Bartek', 'Celina']) {
+      fireEvent.click(button(name));
+    }
+    expect(within(startBar()).getByText('4 pola · 3 graczy · bez limitu rzutek · pole można pominąć (✗)')).toBeTruthy();
+  });
+
+  it('summarises the mode, the fields and the rules', async () => {
+    await sniper();
+    expect(summaryRows()).toEqual([
+      ['Typ', 'Trening'],
+      ['Tryb', 'Snajper'],
+      ['Pola', 'Nie wybrano pól'],
+      ['Zasady', 'Do trafienia, bez limitu rzutek, pole można pominąć (✗)'],
+    ]);
+    pickFourFields();
+    fireEvent.click(button('Bartek'));
+    fireEvent.click(button('Anna'));
+    expect(summaryRows()).toEqual([
+      ['Typ', 'Trening'],
+      ['Tryb', 'Snajper'],
+      ['Pola', 'D20 · S6 · T19 · Bull'],
+      ['Zasady', 'Do trafienia, bez limitu rzutek, pole można pominąć (✗)'],
+    ]);
+    expect(summary().textContent).not.toContain('Free run');
+    expect(summary().textContent).toMatch(/Bartek.*vs.*Anna/);
+  });
+
+  it('posts players and fields in pick order and opens the game', async () => {
+    await sniper();
+    for (const name of ['Celina', 'Anna', 'Darek']) {
+      fireEvent.click(button(name));
+    }
+    pickFourFields();
+    fireEvent.click(button('Start gry'));
+
+    await vi.waitFor(() => expect(window.location.hash).toBe('#/matches/m_7'));
+    const request = calls.find((call) => call.url === '/api/matches');
+    expect(request?.method).toBe('POST');
+    expect(CreateMatchRequest.safeParse(request?.body).success).toBe(true);
+    expect(request?.body).toEqual({
+      type: 'practice',
+      playerIds: ['p3', 'p1', 'p4'],
+      practiceMode: 'sniper',
+      sniperTargets: [
+        { segment: 20, multiplier: 2 },
+        { segment: 6, multiplier: 1 },
+        { segment: 19, multiplier: 3 },
+        { segment: 25, multiplier: 2 },
+      ],
+    });
+  });
+
+  it('trims to the first pick on Solo 501 and posts no fields', async () => {
+    await sniper();
+    for (const name of ['Bartek', 'Anna', 'Celina']) {
+      fireEvent.click(button(name));
+    }
+    pickFourFields();
+    fireEvent.click(button('Solo 501'));
+    expect(chipNames(true)).toEqual(['Bartek']);
+    fireEvent.click(button('Start gry'));
+
+    await vi.waitFor(() => expect(window.location.hash).toBe('#/matches/m_7'));
+    const request = calls.find((call) => call.url === '/api/matches');
+    expect(request?.body).toEqual({ type: 'practice', playerIds: ['p2'], practiceMode: 'solo_501' });
   });
 });
 

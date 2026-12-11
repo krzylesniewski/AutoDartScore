@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import { PlayerId } from './player.js';
 
-// Typ gry: mecz 1v1, zabawa 2-4 graczy z rankingiem miejsc albo trening jednego gracza.
+// Typ gry: mecz 1v1, zabawa 2-4 graczy z rankingiem miejsc albo trening (jeden gracz, w Snajperze 1-4).
 export const MatchType = z.enum(['match', 'casual', 'practice']);
 export type MatchType = z.infer<typeof MatchType>;
 
-export const PracticeMode = z.enum(['free_run', 'solo_501', 'checkouts']);
+export const PracticeMode = z.enum(['free_run', 'solo_501', 'checkouts', 'sniper']);
 export type PracticeMode = z.infer<typeof PracticeMode>;
 
 // Zakres losowanych wyników w treningu checkoutów.

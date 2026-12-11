@@ -12,6 +12,8 @@ const UNDO_URL = `/api/matches/${MATCH_ID}/undo`;
 const REST_MISS_URL = `/api/matches/${MATCH_ID}/rest-miss`;
 const FLAG_URL = `/api/matches/${MATCH_ID}/throws/t_1/flag`;
 const VERIFY_URL = `/api/matches/${MATCH_ID}/throws/t_1/verify`;
+const SNIPER_DART_URL = `/api/matches/${MATCH_ID}/sniper/darts`;
+const SNIPER_SKIP_URL = `/api/matches/${MATCH_ID}/sniper/skip`;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const T20 = { segment: 20, multiplier: 3 } as const;
 
@@ -377,6 +379,9 @@ describe('useMatch expectedSeq', () => {
       { success: true, expectedSeq: 4 },
     ],
     ['checkout skip', `/api/matches/${MATCH_ID}/checkout-skips`, (match: UseMatch) => match.sendCheckoutSkip(), { expectedSeq: 4 }],
+    ['Snajper hit', SNIPER_DART_URL, (match: UseMatch) => match.sendSniperDart(true), { hit: true, expectedSeq: 4 }],
+    ['Snajper miss', SNIPER_DART_URL, (match: UseMatch) => match.sendSniperDart(false), { hit: false, expectedSeq: 4 }],
+    ['Snajper skip', SNIPER_SKIP_URL, (match: UseMatch) => match.sendSniperSkip(), { expectedSeq: 4 }],
   ] as const)('accepts a stale_state reply to %s with one request and no error', async (_name, url, send, body) => {
     const newer = snapshot({ id: MATCH_ID, eventSeq: 9, currentPlayerId: 'p2' });
     respond = () => stale(newer);
@@ -438,6 +443,42 @@ describe('useMatch expectedSeq', () => {
       expect(result.current.error).toBe(failure);
       expect(result.current.state).toEqual(newest);
     });
+  });
+});
+
+describe('useMatch Snajper commands', () => {
+  it.each([
+    ['dart', SNIPER_DART_URL, (match: UseMatch) => match.sendSniperDart(false)],
+    ['skip', SNIPER_SKIP_URL, (match: UseMatch) => match.sendSniperSkip()],
+  ] as const)('accepts the state returned for a %s', async (_name, url, send) => {
+    const next = snapshot({ id: MATCH_ID, eventSeq: 5, currentPlayerId: 'p2' });
+    respond = () => Promise.resolve(json(201, next));
+    const { result } = render();
+    deliver(initial);
+    act(() => {
+      send(result.current);
+    });
+    await settled(result);
+    expect(calls.map((call) => call.url)).toEqual([url]);
+    expect(result.current.errorCode).toBeNull();
+    expect(result.current.state).toEqual(next);
+  });
+
+  it.each([
+    ['dart', (match: UseMatch) => match.sendSniperDart(true), 'sniper_dart_failed', 'Nie udało się zapisać rzutki'],
+    ['skip', (match: UseMatch) => match.sendSniperSkip(), 'sniper_skip_failed', 'Nie udało się pominąć pola'],
+  ] as const)('shows the error text when a %s fails', async (_name, send, code, text) => {
+    respond = serverError;
+    const { result } = render();
+    deliver(initial);
+    act(() => {
+      send(result.current);
+    });
+    await settled(result);
+    expect(calls).toHaveLength(1);
+    expect(result.current.errorCode).toBe(code);
+    expect(result.current.error).toBe(text);
+    expect(result.current.state).toEqual(initial);
   });
 });
 

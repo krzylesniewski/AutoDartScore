@@ -37,6 +37,7 @@ const state = {
   placements: [],
   freeRun: null,
   checkouts: null,
+  sniper: null,
   tournament: null,
   lastTurnThrows: [],
   awaitingReview: false,
@@ -98,6 +99,18 @@ describe('LiveMessage', () => {
       placements: [
         { playerId: 'p1', place: 1 },
         { playerId: 'p2', place: 2 },
+      ],
+    },
+    { type: 'sniper_target_started', ...meta, targetIndex: 1, target: { segment: 25, multiplier: 2 } },
+    { type: 'sniper_missed', ...meta, playerId: 'p1', targetIndex: 1, darts: 2 },
+    { type: 'sniper_hit', ...meta, playerId: 'p1', targetIndex: 1, darts: 3 },
+    { type: 'sniper_skipped', ...meta, playerId: 'p2', targetIndex: 1, darts: 4 },
+    {
+      type: 'sniper_finished',
+      ...meta,
+      ranking: [
+        { playerId: 'p1', place: 1, targetsHit: 2, darts: 5 },
+        { playerId: 'p2', place: 2, targetsHit: 1, darts: 6 },
       ],
     },
     { type: 'achievement', ...meta, playerId: 'p1', kind: 'turn_record', value: 140, previous: 100 },

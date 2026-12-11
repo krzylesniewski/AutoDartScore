@@ -13,6 +13,14 @@ export const pl = {
   first120: 'Pierwsze sto dwadzieścia',
   first140: 'Pierwsze sto czterdzieści',
   first180: 'Pierwsze sto osiemdziesiąt',
+  sniperSingle: 'Single',
+  sniperDouble: 'Double',
+  sniperTreble: 'Treble',
+  sniperOuterBull: 'Dwadzieścia pięć',
+  sniperBull: 'Bull',
+  sniperMiss: 'Pudło',
+  sniperHit: 'Trafione',
+  sniperGameOver: 'Koniec gry',
 } as const;
 
 // Teksty komunikatów jednego języka lektora. Każdy język ma te same klucze co pl.

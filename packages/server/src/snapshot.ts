@@ -5,6 +5,7 @@ import {
   SOLO_501_STARTING_SCORE,
   type CheckoutsState,
   type GameState,
+  type SniperState,
 } from '@autoscore/engine';
 import type {
   Abandonment,
@@ -16,6 +17,7 @@ import type {
   MatchStatus,
   Player,
   ReviewedThrow,
+  SniperSession,
 } from '@autoscore/schema';
 import { buildLegTurns } from './leg-turns.js';
 import type { GameTimes } from './replay.js';
@@ -24,7 +26,7 @@ import { fixtureLabel } from './tournament/fixture-label.js';
 
 type Progress = Pick<
   MatchSnapshot,
-  'currentPlayerId' | 'legIndex' | 'turnIndex' | 'currentDarts' | 'winnerId' | 'placements' | 'freeRun' | 'checkouts'
+  'currentPlayerId' | 'legIndex' | 'turnIndex' | 'currentDarts' | 'winnerId' | 'placements' | 'freeRun' | 'checkouts' | 'sniper'
 > & {
   readonly startingScore: number | null;
   readonly perPlayer: (player: Player, index: number) => Pick<MatchSnapshotPlayer, 'remaining' | 'legsWon' | 'place' | 'dartsThrownInLeg'>;
@@ -42,6 +44,25 @@ export function checkoutSession(state: CheckoutsState): CheckoutSession {
   };
 }
 
+function sniperSession(state: SniperState): SniperSession {
+  return {
+    targets: state.config.targets.map(({ segment, multiplier }) => ({ segment, multiplier })),
+    targetIndex: state.targetIndex,
+    currentDarts: state.currentDarts,
+    players: state.config.playerIds.map((playerId, index) => ({
+      playerId,
+      results: (state.results[index] ?? []).map(({ hit, darts }) => ({ hit, darts })),
+    })),
+    ranking: state.ranking.map((standing) => ({ ...standing })),
+  };
+}
+
+// Remis o pierwsze miejsce nie ma zwycięzcy.
+function sniperWinnerId(state: SniperState): string | null {
+  const first = state.ranking.filter((standing) => standing.place === 1);
+  return first.length === 1 ? (first[0]?.playerId ?? null) : null;
+}
+
 function progress(game: GameState, finished: boolean): Progress {
   switch (game.type) {
     case 'match': {
@@ -57,6 +78,7 @@ function progress(game: GameState, finished: boolean): Progress {
         placements: [],
         freeRun: null,
         checkouts: null,
+        sniper: null,
         perPlayer: (_player, index) => ({
           remaining: state.remaining[index] ?? null,
           legsWon: state.legsWon[index] ?? null,
@@ -77,6 +99,7 @@ function progress(game: GameState, finished: boolean): Progress {
         placements: [...state.placements],
         freeRun: null,
         checkouts: null,
+        sniper: null,
         perPlayer: (player, index) => ({
           remaining: state.remaining[index] ?? null,
           legsWon: null,
@@ -99,6 +122,7 @@ function progress(game: GameState, finished: boolean): Progress {
             placements: [],
             freeRun: null,
             checkouts: null,
+            sniper: null,
             perPlayer: () => ({ remaining: state.remaining, legsWon: null, place: null, dartsThrownInLeg: state.dartsThrown }),
           };
         }
@@ -114,6 +138,7 @@ function progress(game: GameState, finished: boolean): Progress {
             placements: [],
             freeRun: { dartsThrown: state.dartsThrown, totalPoints: state.totalPoints, average: freeRunAverage(state) },
             checkouts: null,
+            sniper: null,
             perPlayer: () => ({ remaining: null, legsWon: null, place: null, dartsThrownInLeg: state.dartsThrown }),
           };
         }
@@ -129,7 +154,30 @@ function progress(game: GameState, finished: boolean): Progress {
             placements: [],
             freeRun: null,
             checkouts: checkoutSession(state),
+            sniper: null,
             perPlayer: () => ({ remaining: null, legsWon: null, place: null, dartsThrownInLeg: 0 }),
+          };
+        }
+        case 'sniper': {
+          const { state } = game;
+          // 0 rzutek w legu ukrywa przycisk końca treningu, bo Snajper kończy się ostatnim polem.
+          return {
+            startingScore: null,
+            currentPlayerId: finished ? null : (state.config.playerIds[state.playerIndex] ?? null),
+            legIndex: 0,
+            turnIndex: 0,
+            currentDarts: [],
+            winnerId: sniperWinnerId(state),
+            placements: state.ranking.map(({ playerId, place }) => ({ playerId, place })),
+            freeRun: null,
+            checkouts: null,
+            sniper: sniperSession(state),
+            perPlayer: (player) => ({
+              remaining: null,
+              legsWon: null,
+              place: state.ranking.find((standing) => standing.playerId === player.id)?.place ?? null,
+              dartsThrownInLeg: 0,
+            }),
           };
         }
       }

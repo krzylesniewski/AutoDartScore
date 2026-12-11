@@ -16,4 +16,12 @@ export const en = {
   first120: 'First one hundred and twenty',
   first140: 'First one hundred and forty',
   first180: 'First one hundred and eighty',
+  sniperSingle: 'Single',
+  sniperDouble: 'Double',
+  sniperTreble: 'Treble',
+  sniperOuterBull: 'Twenty-five',
+  sniperBull: 'Bull',
+  sniperMiss: 'Miss',
+  sniperHit: 'Hit',
+  sniperGameOver: 'Game over',
 } as const satisfies AnnouncerTexts;

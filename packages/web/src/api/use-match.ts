@@ -14,6 +14,8 @@ import {
   postCheckoutAttempt,
   postCheckoutSkip,
   postRestMiss,
+  postSniperDart,
+  postSniperSkip,
   postThrow,
   resumeMatch,
   undo,
@@ -43,6 +45,8 @@ export type MatchErrorCode =
   | 'end_practice_failed'
   | 'checkout_attempt_failed'
   | 'checkout_skip_failed'
+  | 'sniper_dart_failed'
+  | 'sniper_skip_failed'
   | 'flag_failed'
   | 'verify_failed'
   | 'throw_already_resolved'
@@ -58,6 +62,8 @@ const ERROR_TEXT: Record<MatchErrorCode, string> = {
   end_practice_failed: pl.endPracticeFailed,
   checkout_attempt_failed: pl.checkoutAttemptFailed,
   checkout_skip_failed: pl.checkoutSkipFailed,
+  sniper_dart_failed: pl.sniperDartFailed,
+  sniper_skip_failed: pl.sniperSkipFailed,
   flag_failed: pl.flagFailed,
   verify_failed: pl.verifyFailed,
   throw_already_resolved: pl.throwAlreadyResolved,
@@ -103,6 +109,8 @@ export interface UseMatch {
   sendEndPractice(): void;
   sendCheckoutAttempt(success: boolean): void;
   sendCheckoutSkip(): void;
+  sendSniperDart(hit: boolean): void;
+  sendSniperSkip(): void;
   sendFlag(throwId: string): void;
   sendVerify(throwId: string, hit: Hit): void;
 }
@@ -495,6 +503,42 @@ export function useMatch(matchId: string, onLiveMessage?: (message: LiveMessage)
     });
   }, [matchId, enqueue, acceptState, acceptStale]);
 
+  // Po stale_state pole albo rzucający mogli się zmienić, więc rzutki ani pominięcia nie ponawiamy.
+  const sendSniperDart = useCallback(
+    (hit: boolean) => {
+      const expectedSeq = stateRef.current?.eventSeq;
+      enqueue(async () => {
+        try {
+          const state = await postSniperDart(matchId, hit, expectedSeq);
+          setErrorCode(null);
+          acceptState(state);
+        } catch (caught) {
+          if (acceptStale(caught)) {
+            return;
+          }
+          setErrorCode('sniper_dart_failed');
+        }
+      });
+    },
+    [matchId, enqueue, acceptState, acceptStale],
+  );
+
+  const sendSniperSkip = useCallback(() => {
+    const expectedSeq = stateRef.current?.eventSeq;
+    enqueue(async () => {
+      try {
+        const state = await postSniperSkip(matchId, expectedSeq);
+        setErrorCode(null);
+        acceptState(state);
+      } catch (caught) {
+        if (acceptStale(caught)) {
+          return;
+        }
+        setErrorCode('sniper_skip_failed');
+      }
+    });
+  }, [matchId, enqueue, acceptState, acceptStale]);
+
   const sendReview = useCallback(
     (send: () => Promise<ReviewResult>, failure: MatchErrorCode, known: Readonly<Partial<Record<string, MatchErrorCode>>>) => {
       enqueue(async () => {
@@ -565,6 +609,8 @@ export function useMatch(matchId: string, onLiveMessage?: (message: LiveMessage)
     sendEndPractice,
     sendCheckoutAttempt,
     sendCheckoutSkip,
+    sendSniperDart,
+    sendSniperSkip,
     sendFlag,
     sendVerify,
   };

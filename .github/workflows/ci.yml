@@ -2,8 +2,8 @@ name: CI
 
 on:
   push:
-    # feat/redesign, feat/hardening, feat/tournaments i feat/phone-camera: gałęzie integracyjne etapów 3, 4, 5 i telefonu jako kamery; bramka rolloutu wymaga zielonego CI na ich commitach.
-    branches: [main, feat/redesign, feat/hardening, feat/tournaments, feat/phone-camera]
+    # feat/redesign, feat/hardening, feat/tournaments, feat/phone-camera i feat/snajper: gałęzie integracyjne etapów 3, 4, 5, telefonu jako kamery i Snajpera; bramka rolloutu wymaga zielonego CI na ich commitach.
+    branches: [main, feat/redesign, feat/hardening, feat/tournaments, feat/phone-camera, feat/snajper]
   pull_request:
 
 permissions:
