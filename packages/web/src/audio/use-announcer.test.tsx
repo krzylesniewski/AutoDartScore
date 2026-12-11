@@ -103,7 +103,31 @@ describe('useAnnouncer', () => {
     expect(speech.setVoice).toHaveBeenCalledExactlyOnceWith('en-m');
     expect(spokenText()).toBe('one hundred and twenty-eight');
   });
+
+  it('reads Snajper with the synthesizer for the original voice', () => {
+    const { result } = renderHook(useAnnouncer);
+    sendBatch(result.current.onLiveMessage, sniperMissBatch(8));
+    expect(speech.speak).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ kind: 'sniper_miss', parts: [{ text: 'Pudło', clip: null }] }),
+    );
+  });
+
+  it('plays the Snajper clip for a recorded voice', () => {
+    localStorage.setItem('autoscore.announcerVoice', 'pl-m');
+    const { result } = renderHook(useAnnouncer);
+    sendBatch(result.current.onLiveMessage, sniperMissBatch(8));
+    expect(speech.speak).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ kind: 'sniper_miss', parts: [{ text: 'Pudło', clip: 'events/sniper_miss_1.mp3' }] }),
+    );
+  });
 });
+
+function sniperMissBatch(eventSeq: number): LiveMessage[] {
+  return [
+    { type: 'sniper_missed', matchId: MATCH_ID, eventSeq, playerId: 'anna', targetIndex: 0, darts: 1 },
+    { type: 'state_updated', matchId: MATCH_ID, eventSeq, state },
+  ];
+}
 
 function turnBatch(eventSeq: number, total: number): LiveMessage[] {
   return [

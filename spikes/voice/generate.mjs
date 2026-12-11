@@ -1,5 +1,5 @@
 // Generuje klipy głosu przez ElevenLabs. Plik, który już istnieje, jest pomijany, więc kredyty idą tylko raz.
-// Użycie: VOICE=pl-m|pl-f|en-m|en-f|all node spikes/voice/generate.mjs [sample|all|comments] [--dry-run]
+// Użycie: VOICE=pl-m|pl-f|en-m|en-f|all node spikes/voice/generate.mjs [sample|all|comments|sniper] [--dry-run]
 // Klipy trafiają do spikes/voice/out/<model>/<głos>/, skąd przenosi się je do packages/web/public/audio/<głos>/.
 // Zmienne: VOICE (domyślnie pl-m), MODEL_ID (domyślnie eleven_v4), VOICE_ID (nadpisuje głos ElevenLabs, tylko dla jednego VOICE),
 // ONLY (lista plików po przecinku, na przykład scores/180.mp3,events/bust_1.mp3).
@@ -29,7 +29,7 @@ if (process.env.VOICE_ID && voices.length > 1) {
   console.error('VOICE_ID działa tylko z jednym VOICE.');
   process.exit(1);
 }
-const setName = process.argv[2] === 'all' || process.argv[2] === 'comments' ? process.argv[2] : 'sample';
+const setName = ['all', 'comments', 'sniper'].includes(process.argv[2]) ? process.argv[2] : 'sample';
 const only = process.env.ONLY?.split(',');
 const dryRun = process.argv.includes('--dry-run');
 
