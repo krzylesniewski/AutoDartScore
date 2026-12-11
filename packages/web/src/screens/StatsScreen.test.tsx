@@ -1001,6 +1001,9 @@ describe('StatsScreen: period', () => {
   it('keeps the choice from the ranking to the player card and back', async () => {
     const { rerender } = render(<StatsScreen playerId={null} />);
     await screen.findByText('Ranking graczy z całej historii · 23 gry, 61 legów');
+    // Kafelek zamknięć na double pobiera dane w efekcie po pokazaniu rankingu, więc jego pierwsze zapytanie
+    // potrafi przyjść już po tekście rankingu. Bez czekania liczyłoby się jako zapytanie po zmianie okresu.
+    await vi.waitFor(() => expect(urls).toContain('/api/stats/finishing-doubles?type=all&period=all'));
     const start = urls.length;
     fireEvent.click(periodButton('30 dni'));
     await screen.findByText('Ranking graczy z ostatnich 30 dni · 23 gry, 61 legów');
