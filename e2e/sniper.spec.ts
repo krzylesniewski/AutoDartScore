@@ -30,6 +30,8 @@ const VIEWPORTS = [
 // Od lg (1024 px) ekran gry ma dwie kolumny i nie przewija się w pionie.
 const LG = 1024;
 const MIN_TOUCH = 44;
+// Serwer pamięta listę kibica przez 2000 ms (SPECTATOR_LIST_TTL_MS), a test czeka trochę dłużej.
+const SPECTATOR_CACHE_WAIT_MS = 2500;
 
 function fieldCard(page: Page): Locator {
   return page.getByRole('region', { name: /^Pole \d z \d$/ });
@@ -234,6 +236,7 @@ test('plays a 3-player Snajper game from the wizard with a skip and a tie', asyn
   if (idA === undefined || idB === undefined || idC === undefined) {
     throw new Error('Gra nie ma trzech graczy');
   }
+  let liveCheckedAt: number | null = null;
 
   try {
     await expect(page.getByRole('button', { name: 'Trafione D20' })).toBeEnabled();
@@ -263,6 +266,7 @@ test('plays a 3-player Snajper game from the wizard with a skip and a tie', asyn
     await expectThrower(page, 'Pole 1 z 4', c);
 
     const live = await request.get('/public/live');
+    liveCheckedAt = Date.now();
     await expect(live).toBeOK();
     const listed = ((await live.json()) as { matches: { id: string }[] }).matches.map((match) => match.id);
     expect(listed).not.toContain(id);
@@ -325,6 +329,13 @@ test('plays a 3-player Snajper game from the wizard with a skip and a tie', asyn
     // Trwająca gra nie zostaje we wspólnej bazie dla następnych specy.
     if (!(await getMatchByApi(request, token, id)).finished) {
       await abandonMatchByApi(request, token, id, idA);
+    }
+    // Inaczej spectator.spec.ts, który zaraz potem szuka nowego meczu na liście kibica, dostałby listę z pamięci serwera.
+    if (liveCheckedAt !== null) {
+      const cacheLeft = liveCheckedAt + SPECTATOR_CACHE_WAIT_MS - Date.now();
+      if (cacheLeft > 0) {
+        await page.waitForTimeout(cacheLeft);
+      }
     }
   }
 });
