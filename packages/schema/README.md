@@ -22,10 +22,12 @@ Kontrakt projektu: schematy Zod i typy TypeScript wspólne dla wszystkich pakiet
 
 Kodowanie trafienia: miss to 0×0, Outer Bull to 25×1 (25 pkt), Bull to 25×2 (50 pkt, liczy się jako double), a 25×3 jest odrzucane.
 
-`match.ts`: `MatchType` (`match`, `casual`, `practice`), `PracticeMode` (`free_run`, `solo_501`, `checkouts`), `CheckoutRange` (`2-50`, `51-100`), `CheckoutRule` (`new_each_attempt`, `repeat_on_miss`), `CheckoutTarget` (2-100), `CheckoutAttempt` (`{ target, success }`), `DARTS_PER_TURN` (3), `StartingScore` (301, 501, 701), `STARTING_SCORES` (te same wartości jako lista), `BestOf` (1, 3, 5), `LegsToWin` (1-9, do N wygranych legów), `Placement`, `MatchStatus` (`in_progress`, `abandoned`, `ended`, `finished`).
+`match.ts`: `MatchType` (`match`, `casual`, `practice`), `PracticeMode` (`free_run`, `solo_501`, `checkouts`, `sniper`), `CheckoutRange` (`2-50`, `51-100`), `CheckoutRule` (`new_each_attempt`, `repeat_on_miss`), `CheckoutTarget` (2-100), `CheckoutAttempt` (`{ target, success }`), `DARTS_PER_TURN` (3), `StartingScore` (301, 501, 701), `STARTING_SCORES` (te same wartości jako lista), `BestOf` (1, 3, 5), `LegsToWin` (1-9, do N wygranych legów), `Placement`, `MatchStatus` (`in_progress`, `abandoned`, `ended`, `finished`).
 
 - `CheckoutRule` to zasada losowania celów w treningu checkoutów. Serwer ją zapisuje, ale nie wysyła w odpowiedziach API.
 - `DARTS_PER_TURN` ogranicza `darts` w `TurnCompleted`, `Bust` i `LegTurn`, `throws` w `RestMissResult` oraz `MatchSnapshot.currentDarts` (do `DARTS_PER_TURN - 1`).
+
+`sniper.ts`: trening Snajper. `MIN_SNIPER_TARGETS` (2), `MAX_SNIPER_TARGETS` (6), `MAX_SNIPER_PLAYERS` (4), `SniperTarget` (`{ segment, multiplier }`: segment 1-20 z mnożnikiem 1-3 albo 25 z mnożnikiem 1 dla Outer Bulla i 2 dla Bulla), `sniperTargetLabel` (`S6`, `D20`, `T19`, `25`, `Bull`) i `SniperStanding` (`playerId`, `place`, `targetsHit` 0-6 i `darts`, czyli wszystkie rzutki, także w pominiętych polach). Importuje tylko z `hit.ts`, `match.ts` i `player.ts`, więc nie tworzy cyklu z `domain-events.ts`.
 
 `player.ts`: `PlayerId` (niepusty napis, także w zdarzeniach domenowych, `Placement` i statystykach), `Player`, `CreatePlayerRequest`.
 
@@ -40,6 +42,7 @@ Kodowanie trafienia: miss to 0×0, Outer Bull to 25×1 (25 pkt), Bull to 25×2 (
 - `StaleStateError` to body 409 `stale_state` (`STALE_STATE`) z bieżącym `state`. Parsuje się też jako `ApiError`.
 
 - `CreateMatchRequest` dla treningu `checkouts` wymaga `checkoutRange`, a dla innych trybów go odrzuca.
+- `CreateMatchRequest` dla treningu przyjmuje 1-4 różnych `playerIds`, ale więcej niż jednego gracza tylko w `sniper`. Trening `sniper` wymaga `sniperTargets` (2-6 różnych `SniperTarget`, w kolejności gry), a inne tryby treningu je odrzucają.
 - `CreateMatchRequest` dla meczu 1v1 przyjmuje `bestOf` albo `legsToWin`, nigdy oba naraz. Bez żadnego z nich serwer tworzy mecz best of 1. `MatchSnapshot.legsToWin` to `LegsToWin` albo `null` poza meczem 1v1.
 - `CheckoutSession` to postęp treningu checkoutów: `range`, bieżący `target`, `attempts`, `successes`, `skips` (pominięte cele, które nadal się liczą) i `history` (zakończone próby w kolejności). Pominięcia nie wchodzą do `attempts`, `successes` ani `history`. Liczniki prób muszą zgadzać się z historią. Ziarna i zasady losowania nie ma w żadnej odpowiedzi.
 - `LegTurn` to zamknięta tura bieżącego lega z `MatchSnapshot.legTurns`: `playerId`, `turnIndex`, `darts` (1-3 trafienia), `points`, `remainingAfter` (wynik po turze, `null` tylko w Free run) i `bust`. Bust ma `points: 0` i `remainingAfter` równe wynikowi sprzed tury.
@@ -47,7 +50,7 @@ Kodowanie trafienia: miss to 0×0, Outer Bull to 25×1 (25 pkt), Bull to 25×2 (
 - `MatchSnapshot` i `MatchListItem` mają wymagane pole `tournament` z `MatchTournament`, `null` poza meczem turniejowym. `MatchType` nie ma wartości `tournament`, bo mecz turniejowy to zwykły mecz 1v1.
 - `UndoResult.undoneThrowId` jest `null`, gdy cofnięto próbę albo pominięcie checkoutu.
 
-`domain-events.ts`: `DomainEvent`, unia zdarzeń `TurnCompleted`, `Bust`, `LegWon`, `MatchWon`, `PlayerFinished`, `CasualFinished`.
+`domain-events.ts`: `DomainEvent`, unia zdarzeń `TurnCompleted`, `Bust`, `LegWon`, `MatchWon`, `PlayerFinished`, `CasualFinished` i zdarzeń Snajpera: `SniperTargetStarted` (`sniper_target_started`, `targetIndex` 0-5 i `target`), `SniperMissed` (`sniper_missed`, `darts` to rzutki gracza w polu z tym pudłem), `SniperHit` (`sniper_hit`, `darts` to wynik pola), `SniperSkipped` (`sniper_skipped`, `darts` to pudła przed pominięciem) i `SniperFinished` (`sniper_finished`, `ranking` z 1-4 `SniperStanding` w kolejności miejsc).
 
 `stats.ts`: `StatsFilter` (`all`, `match`, `casual`, `practice`, `tournament`), `StatsPeriod` (`today`, `7d`, `30d`, `all`), `STATS_PERIOD_DAYS` (7, 30 i `null` dla `all`, bez `today`), `STATS_TIME_ZONE` (`Europe/Warsaw`, strefa, w której zaczyna się `today`), `PlayerStatsQuery`, `OverallQuery`, `HeadToHeadQuery`, `PlayerStatLine`, `PlayerStats`, `MIN_GAMES_FOR_WIN_RATE` (3, tyle ukończonych gier 1v1 albo w zabawie potrzeba do rankingu wygranych), `MatchSummaryLeg`, `MatchSummaryPlayer`, `LegProgressPoint`, `LegProgressPlayer`, `LegProgress`, `MatchSummary`, `MatchLegPlayer`, `MatchLeg`, `MatchLegs`, `FREQUENT_HITS_LIMIT`, `FrequentHit`, `FrequentHitsResponse`.
 
@@ -117,3 +120,5 @@ pnpm --filter @autoscore/schema test
 Testy liczą pokrycie (v8) i nie przechodzą, gdy spadnie ono poniżej progów w `vitest.config.ts`.
 
 Typy weryfikacji rzutek sprawdzają `hit.test.ts` (`HitReview` i jego odrzucenia: treble Bull, `probability` ponad 1, 11 kandydatów, ścieżka bezwzględna albo z `..`, ujemny albo nieskończony czubek), `review.test.ts` (`ThrowReview`, `ReviewedThrow`, `VerifyThrowRequest`), `match-api.test.ts` (`lastTurnThrows` najwyżej 3, wymagane `awaitingReview`, `ReviewResult`, `ReviewQueue`) i `live.test.ts` (`throw_flagged`, `throw_verified`).
+
+Snajpera sprawdzają `sniper.test.ts` (pola S/D/T 1-20, 25 i Bull, odrzucenie 25×3, segmentu 0 i 21 oraz mnożnika 0, etykiety, `SniperStanding`), `match-api.test.ts` (1-4 graczy, odrzucenie 5 graczy, powtórzonego gracza, braku pól, 1 i 7 pól, powtórzonego pola, 25×3 i `sniperTargets` w innych trybach treningu) oraz `domain-events.test.ts` i `live.test.ts` (pięć zdarzeń `sniper_*`).

@@ -22,7 +22,7 @@ describe('MatchType', () => {
 });
 
 describe('PracticeMode', () => {
-  it.each(['free_run', 'solo_501', 'checkouts'])('accepts %s', (value) => {
+  it.each(['free_run', 'solo_501', 'checkouts', 'sniper'])('accepts %s', (value) => {
     expect(PracticeMode.parse(value)).toBe(value);
   });
 

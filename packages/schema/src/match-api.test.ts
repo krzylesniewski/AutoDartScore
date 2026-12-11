@@ -141,6 +141,66 @@ describe('CreateMatchRequest', () => {
     ).toBe(false);
   });
 
+  describe('Snajper', () => {
+    const D20 = { segment: 20, multiplier: 2 };
+    const D6 = { segment: 6, multiplier: 2 };
+    const sniper = (playerIds: string[], sniperTargets?: unknown[]) => ({
+      type: 'practice',
+      practiceMode: 'sniper',
+      playerIds,
+      sniperTargets,
+    });
+
+    function issuePaths(value: unknown) {
+      const result = CreateMatchRequest.safeParse(value);
+      expect(result.success).toBe(false);
+      return result.error?.issues.map((issue) => issue.path);
+    }
+
+    it.each([
+      ['1 player and 2 targets', ['p1'], [D20, D6]],
+      ['4 players and 6 targets', ['p1', 'p2', 'p3', 'p4'], [1, 2, 3, 4, 5, 6].map((segment) => ({ segment, multiplier: 3 }))],
+      ['Outer Bull and Bull', ['p1', 'p2'], [D20, { segment: 25, multiplier: 1 }, { segment: 25, multiplier: 2 }]],
+    ])('accepts %s', (_name, playerIds, targets) => {
+      const request = sniper(playerIds, targets);
+      expect(CreateMatchRequest.parse(request)).toEqual(request);
+    });
+
+    it('rejects 5 players', () => {
+      expect(issuePaths(sniper(['p1', 'p2', 'p3', 'p4', 'p5'], [D20, D6]))).toEqual([['playerIds']]);
+    });
+
+    it('rejects a duplicate player', () => {
+      expect(issuePaths(sniper(['p1', 'p2', 'p1'], [D20, D6]))?.map((path) => path[0])).toEqual(['playerIds']);
+    });
+
+    it('rejects a game without targets', () => {
+      expect(issuePaths(sniper(['p1', 'p2']))).toEqual([['sniperTargets']]);
+    });
+
+    it.each([
+      ['1 target', [D20]],
+      ['7 targets', [1, 2, 3, 4, 5, 6, 7].map((segment) => ({ segment, multiplier: 1 }))],
+      ['a duplicate target', [D20, D6, { segment: 20, multiplier: 2 }]],
+    ])('rejects %s', (_name, targets) => {
+      expect(issuePaths(sniper(['p1'], targets))).toEqual([['sniperTargets']]);
+    });
+
+    it('rejects a treble Bull target', () => {
+      expect(issuePaths(sniper(['p1'], [D20, { segment: 25, multiplier: 3 }]))).toEqual([['sniperTargets', 1, 'multiplier']]);
+    });
+
+    it.each([
+      ['free_run', {}],
+      ['solo_501', {}],
+      ['checkouts', { checkoutRange: '2-50' }],
+    ])('rejects targets in practice %s', (practiceMode, extra) => {
+      expect(issuePaths({ type: 'practice', practiceMode, playerIds: ['p1'], sniperTargets: [D20, D6], ...extra })).toEqual([
+        ['sniperTargets'],
+      ]);
+    });
+  });
+
   it.each([
     ['startingScore 401', { type: 'match', playerIds: ['p1', 'p2'], startingScore: 401 }],
     ['bestOf 2', { type: 'match', playerIds: ['p1', 'p2'], bestOf: 2 }],
