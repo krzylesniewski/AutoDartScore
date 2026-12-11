@@ -13,7 +13,7 @@ Działa dziś:
 - Formularz nowej gry na ekranie startowym: typ gry, gracze, dodawanie gracza (imię, avatar emoji, kolor, gość), punkty startowe, liczba legów, tryb treningu i przedział końcówek. Obok lista gier do dokończenia.
 - Ekran gry: pasek wyników z kolejką rzutów, trzy sloty rzutek, suma tury, karta zamknięcia, klawiatura (1-20, 25, Bull, Miss, „Reszta Miss”, S/D/T) ze skrótami klawiszowymi, „Cofnij”, panel lega z historią tur i przełączniki głosu i efektów. Rzutka do weryfikacji ma slot „do potwierdzenia” i okno niepewnej lotki z kandydatami, „Pudło lub odbita” i „Inne pole”, a „Do weryfikacji” w menu gry oznacza rzutkę ostatniej tury. Gdy rzutkę pierwsze rozstrzygnie inne urządzenie, na przykład telefon, okno znika, a ekran pokazuje „Lotka N: wybrano … na innym urządzeniu.”
 - Stan na żywo przez WebSocket, z ponownym połączeniem po zerwaniu.
-- Głosowy odczyt wyniku tury, komunikaty „Bust” i „Zwycięzca”, komunikaty osiągnięć i efekty dźwiękowe.
+- Głosowy odczyt wyniku tury, komunikaty „Bust” i „Zwycięzca”, komunikaty osiągnięć i efekty dźwiękowe. W Snajperze lektor zapowiada kolejne pola, mówi „Pudło”, „Trafione” z liczbą rzutek i „Koniec gry”.
 - Statystyki: ranking graczy z kafelkami rekordów, karta gracza z profilem, wykres formy, bilans 1v1 (head-to-head) i widok „Overall” ze wszystkimi grami liczonymi do statystyk razem. Ranking i karta gracza mają filtr typu gier, a wszystkie te widoki filtr okresu.
 - Historia wszystkich gier z filtrem typu.
 - Porzucanie i wznawianie gry.

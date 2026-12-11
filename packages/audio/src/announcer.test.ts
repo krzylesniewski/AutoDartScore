@@ -406,3 +406,86 @@ describe('createAnnouncer with effects', () => {
     expect(speaker.calls).toEqual(['cancel', 'speak:events/bust_1.mp3|Bust']);
   });
 });
+
+const sniperMissed = (eventSeq: number, darts: number): LiveMessage => ({
+  type: 'sniper_missed',
+  matchId: MATCH_ID,
+  eventSeq,
+  playerId: 'anna',
+  targetIndex: 0,
+  darts,
+});
+const sniperHit = (eventSeq: number, darts: number): LiveMessage => ({
+  type: 'sniper_hit',
+  matchId: MATCH_ID,
+  eventSeq,
+  playerId: 'anna',
+  targetIndex: 0,
+  darts,
+});
+const sniperTargetStarted = (eventSeq: number): LiveMessage => ({
+  type: 'sniper_target_started',
+  matchId: MATCH_ID,
+  eventSeq,
+  targetIndex: 1,
+  target: { segment: 20, multiplier: 2 },
+});
+const sniperFinished = (eventSeq: number): LiveMessage => ({
+  type: 'sniper_finished',
+  matchId: MATCH_ID,
+  eventSeq,
+  ranking: [{ playerId: 'anna', place: 1, targetsHit: 2, darts: 5 }],
+});
+const throwUndone = (eventSeq: number): LiveMessage => ({ type: 'throw_undone', matchId: MATCH_ID, eventSeq, throwId: 't_4' });
+
+const SPOKEN_MISS = 'speak:events/sniper_miss_1.mp3|Pudło';
+
+describe('createAnnouncer with Snajper', () => {
+  let effects: FakeEffectPlayer;
+
+  beforeEach(() => {
+    effects = new FakeEffectPlayer(EFFECT_MS);
+    announcer = createAnnouncer(speaker, effects, firstVariant);
+  });
+
+  it('speaks a manual miss once', () => {
+    send([sniperMissed(5, 1), stateUpdated(5)]);
+    expect(speaker.calls).toEqual(['cancel', SPOKEN_MISS]);
+  });
+
+  it.each([
+    ['throw_registered', throwRegistered],
+    ['throw_verified', throwVerified],
+  ])('speaks a camera hit batch with %s once, with the three parts in order', (_name, cameraThrow) => {
+    send([cameraThrow(5), sniperHit(5, 7), sniperTargetStarted(5), stateUpdated(5)]);
+    expect(speaker.calls).toEqual([
+      'cancel',
+      'speak:events/sniper_hit.mp3|Trafione + scores/7.mp3|siedem + targets/d20.mp3|Double dwadzieścia',
+    ]);
+  });
+
+  it('speaks Pudło once when a manual step drops a pending camera hit', () => {
+    send([throwUndone(5), sniperMissed(6, 1), stateUpdated(6)]);
+    expect(speaker.calls).toEqual(['cancel', 'cancel', SPOKEN_MISS]);
+  });
+
+  it('speaks nothing new on an undo batch after a spoken miss', () => {
+    send([sniperMissed(5, 1), stateUpdated(5)]);
+    send([stateUpdated(6)]);
+    expect(speaker.calls).toEqual(['cancel', SPOKEN_MISS]);
+  });
+
+  it('drops the clips when the sniperClips getter returns false', () => {
+    announcer = createAnnouncer(speaker, effects, firstVariant, { sniperClips: () => false });
+    send([sniperHit(5, 7), stateUpdated(5)]);
+    expect(speaker.calls).toEqual(['cancel', 'speak:|Trafione + |siedem']);
+  });
+
+  it('plays no effect for Snajper batches', () => {
+    send([sniperMissed(5, 1), stateUpdated(5)]);
+    send([throwRegistered(6), sniperHit(6, 2), sniperTargetStarted(6), stateUpdated(6)]);
+    send([sniperHit(7, 3), sniperFinished(7), stateUpdated(7)]);
+    expect(effects.calls.filter((call) => call.startsWith('play:'))).toEqual([]);
+    expect(speaker.calls.filter((call) => call.startsWith('speak:'))).toHaveLength(3);
+  });
+});

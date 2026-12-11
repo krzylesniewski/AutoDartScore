@@ -25,6 +25,8 @@ export interface AnnouncerOptions {
   readonly zeroComments?: () => boolean;
   // Język lektora, czytany przy każdym komunikacie jak zeroComments. Bez gettera komunikaty są po polsku.
   readonly language?: () => AnnouncerLanguage;
+  // Czy głos lektora ma nagrania Snajpera, czytane przy każdym komunikacie jak language. Bez gettera zakładamy, że ma.
+  readonly sniperClips?: () => boolean;
 }
 
 // Serwer wysyła jedną paczkę na rzutkę, oznaczenie albo weryfikację: throw_registered, throw_flagged albo throw_verified,
@@ -79,9 +81,11 @@ export function createAnnouncer(
     clear();
     const effect = soundEffectFor(events);
     const language = options.language?.();
+    const sniperClips = options.sniperClips?.();
     const announcement = announcementFor(events, kinds, random, {
       zeroComments: options.zeroComments?.() ?? false,
       ...(language ? { language } : {}),
+      ...(sniperClips === undefined ? {} : { sniperClips }),
     });
     if (!effect && !announcement) {
       return;

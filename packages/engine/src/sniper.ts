@@ -151,8 +151,8 @@ export function sniperRanking(config: SniperConfig, results: SniperState['result
     .map(({ playerId, place, targetsHit, darts }) => ({ playerId, place, targetsHit, darts }));
 }
 
-// Zdarzenie pierwszego pola idzie przed krokami, bo createSniper zwraca tylko stan, a serwer ogłasza pierwsze pole
-// przy starcie gry z odtworzenia pustego logu.
+// Zdarzenie pierwszego pola idzie przed krokami, bo createSniper zwraca tylko stan.
+// Serwer go nie publikuje i pierwszego pola lektor nie zapowiada.
 export function replaySniper(config: SniperConfig, steps: readonly SniperStep[]): ApplyResult<SniperState> {
   const { state, events } = replaySteps(createSniper(config), steps, (current, step) =>
     step.type === 'dart' ? applySniperDart(current, step.hit) : applySniperSkip(current),
