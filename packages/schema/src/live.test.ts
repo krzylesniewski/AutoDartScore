@@ -37,6 +37,7 @@ const state = {
   placements: [],
   freeRun: null,
   checkouts: null,
+  sniper: null,
   tournament: null,
   lastTurnThrows: [],
   awaitingReview: false,

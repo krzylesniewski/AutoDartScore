@@ -24,6 +24,7 @@ beforeEach(async () => {
     checkoutRange: null,
     checkoutSeed: null,
     checkoutRule: null,
+    sniperTargets: null,
     playerIds: [playerId],
   });
 });
@@ -153,6 +154,7 @@ describe('tournaments', () => {
     checkoutRange: null,
     checkoutSeed: null,
     checkoutRule: null,
+    sniperTargets: null,
     playerIds,
   });
 

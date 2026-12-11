@@ -46,6 +46,8 @@ export interface StoredMatch {
   readonly checkoutRange: CheckoutRange | null;
   readonly checkoutSeed: number | null; // nie wychodzi poza serwer
   readonly checkoutRule: CheckoutRule | null; // nie wychodzi poza serwer
+  // Surowy tekst kolumny. Parsuje go dopiero gameConfig, żeby uszkodzona wartość psuła tylko tę grę.
+  readonly sniperTargets: string | null;
   readonly createdAt: string;
   readonly players: readonly Player[]; // w kolejności position
   readonly tournament: MatchTournamentLink | null;
@@ -88,6 +90,8 @@ export type LogEntry =
       readonly type: 'checkout_attempt_undone' | 'checkout_skipped' | 'checkout_skip_undone';
       readonly createdAt: string;
     }
+  | { readonly seq: number; readonly type: 'sniper_dart'; readonly hit: boolean; readonly createdAt: string }
+  | { readonly seq: number; readonly type: 'sniper_skipped' | 'sniper_step_undone'; readonly createdAt: string }
   | {
       readonly seq: number;
       readonly type: 'throw_flagged';
@@ -160,6 +164,9 @@ export interface Store {
   appendCheckoutUndo(matchId: string): Promise<number>;
   appendCheckoutSkip(matchId: string): Promise<number>;
   appendCheckoutSkipUndo(matchId: string): Promise<number>;
+  appendSniperDart(matchId: string, hit: boolean): Promise<number>;
+  appendSniperSkip(matchId: string): Promise<number>;
+  appendSniperUndo(matchId: string): Promise<number>;
   // Turniej, jego gracze i pierwsze losowanie (seq 1) w jednej transakcji.
   createTournament(config: TournamentConfig, order: readonly string[]): Promise<string>;
   findTournament(id: string): Promise<StoredTournament | null>;
@@ -277,6 +284,7 @@ function toMatch(row: MatchRow, players: readonly Player[]): StoredMatch {
     checkoutRange: row.checkout_range as CheckoutRange | null,
     checkoutSeed: row.checkout_seed,
     checkoutRule: row.checkout_rule as CheckoutRule | null,
+    sniperTargets: row.sniper_targets,
     createdAt: row.created_at,
     players,
     tournament: toTournamentLink(row),
@@ -398,12 +406,19 @@ function toLogEntry(row: LogRow): LogEntry {
     case 'checkout_attempt_undone':
     case 'checkout_skipped':
     case 'checkout_skip_undone':
+    case 'sniper_skipped':
+    case 'sniper_step_undone':
       return { seq, type, createdAt };
     case 'checkout_attempt':
       if (row.success === null) {
         throw new Error(`Corrupt log: checkout_attempt at seq ${seq} has no success`);
       }
       return { seq, type, success: row.success === 1, createdAt };
+    case 'sniper_dart':
+      if (row.success === null) {
+        throw new Error(`Corrupt log: sniper_dart at seq ${seq} has no success`);
+      }
+      return { seq, type, hit: row.success === 1, createdAt };
   }
 }
 
@@ -565,6 +580,7 @@ export function createStore(db: Kysely<Database>): Store {
         checkout_range: match.checkoutRange,
         checkout_seed: match.checkoutSeed,
         checkout_rule: match.checkoutRule,
+        sniper_targets: match.sniperTargets,
         tournament_id: link?.tournamentId ?? null,
         fixture_id: link?.fixtureId ?? null,
         created_at: now(),
@@ -931,6 +947,18 @@ export function createStore(db: Kysely<Database>): Store {
 
     appendCheckoutSkipUndo(matchId) {
       return appendLifecycle(matchId, { type: 'checkout_skip_undone' });
+    },
+
+    appendSniperDart(matchId, hit) {
+      return appendLifecycle(matchId, { type: 'sniper_dart', success: hit ? 1 : 0 });
+    },
+
+    appendSniperSkip(matchId) {
+      return appendLifecycle(matchId, { type: 'sniper_skipped' });
+    },
+
+    appendSniperUndo(matchId) {
+      return appendLifecycle(matchId, { type: 'sniper_step_undone' });
     },
 
     async createTournament(config, order) {

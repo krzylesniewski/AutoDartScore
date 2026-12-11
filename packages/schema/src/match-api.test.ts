@@ -19,6 +19,7 @@ import {
   RestMissResult,
   ReviewQueue,
   ReviewResult,
+  SniperDartRequest,
   STALE_STATE,
   StaleStateError,
   StartingScore,
@@ -260,6 +261,7 @@ const snapshot = {
   placements: [],
   freeRun: null,
   checkouts: null,
+  sniper: null,
   tournament: null,
   lastTurnThrows: [],
   awaitingReview: false,
@@ -339,6 +341,26 @@ describe('CheckoutAttemptRequest', () => {
     ['a number', { success: 1 }],
   ])('rejects %s', (_name, value) => {
     expect(CheckoutAttemptRequest.safeParse(value).success).toBe(false);
+  });
+});
+
+describe('SniperDartRequest', () => {
+  it('accepts a hit and a miss', () => {
+    expect(SniperDartRequest.parse({ hit: true })).toEqual({ hit: true });
+    expect(SniperDartRequest.parse({ hit: false })).toEqual({ hit: false });
+  });
+
+  it('accepts an optional expectedSeq', () => {
+    expect(SniperDartRequest.parse({ hit: false, expectedSeq: 7 })).toEqual({ hit: false, expectedSeq: 7 });
+    expect(SniperDartRequest.safeParse({ hit: true, expectedSeq: -1 }).success).toBe(false);
+  });
+
+  it.each([
+    ['an empty body', {}],
+    ['a string', { hit: 'yes' }],
+    ['a number', { hit: 1 }],
+  ])('rejects %s', (_name, value) => {
+    expect(SniperDartRequest.safeParse(value).success).toBe(false);
   });
 });
 
@@ -482,6 +504,61 @@ describe('MatchSnapshot', () => {
       checkouts: checkoutSession,
     };
     expect(MatchSnapshot.parse(checkouts)).toEqual(checkouts);
+  });
+
+  it('accepts a finished Snajper snapshot and requires the sniper key', () => {
+    const sniper = {
+      ...snapshot,
+      type: 'practice',
+      practiceMode: 'sniper',
+      startingScore: null,
+      legsToWin: null,
+      countsToStats: false,
+      finished: true,
+      status: 'finished',
+      round: null,
+      currentPlayerId: null,
+      currentDarts: [],
+      players: [
+        { id: 'p1', name: 'Anna', avatar: null, color: 1, guest: false, remaining: null, legsWon: null, place: 1, dartsThrownInLeg: 0 },
+        { id: 'p2', name: 'Bartek', avatar: null, color: 7, guest: true, remaining: null, legsWon: null, place: 2, dartsThrownInLeg: 0 },
+      ],
+      winnerId: 'p1',
+      placements: [
+        { playerId: 'p1', place: 1 },
+        { playerId: 'p2', place: 2 },
+      ],
+      sniper: {
+        targets: [
+          { segment: 20, multiplier: 2 },
+          { segment: 25, multiplier: 2 },
+        ],
+        targetIndex: 1,
+        currentDarts: 0,
+        players: [
+          {
+            playerId: 'p1',
+            results: [
+              { hit: true, darts: 2 },
+              { hit: true, darts: 1 },
+            ],
+          },
+          {
+            playerId: 'p2',
+            results: [
+              { hit: false, darts: 0 },
+              { hit: true, darts: 4 },
+            ],
+          },
+        ],
+        ranking: [
+          { playerId: 'p1', place: 1, targetsHit: 2, darts: 3 },
+          { playerId: 'p2', place: 2, targetsHit: 1, darts: 4 },
+        ],
+      },
+    };
+    expect(MatchSnapshot.parse(sniper)).toEqual(sniper);
+    expect(MatchSnapshot.safeParse({ ...snapshot, sniper: undefined }).success).toBe(false);
   });
 
   it('rejects a negative eventSeq', () => {
@@ -644,6 +721,7 @@ describe('MatchListItem and MatchListQuery', () => {
       players,
       freeRun,
       checkouts,
+      sniper,
       winnerId,
       placements,
       endedAt,
@@ -663,6 +741,7 @@ describe('MatchListItem and MatchListQuery', () => {
       players,
       freeRun,
       checkouts,
+      sniper,
       winnerId,
       placements,
       endedAt,
@@ -691,6 +770,7 @@ describe('MatchListItem and MatchListQuery', () => {
       ],
       freeRun: null,
       checkouts: checkoutSession,
+      sniper: null,
       winnerId,
       placements,
       endedAt,
@@ -699,6 +779,7 @@ describe('MatchListItem and MatchListQuery', () => {
     };
     expect(MatchListItem.parse(item)).toEqual(item);
     expect(MatchListItem.safeParse({ ...item, checkouts: undefined }).success).toBe(false);
+    expect(MatchListItem.safeParse({ ...item, sniper: undefined }).success).toBe(false);
   });
 
   it('requires the result fields', () => {
@@ -716,6 +797,7 @@ describe('MatchListItem and MatchListQuery', () => {
       players,
       freeRun,
       checkouts,
+      sniper,
       winnerId,
       placements,
       endedAt,
@@ -735,6 +817,7 @@ describe('MatchListItem and MatchListQuery', () => {
       players,
       freeRun,
       checkouts,
+      sniper,
       winnerId,
       placements,
       endedAt,
@@ -749,7 +832,7 @@ describe('MatchListItem and MatchListQuery', () => {
 
   it('keeps the tournament of a list item', () => {
     const { id, type, practiceMode, startingScore, legsToWin, createdAt, status, abandonment } = snapshot;
-    const { currentPlayerId, legIndex, players, freeRun, checkouts, winnerId, placements, endedAt } = snapshot;
+    const { currentPlayerId, legIndex, players, freeRun, checkouts, sniper, winnerId, placements, endedAt } = snapshot;
     const tournament = { id: 't1', name: 'Puchar', fixtureId: 'c-f', label: 'Finał' };
     const item = {
       id,
@@ -765,6 +848,7 @@ describe('MatchListItem and MatchListQuery', () => {
       players,
       freeRun,
       checkouts,
+      sniper,
       winnerId,
       placements,
       endedAt,
