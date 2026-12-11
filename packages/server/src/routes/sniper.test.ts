@@ -573,14 +573,21 @@ describe('Snajper command errors', () => {
     expectError(await sniperSkip(t.app, id, { expectedSeq: 'one' }), 400, 'invalid_request');
   });
 
-  it('answers 409 throws_not_allowed for throws, rest-miss, flag and verify', async () => {
+  it('takes throws, answers 409 throws_not_allowed for rest-miss and flag and 404 for verify of an unknown throw', async () => {
     const { id } = await sniper([anna]);
-    expectError(await postThrow(t.app, id, hitEvent(id, [20, 1])), 409, 'throws_not_allowed');
     expectError(await restMiss(t.app, id, { eventId: randomUUID() }), 409, 'throws_not_allowed');
     expectError(await flagThrow(t.app, id, 'any'), 409, 'throws_not_allowed');
-    expectError(await verifyThrow(t.app, id, 'any', [20, 1]), 409, 'throws_not_allowed');
+    expectError(await verifyThrow(t.app, id, 'any', [20, 1]), 404, 'not_found');
     expect(await countRows(t.db, 'throws')).toBe(0);
     expect(await logRows(id)).toEqual([]);
+    expect((await postThrow(t.app, id, hitEvent(id, [20, 1]))).statusCode).toBe(201);
+    expect(await countRows(t.db, 'throws')).toBe(1);
+  });
+
+  it('answers 409 throws_not_allowed for throws in a checkout practice', async () => {
+    const { id } = await createGame(t.app, { type: 'practice', practiceMode: 'checkouts', playerIds: [anna], checkoutRange: '2-50' });
+    expectError(await postThrow(t.app, id, hitEvent(id, [20, 1])), 409, 'throws_not_allowed');
+    expect(await countRows(t.db, 'throws')).toBe(0);
   });
 
   it('answers 409 not_endable for POST /end and stores nothing', async () => {
@@ -693,15 +700,15 @@ describe('effectiveSniperSteps', () => {
 
   it('keeps darts and skips in log order and pops the last one on undo', () => {
     const entries: LogEntry[] = [
-      { seq: 1, type: 'sniper_dart', hit: false, createdAt },
+      { seq: 1, type: 'sniper_dart', hit: false, throwId: null, createdAt },
       { seq: 2, type: 'sniper_skipped', createdAt },
       { seq: 3, type: 'sniper_step_undone', createdAt },
-      { seq: 4, type: 'sniper_dart', hit: true, createdAt },
+      { seq: 4, type: 'sniper_dart', hit: true, throwId: null, createdAt },
       { seq: 5, type: 'sniper_step_undone', createdAt },
       { seq: 6, type: 'match_abandoned', playerId: 'p1', reason: null, createdAt },
       { seq: 7, type: 'match_resumed', createdAt },
       { seq: 8, type: 'sniper_skipped', createdAt },
-      { seq: 9, type: 'sniper_dart', hit: true, createdAt },
+      { seq: 9, type: 'sniper_dart', hit: true, throwId: null, createdAt },
     ];
     const steps = effectiveSniperSteps(log(entries));
     expect(steps.map(({ step }) => step)).toEqual([{ type: 'dart', hit: false }, { type: 'skip' }, { type: 'dart', hit: true }]);
@@ -715,7 +722,7 @@ describe('effectiveSniperSteps', () => {
     expect(() =>
       effectiveSniperSteps(
         log([
-          { seq: 1, type: 'sniper_dart', hit: true, createdAt },
+          { seq: 1, type: 'sniper_dart', hit: true, throwId: null, createdAt },
           { seq: 2, type: 'sniper_step_undone', createdAt },
           { seq: 3, type: 'sniper_step_undone', createdAt },
         ]),

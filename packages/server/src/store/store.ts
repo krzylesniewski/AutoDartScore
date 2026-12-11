@@ -90,7 +90,13 @@ export type LogEntry =
       readonly type: 'checkout_attempt_undone' | 'checkout_skipped' | 'checkout_skip_undone';
       readonly createdAt: string;
     }
-  | { readonly seq: number; readonly type: 'sniper_dart'; readonly hit: boolean; readonly createdAt: string }
+  | {
+      readonly seq: number;
+      readonly type: 'sniper_dart';
+      readonly hit: boolean;
+      readonly throwId: string | null; // odczyt kamery, z którego powstała rzutka, albo null dla wpisu ręcznego
+      readonly createdAt: string;
+    }
   | { readonly seq: number; readonly type: 'sniper_skipped' | 'sniper_step_undone'; readonly createdAt: string }
   | {
       readonly seq: number;
@@ -113,6 +119,9 @@ export interface ThrowFlag {
   readonly reason: ReviewReason;
   readonly actor: ReviewActor;
 }
+
+// Trafienie albo pudło w bieżące pole, a przy niepewnym odczycie oznaczenie do weryfikacji.
+export type SniperHitOutcome = { readonly success: boolean } | { readonly flag: ThrowFlag };
 
 export interface MatchLog {
   readonly entries: readonly LogEntry[];
@@ -167,6 +176,10 @@ export interface Store {
   appendSniperDart(matchId: string, hit: boolean): Promise<number>;
   appendSniperSkip(matchId: string): Promise<number>;
   appendSniperUndo(matchId: string): Promise<number>;
+  // Trafienie kamery w Snajperze: wiersz throws i w tej samej transakcji sniper_dart albo oznaczenie, bez wpisu throw.
+  appendSniperHit(hit: NewThrow, outcome: SniperHitOutcome): Promise<{ throw: ThrowRecord; seq: number }>;
+  // throw_verified i sniper_dart tej samej rzutki w jednej transakcji. Zwraca seq wpisu sniper_dart.
+  appendSniperVerify(matchId: string, throwId: string, hit: Hit, success: boolean): Promise<number>;
   // Turniej, jego gracze i pierwsze losowanie (seq 1) w jednej transakcji.
   createTournament(config: TournamentConfig, order: readonly string[]): Promise<string>;
   findTournament(id: string): Promise<StoredTournament | null>;
@@ -357,6 +370,23 @@ function newTournamentId(): string {
   return `t_${randomBytes(16).toString('base64url')}`;
 }
 
+function throwRow(hit: NewThrow, receivedAt: string): Selectable<ThrowsTable> {
+  return {
+    id: randomUUID(),
+    match_id: hit.matchId,
+    event_id: hit.eventId,
+    source: hit.source,
+    sequence: hit.sequence,
+    segment: hit.segment,
+    multiplier: hit.multiplier,
+    confidence: hit.confidence,
+    detected_at: hit.detectedAt,
+    received_at: receivedAt,
+    review: hit.review === undefined ? null : JSON.stringify(hit.review),
+    photo_id: hit.photoId ?? null,
+  };
+}
+
 const LOG_COLUMNS = ['seq', 'type', 'throw_id', 'player_id', 'reason', 'success', 'segment', 'multiplier', 'actor', 'created_at'] as const;
 
 type LogRow = Pick<Selectable<MatchEventsTable>, (typeof LOG_COLUMNS)[number]>;
@@ -418,7 +448,7 @@ function toLogEntry(row: LogRow): LogEntry {
       if (row.success === null) {
         throw new Error(`Corrupt log: sniper_dart at seq ${seq} has no success`);
       }
-      return { seq, type, hit: row.success === 1, createdAt };
+      return { seq, type, hit: row.success === 1, throwId: row.throw_id, createdAt };
   }
 }
 
@@ -625,20 +655,7 @@ export function createStore(db: Kysely<Database>): Store {
     flag: ThrowFlag | null,
   ): Promise<{ throws: ThrowRecord[]; seqs: number[]; lastSeq: number | null }> {
     const receivedAt = now();
-    const rows = hits.map((hit) => ({
-      id: randomUUID(),
-      match_id: hit.matchId,
-      event_id: hit.eventId,
-      source: hit.source,
-      sequence: hit.sequence,
-      segment: hit.segment,
-      multiplier: hit.multiplier,
-      confidence: hit.confidence,
-      detected_at: hit.detectedAt,
-      received_at: receivedAt,
-      review: hit.review === undefined ? null : JSON.stringify(hit.review),
-      photo_id: hit.photoId ?? null,
-    }));
+    const rows = hits.map((hit) => throwRow(hit, receivedAt));
     const { seqs, lastSeq } = await db.transaction().execute(async (trx) => {
       const seqs: number[] = [];
       let lastSeq: number | null = null;
@@ -959,6 +976,52 @@ export function createStore(db: Kysely<Database>): Store {
 
     appendSniperUndo(matchId) {
       return appendLifecycle(matchId, { type: 'sniper_step_undone' });
+    },
+
+    // Wiersz throws przed wpisem, bo match_events.throw_id na niego wskazuje.
+    async appendSniperHit(hit, outcome) {
+      const receivedAt = now();
+      const row = throwRow(hit, receivedAt);
+      const entry =
+        'success' in outcome
+          ? { type: 'sniper_dart' as const, success: outcome.success ? 1 : 0 }
+          : { type: 'throw_flagged' as const, reason: outcome.flag.reason, actor: outcome.flag.actor };
+      const seq = await db.transaction().execute(async (trx) => {
+        await trx.insertInto('throws').values(row).execute();
+        const seq = await nextSeq(trx, row.match_id);
+        await trx
+          .insertInto('match_events')
+          .values({ match_id: row.match_id, seq, throw_id: row.id, ...entry, created_at: receivedAt })
+          .execute();
+        return seq;
+      });
+      return { throw: toThrow(row), seq };
+    },
+
+    appendSniperVerify(matchId, throwId, hit, success) {
+      return db.transaction().execute(async (trx) => {
+        const createdAt = now();
+        const verifiedSeq = await nextSeq(trx, matchId);
+        await trx
+          .insertInto('match_events')
+          .values({
+            match_id: matchId,
+            seq: verifiedSeq,
+            type: 'throw_verified',
+            throw_id: throwId,
+            segment: hit.segment,
+            multiplier: hit.multiplier,
+            actor: 'player',
+            created_at: createdAt,
+          })
+          .execute();
+        const seq = verifiedSeq + 1;
+        await trx
+          .insertInto('match_events')
+          .values({ match_id: matchId, seq, type: 'sniper_dart', throw_id: throwId, success: success ? 1 : 0, created_at: createdAt })
+          .execute();
+        return seq;
+      });
     },
 
     async createTournament(config, order) {

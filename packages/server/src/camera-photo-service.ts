@@ -265,15 +265,12 @@ export function createCameraPhotoService({
   }
 
   return {
-    // Trening checkoutów i Snajper nie przyjmują rzutek, a Free run się nie kończy, więc ich zdjęć nie da się oznaczyć.
+    // Trening checkoutów nie przyjmuje rzutek, a Free run się nie kończy, więc ich zdjęć nie da się oznaczyć.
+    // Snajper przyjmuje trafienia z telefonu, choć jego zdjęć serwer nie zapisuje.
     async activeMatch(cameraId) {
       const camera = await activeCamera(cameraId);
       const active = (await matches.list({ status: 'unfinished' })).find(
-        (item) =>
-          item.status === 'in_progress' &&
-          item.practiceMode !== 'checkouts' &&
-          item.practiceMode !== 'sniper' &&
-          item.practiceMode !== 'free_run',
+        (item) => item.status === 'in_progress' && item.practiceMode !== 'checkouts' && item.practiceMode !== 'free_run',
       );
       const match = active === undefined ? null : await store.findMatch(active.id);
       return { match: match === null ? null : { id: match.id }, liveHits: camera.liveHits };
