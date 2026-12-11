@@ -13,6 +13,15 @@ export function playerRow(page: Page, name: string): Locator {
   return scoreboard(page).getByRole('listitem').filter({ hasText: name });
 }
 
+export async function addPlayer(page: Page, name: string): Promise<void> {
+  await page.getByRole('button', { name: '+ Nowy gracz' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Nowy gracz' });
+  await dialog.getByLabel('Imię').fill(name);
+  await dialog.getByRole('button', { name: 'Dodaj', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('button', { name, pressed: true })).toBeVisible();
+}
+
 export function keypadKey(page: Page, name: string): Locator {
   return keypadRegion(page).getByRole('button', { name, exact: true });
 }

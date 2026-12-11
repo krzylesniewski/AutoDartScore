@@ -14,6 +14,7 @@ import type {
   LoginResponse,
   MatchSnapshot,
   Player,
+  PlayerStats,
   SniperDartRequest,
   SniperTarget,
   StartFixtureResult,
@@ -125,6 +126,12 @@ export async function sniperDartByApi(request: APIRequestContext, token: string,
   });
   await expect(response).toBeOK();
   return (await response.json()) as MatchSnapshot;
+}
+
+export async function getPlayerStatsByApi(request: APIRequestContext, token: string, playerId: string): Promise<PlayerStats> {
+  const response = await request.get(`/players/${encodeURIComponent(playerId)}/stats`, { headers: authorization(token) });
+  await expect(response).toBeOK();
+  return (await response.json()) as PlayerStats;
 }
 
 export async function frequentHitsByApi(
