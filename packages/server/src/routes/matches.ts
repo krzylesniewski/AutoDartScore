@@ -6,6 +6,7 @@ import {
   MatchListQuery,
   phoneHitSource,
   RestMissRequest,
+  SniperDartRequest,
   VerifyThrowRequest,
 } from '@autoscore/schema';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -92,6 +93,14 @@ export async function matchRoutes(app: FastifyInstance, service: MatchService, o
     return reply.code(201).send(await service.registerCheckoutAttempt(request.params.id, parsed.data.success, parsed.data.expectedSeq));
   });
 
+  app.post<MatchParams>('/matches/:id/sniper/darts', async (request, reply) => {
+    const parsed = SniperDartRequest.safeParse(request.body);
+    if (!parsed.success) {
+      throw invalidRequest(parsed.error.issues);
+    }
+    return reply.code(201).send(await service.registerSniperDart(request.params.id, parsed.data.hit, parsed.data.expectedSeq));
+  });
+
   app.post<MatchParams>('/matches/:id/abandon', async (request) => {
     const parsed = AbandonMatchRequest.safeParse(request.body);
     if (!parsed.success) {
@@ -119,7 +128,8 @@ export async function matchRoutes(app: FastifyInstance, service: MatchService, o
 
   app.get<MatchParams>('/matches/:id/review-queue', async (request) => service.reviewQueue(request.params.id));
 
-  // Undo, wznowienie, koniec treningu, pominięcie checkoutu i oznaczenie rzutki czytają z body tylko expectedSeq.
+  // Undo, wznowienie, koniec treningu, pominięcie checkoutu, pominięcie pola w Snajperze i oznaczenie rzutki czytają
+  // z body tylko expectedSeq.
   await app.register((undoScope) => {
     lenientCommands(undoScope);
     undoScope.post<ThrowParams>('/matches/:id/throws/:throwId/flag', async (request) =>
@@ -130,6 +140,9 @@ export async function matchRoutes(app: FastifyInstance, service: MatchService, o
     undoScope.post<MatchParams>('/matches/:id/end', async (request) => service.endPractice(request.params.id, commandSeq(request.body)));
     undoScope.post<MatchParams>('/matches/:id/checkout-skips', async (request, reply) =>
       reply.code(201).send(await service.registerCheckoutSkip(request.params.id, commandSeq(request.body))),
+    );
+    undoScope.post<MatchParams>('/matches/:id/sniper/skip', async (request, reply) =>
+      reply.code(201).send(await service.registerSniperSkip(request.params.id, commandSeq(request.body))),
     );
   });
 }

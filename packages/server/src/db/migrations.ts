@@ -347,6 +347,12 @@ const migrations: Record<string, Migration> = {
       await db.transaction().execute(addLiveHits);
     },
   },
+  // Pola gry Snajper jako etykiety po przecinku. Stare wiersze dostają null.
+  '0015_sniper': {
+    async up(db: Kysely<unknown>) {
+      await db.schema.alterTable('matches').addColumn('sniper_targets', 'text').execute();
+    },
+  },
 };
 
 const provider: MigrationProvider = {

@@ -37,3 +37,36 @@ export const SniperStanding = z.object({
   darts: z.int().min(0), // wszystkie rzutki, także w pominiętych polach
 });
 export type SniperStanding = z.infer<typeof SniperStanding>;
+
+// Wynik zakończonego pola gracza. darts to wynik pola przy trafieniu albo pudła przed pominięciem.
+export const SniperFieldResult = z
+  .object({
+    hit: z.boolean(),
+    darts: z.int().min(0),
+  })
+  .refine(({ hit, darts }) => !hit || darts >= 1, { message: 'A hit takes at least one dart', path: ['darts'] });
+export type SniperFieldResult = z.infer<typeof SniperFieldResult>;
+
+export const SniperPlayerProgress = z.object({
+  playerId: PlayerId,
+  results: z.array(SniperFieldResult).max(MAX_SNIPER_TARGETS), // tylko zakończone pola, w kolejności celów
+});
+export type SniperPlayerProgress = z.infer<typeof SniperPlayerProgress>;
+
+// Postęp gry Snajper. Po końcu gry targetIndex zostaje na ostatnim polu, a currentDarts wynosi 0.
+export const SniperSession = z
+  .object({
+    targets: z.array(SniperTarget).min(MIN_SNIPER_TARGETS).max(MAX_SNIPER_TARGETS),
+    targetIndex: z
+      .int()
+      .min(0)
+      .max(MAX_SNIPER_TARGETS - 1),
+    currentDarts: z.int().min(0), // pudła bieżącego gracza w bieżącym polu
+    players: z.array(SniperPlayerProgress).min(1).max(MAX_SNIPER_PLAYERS), // w kolejności playerIds
+    ranking: z.array(SniperStanding).max(MAX_SNIPER_PLAYERS), // puste do końca gry
+  })
+  .refine(({ targets, targetIndex }) => targetIndex < targets.length, {
+    message: 'Target index must point at a target',
+    path: ['targetIndex'],
+  });
+export type SniperSession = z.infer<typeof SniperSession>;

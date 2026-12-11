@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import {
+  applyGameSniperDart,
+  applyGameSniperSkip,
   applyGameThrow,
   countsToStats,
   createGame,
   isGameFinished,
   MAX_CHECKOUT_SEED,
+  type ApplyResult,
   type GameState,
   type ThrowLogStep,
 } from '@autoscore/engine';
@@ -38,6 +41,7 @@ import { sendTo, type LiveHub, type LiveSocket } from './live-hub.js';
 import type { ReplayCache } from './replay-cache.js';
 import { gameConfig, replayLog, type ReplayedMatch } from './replay.js';
 import type { SerialQueue } from './serial-queue.js';
+import { formatSniperTargets } from './sniper-targets.js';
 import { toSnapshot } from './snapshot.js';
 import { detectAchievements, type DetectedAchievement, type PlayerRecords } from './stats/achievements.js';
 import type { NewMatch, NewThrow, Store, StoredMatch, ThrowFlag } from './store/store.js';
@@ -49,6 +53,8 @@ export interface MatchService {
   registerThrow(id: string, body: unknown): Promise<{ statusCode: 200 | 201; result: ThrowResult }>;
   registerCheckoutAttempt(id: string, success: boolean, expectedSeq?: number): Promise<MatchSnapshot>;
   registerCheckoutSkip(id: string, expectedSeq?: number): Promise<MatchSnapshot>;
+  registerSniperDart(id: string, hit: boolean, expectedSeq?: number): Promise<MatchSnapshot>;
+  registerSniperSkip(id: string, expectedSeq?: number): Promise<MatchSnapshot>;
   undo(id: string, expectedSeq?: number): Promise<UndoResult>;
   abandon(id: string, request: AbandonMatchRequest): Promise<MatchSnapshot>;
   resume(id: string, expectedSeq?: number): Promise<MatchSnapshot>;
@@ -71,7 +77,7 @@ interface Dependencies {
   readonly queue: SerialQueue;
   readonly random: () => number;
   readonly now: () => number;
-  readonly matchLockMs: number; // tyle po wpisie kończącym grę (rzutce albo weryfikacji) da się jeszcze cofać i oznaczać
+  readonly matchLockMs: number; // tyle po wpisie kończącym grę (rzutce, weryfikacji albo kroku Snajpera) da się jeszcze cofać i oznaczać
   readonly pendingConfidence: number; // trafienie z niższym confidence czeka na weryfikację
   readonly cache: ReplayCache; // tylko dla listy gier i rekordów do osiągnięć
   readonly logger: Pick<FastifyBaseLogger, 'error'>;
@@ -166,7 +172,7 @@ export function createMatchService({
   }
 
   function throwsNotAllowed(id: string): HttpError {
-    return new HttpError(409, 'throws_not_allowed', `Match ${id} is a checkout practice and takes attempts, not throws`);
+    return new HttpError(409, 'throws_not_allowed', `Match ${id} is a practice mode that takes no throws`);
   }
 
   function turnPending(id: string): HttpError {
@@ -206,7 +212,7 @@ export function createMatchService({
   // Wspólne warunki oznaczenia i weryfikacji, w kolejności kodów błędów. Na koniec silnik sprawdza niezapisany krok.
   async function reviewCommand(id: string, throwId: string, expectedSeq: number | undefined, step: ThrowLogStep) {
     const match = await requireMatch(id);
-    if (isCheckouts(match)) {
+    if (takesNoThrows(match)) {
       throw throwsNotAllowed(id);
     }
     const before = await load(match);
@@ -260,6 +266,15 @@ export function createMatchService({
     return match.type === 'practice' && match.practiceMode === 'checkouts';
   }
 
+  function isSniper(match: StoredMatch): boolean {
+    return match.type === 'practice' && match.practiceMode === 'sniper';
+  }
+
+  // Trening checkoutów i Snajper mają własne komendy zamiast rzutek.
+  function takesNoThrows(match: StoredMatch): boolean {
+    return isCheckouts(match) || isSniper(match);
+  }
+
   function publishState(id: string, state: MatchSnapshot): void {
     hub.publish(id, [{ type: 'state_updated', matchId: id, eventSeq: state.eventSeq, state }]);
   }
@@ -280,6 +295,7 @@ export function createMatchService({
           checkoutRange: null,
           checkoutSeed: null,
           checkoutRule: null,
+          sniperTargets: null,
           playerIds: request.playerIds,
         };
       case 'casual':
@@ -292,6 +308,7 @@ export function createMatchService({
           checkoutRange: null,
           checkoutSeed: null,
           checkoutRule: null,
+          sniperTargets: null,
           playerIds: request.playerIds,
         };
       case 'practice': {
@@ -306,6 +323,7 @@ export function createMatchService({
           checkoutRange: checkouts ? (request.checkoutRange ?? null) : null,
           checkoutSeed: checkouts ? Math.min(Math.floor(random() * (MAX_CHECKOUT_SEED + 1)), MAX_CHECKOUT_SEED) : null,
           checkoutRule: checkouts ? 'repeat_on_miss' : null,
+          sniperTargets: request.practiceMode === 'sniper' && request.sniperTargets ? formatSniperTargets(request.sniperTargets) : null,
           playerIds: request.playerIds,
         };
       }
@@ -331,6 +349,33 @@ export function createMatchService({
       await append();
       const state = await snapshot(match);
       publishState(id, state);
+      return state;
+    });
+  }
+
+  // Rzutka i pominięcie pola w Snajperze. Silnik sprawdza krok przed zapisem, więc po końcu gry nic się nie zapisuje.
+  // Zdarzenia domenowe idą przed state_updated, bo z nich głos czyta pole i wynik.
+  function sniperCommand(
+    id: string,
+    expectedSeq: number | undefined,
+    apply: (game: GameState) => ApplyResult<GameState>,
+    append: () => Promise<number>,
+  ): Promise<MatchSnapshot> {
+    return queue(id, async () => {
+      const match = await requireMatch(id);
+      if (!isSniper(match)) {
+        throw new HttpError(409, 'not_sniper', `Match ${id} is not a sniper practice`);
+      }
+      const before = await load(match);
+      requireSeq(match, before, expectedSeq);
+      if (before.abandonment) {
+        throw abandoned(id);
+      }
+      const { events: newEvents } = apply(before.game);
+      const seq = await append();
+      const state = await snapshot(match);
+      const meta = { matchId: id, eventSeq: seq };
+      hub.publish(id, [...newEvents.map((event): LiveMessage => ({ ...event, ...meta })), { type: 'state_updated', ...meta, state }]);
       return state;
     });
   }
@@ -422,7 +467,7 @@ export function createMatchService({
     registerThrow(id, body) {
       return queue(id, async () => {
         const match = await requireMatch(id);
-        if (isCheckouts(match)) {
+        if (takesNoThrows(match)) {
           throw throwsNotAllowed(id);
         }
         const parsed = HitEvent.safeParse(body);
@@ -493,10 +538,23 @@ export function createMatchService({
       return checkoutCommand(id, expectedSeq, () => store.appendCheckoutSkip(id));
     },
 
+    registerSniperDart(id, hit, expectedSeq) {
+      return sniperCommand(
+        id,
+        expectedSeq,
+        (game) => applyGameSniperDart(game, hit),
+        () => store.appendSniperDart(id, hit),
+      );
+    },
+
+    registerSniperSkip(id, expectedSeq) {
+      return sniperCommand(id, expectedSeq, applyGameSniperSkip, () => store.appendSniperSkip(id));
+    },
+
     restMiss(id, request) {
       return queue(id, async () => {
         const match = await requireMatch(id);
-        if (isCheckouts(match)) {
+        if (takesNoThrows(match)) {
           throw throwsNotAllowed(id);
         }
         // Przed expectedSeq, bo powtórzona komenda widzi już seq po własnym zapisie.
@@ -577,7 +635,7 @@ export function createMatchService({
         const match = await requireMatch(id);
         const replayed = await load(match);
         requireSeq(match, replayed, expectedSeq);
-        const { reviewed, checkoutSteps, game: before, abandonment, endedAt } = replayed;
+        const { reviewed, checkoutSteps, sniperSteps, game: before, abandonment, endedAt } = replayed;
         if (endedAt) {
           throw ended(id);
         }
@@ -591,6 +649,17 @@ export function createMatchService({
             throw new HttpError(409, 'nothing_to_undo', `Match ${id} has no checkout attempt or skip to undo`);
           }
           await (last.type === 'attempt' ? store.appendCheckoutUndo(id) : store.appendCheckoutSkipUndo(id));
+          const state = await snapshot(match);
+          publishState(id, state);
+          return { undoneThrowId: null, state };
+        }
+        // Cofnięcie w blokadzie otwiera zakończoną grę z powrotem, jak w X01.
+        if (isSniper(match)) {
+          requireUnlocked(id, replayed);
+          if (sniperSteps.length === 0) {
+            throw new HttpError(409, 'nothing_to_undo', `Match ${id} has no sniper dart or skip to undo`);
+          }
+          await store.appendSniperUndo(id);
           const state = await snapshot(match);
           publishState(id, state);
           return { undoneThrowId: null, state };
@@ -670,6 +739,10 @@ export function createMatchService({
         const match = await requireMatch(id);
         if (match.type !== 'practice') {
           throw new HttpError(409, 'not_practice', `Match ${id} is not a practice session`);
+        }
+        // Snajper kończy się ostatnim polem albo porzuceniem.
+        if (isSniper(match)) {
+          throw new HttpError(409, 'not_endable', `Match ${id} is a sniper practice and ends with its last target`);
         }
         const replayed = await load(match);
         requireSeq(match, replayed, expectedSeq);
@@ -753,6 +826,7 @@ export function createMatchService({
           players,
           freeRun,
           checkouts,
+          sniper,
           winnerId,
           placements,
           tournament,
@@ -771,6 +845,7 @@ export function createMatchService({
           players,
           freeRun,
           checkouts,
+          sniper,
           winnerId,
           placements,
           endedAt,

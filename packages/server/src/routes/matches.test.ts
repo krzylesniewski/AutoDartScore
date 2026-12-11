@@ -117,12 +117,10 @@ describe('POST /matches', () => {
     expect(ApiError.parse(response.json()).error).toBe(error);
   });
 
-  it('rejects Snajper with 400 invalid_config and stores nothing', async () => {
+  it('creates a Snajper practice and stores its targets', async () => {
     const [anna, bartek] = await createPlayers(t.app, 2);
-    const response = await t.app.inject({
-      method: 'POST',
-      url: '/matches',
-      payload: {
+    const state = MatchSnapshot.parse(
+      await createGame(t.app, {
         type: 'practice',
         practiceMode: 'sniper',
         playerIds: [anna, bartek],
@@ -130,11 +128,14 @@ describe('POST /matches', () => {
           { segment: 20, multiplier: 2 },
           { segment: 6, multiplier: 2 },
         ],
-      },
-    });
-    expect(response.statusCode).toBe(400);
-    expect(ApiError.parse(response.json()).error).toBe('invalid_config');
-    expect(await countRows(t.db, 'matches')).toBe(0);
+      }),
+    );
+    expect(state).toMatchObject({ type: 'practice', practiceMode: 'sniper', countsToStats: false, currentPlayerId: anna });
+    expect(state.sniper?.targets).toEqual([
+      { segment: 20, multiplier: 2 },
+      { segment: 6, multiplier: 2 },
+    ]);
+    expect(await countRows(t.db, 'matches')).toBe(1);
   });
 
   it("gives every player's color in GET /matches/:id", async () => {
