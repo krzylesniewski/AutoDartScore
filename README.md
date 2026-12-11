@@ -6,11 +6,12 @@ AUTO Score automatycznie liczy wynik w darcie. Trafienia wpisuje się ręcznie n
 
 Działa dziś:
 
-- Typy gier: mecz 1v1 (X01, best of 1, 3 lub 5), zabawa dla 2-4 graczy z rankingiem miejsc i trening. Trening ma trzy tryby:
+- Typy gier: mecz 1v1 (X01, best of 1, 3 lub 5), zabawa dla 2-4 graczy z rankingiem miejsc i trening. Trening ma cztery tryby:
   - Free run: swobodne rzucanie z licznikiem sesji, bez statystyk,
   - Solo 501: zejście z 501 do zera na zasadach X01,
-  - „Końcówki”: losowe końcówki z przedziału 2-50 albo 51-100, z podpowiedzią trasy i przyciskami „Udało się”, „Nie udało się” i „Nowa końcówka”. Po pudle końcówka zostaje do ponownej próby.
-- Formularz nowej gry na ekranie startowym: typ gry, gracze, dodawanie gracza (imię, avatar emoji, kolor, gość), punkty startowe, liczba legów, tryb treningu i przedział końcówek. Obok lista gier do dokończenia.
+  - „Końcówki”: losowe końcówki z przedziału 2-50 albo 51-100, z podpowiedzią trasy i przyciskami „Udało się”, „Nie udało się” i „Nowa końcówka”. Po pudle końcówka zostaje do ponownej próby,
+  - „Snajper”: 1-4 graczy rzuca w 2-6 wybranych pól, w każde aż do trafienia. Pole można pominąć, a tabela pokazuje wtedy ✗. Wygrywa najmniejsza liczba rzutek, a równe wyniki dzielą miejsce (ex aequo). Snajper nie liczy się do statystyk. Zasady są w sekcji [Snajper w skrócie](#snajper-w-skrócie).
+- Formularz nowej gry na ekranie startowym: typ gry, gracze, dodawanie gracza (imię, avatar emoji, kolor, gość), punkty startowe, liczba legów, tryb treningu, przedział końcówek, a w Snajperze karta „Pola do trafienia”. Obok lista gier do dokończenia.
 - Ekran gry: pasek wyników z kolejką rzutów, trzy sloty rzutek, suma tury, karta zamknięcia, klawiatura (1-20, 25, Bull, Miss, „Reszta Miss”, S/D/T) ze skrótami klawiszowymi, „Cofnij”, panel lega z historią tur i przełączniki głosu i efektów. Rzutka do weryfikacji ma slot „do potwierdzenia” i okno niepewnej lotki z kandydatami, „Pudło lub odbita” i „Inne pole”, a „Do weryfikacji” w menu gry oznacza rzutkę ostatniej tury. Gdy rzutkę pierwsze rozstrzygnie inne urządzenie, na przykład telefon, okno znika, a ekran pokazuje „Lotka N: wybrano … na innym urządzeniu.”
 - Stan na żywo przez WebSocket, z ponownym połączeniem po zerwaniu.
 - Głosowy odczyt wyniku tury, komunikaty „Bust” i „Zwycięzca”, komunikaty osiągnięć i efekty dźwiękowe. W Snajperze lektor zapowiada kolejne pola, mówi „Pudło”, „Trafione” z liczbą rzutek i „Koniec gry”.
@@ -367,7 +368,7 @@ Serwer musi działać na `http://localhost:3000`. Identyfikatory z odpowiedzi ws
 
 ```
 packages/
-  engine/   silnik gry: czysta logika X01, zabawy, treningu i turniejów
+  engine/   silnik gry: czysta logika X01, zabawy, treningów (w tym Snajpera) i turniejów
   schema/   kontrakt: schematy Zod i typy wspólne dla wszystkich pakietów
   server/   API REST i WebSocket, log zdarzeń w SQLite
   web/      front React (ekran startowy, ekran gry z klawiaturą, statystyki, historia, ustawienia, turnieje z widokiem TV i publicznym linkiem)
@@ -425,6 +426,27 @@ Dependabot co tydzień proponuje aktualizacje npm i GitHub Actions.
 - Trening: Free run to swobodne rzucanie bez końca, które nie liczy się do statystyk. Solo 501 to zejście z 501 do zera na zasadach X01. Trening checkoutów losuje cel z zakresu `2-50` albo `51-100`, nigdy ten sam dwa razy z rzędu. Gracz zgłasza, czy zamknął. Po pudle cel zostaje, a nowy cel losuje się po udanej próbie albo po pominięciu („Nowa końcówka”). Pominięcie nie jest próbą. Sesja nie liczy się do statystyk.
 
 Pełne zasady są w [CLAUDE.md](CLAUDE.md).
+
+## Snajper w skrócie
+
+- Snajper to czwarty tryb treningu: Trening › „Snajper”. W przeciwieństwie do pozostałych trybów treningu gra w niego od 1 do 4 graczy.
+- Gra ma od 2 do 6 pól, każde najwyżej raz: S, D albo T z 1-20, 25 (Outer Bull) i Bull. Kolejność gry to kolejność wyboru. „Losuj” losuje tyle pól, ile jest wybranych (co najmniej 2), a przy pustej liście 4. „Wyczyść” czyści listę. „Start gry” działa od 2 pól.
+- Gra idzie pole po polu. W każdym polu gracze rzucają w kolejności wyboru w formularzu, takiej samej w każdym polu. Gracz rzuca, aż trafi, a potem rzuca następny. Gdy wszyscy skończą, gra przechodzi do następnego pola.
+- Gracz wpisuje tylko „Pudło” albo „Trafione …”. Nie ma klawiatury rzutek, a pole, w które poszło pudło, nie jest zapisywane.
+- Nie ma limitu rzutek. „Pomiń pole (✗)” po potwierdzeniu kończy bieżące pole gracza bez trafienia. Tabela pokazuje wtedy ✗ z liczbą rzutek oddanych przed pominięciem, na przykład „✗ (4)”.
+- Wynik pola to liczba rzutek do trafienia włącznie: trafienie ósmą rzutką daje 8.
+- Ranking: najpierw gracze, którzy trafili każde pole, od najmniejszej sumy rzutek. Za nimi gracze z co najmniej jednym ✗, od największej liczby trafionych pól, potem od najmniejszej sumy rzutek (rzutki z pominiętych pól też się liczą). Równe wyniki dzielą miejsce, a następne miejsce przepada (1., 1., 3.).
+- Przykład remisu na 4 polach: A ma 2, 1, 2 i 1 rzutkę, czyli 6. B ma 3, 1, 1 i 1, też 6. C ma 1, ✗ po 2 rzutkach, 1 i 1, czyli 5. A i B zajmują ex aequo 1. miejsce, a C jest 3., bo pominął pole, choć ma najmniejszą sumę.
+- „Cofnij” cofa ostatni wpis (pudło, trafienie albo pominięcie), także przez granicę gracza i pola. Po końcu gry działa jeszcze przez `AUTOSCORE_MATCH_LOCK_MINUTES` (domyślnie 5 min), jak w X01.
+- Skróty na ekranie gry: Spacja to „Pudło”, Enter to „Trafione …”. Są podpisane na przyciskach i nie działają przy otwartym oknie.
+- Głos: lektor zapowiada pole na początku każdego pola poza pierwszym (np. „Double dwadzieścia”), mówi „Pudło” po każdym pudle, „Trafione” z liczbą rzutek po trafieniu i „Koniec gry” na końcu. Pominięcie pola jest ciche. Głos `og` nie ma nagrań Snajpera, więc te komunikaty czyta syntezator mowy przeglądarki. Cztery głosy ElevenLabs mają nagrania.
+- Trafienie z kamery albo telefonu liczy się jako trafienie, gdy segment i mnożnik są równe bieżącemu polu. Każde inne, także Miss, to pudło. Ręczny wpis wygrywa z kamerą.
+- Ekran Snajpera nie ma przycisków „Porzuć mecz” ani „Zakończ trening”, a lista gier do dokończenia nie ma przy nim „Porzuć: …” ani „Zakończ trening: …”. Niedokończona gra czeka w „Gry do dokończenia”, aż ktoś ją dokończy.
+- Snajper nie liczy się do statystyk graczy, średnich ani % doubli (`countsToStats: false`). Jest w historii gier, a strona gry pokazuje tabelę wyników.
+- Tryb kibica (`/spectator`) nie pokazuje jeszcze Snajpera, tak jak pozostałych treningów.
+- Ekran końca gry pokazuje „Snajper · koniec gry”, tytuł „X wygrywa” albo „X i Y ex aequo”, tabelę wyników z ramką przy najlepszym trafieniu w każdym polu, trzy kafelki („Najszybciej trafione pole”, „Najtrudniejsze pole”, „Razem rzutek”) i przyciski „Na start” oraz „Jeszcze raz: te same pola”.
+
+Szczegóły ekranów są w [packages/web/README.md](packages/web/README.md). Endpointy Snajpera (`POST /matches/:id/sniper/darts`, `POST /matches/:id/sniper/skip`, `POST /matches/:id/undo`) opisuje tabela API wyżej.
 
 ## Motyw i makiety
 
