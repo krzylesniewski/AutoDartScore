@@ -28,6 +28,14 @@ Uwagi z prawdziwych gier: co przeszkadza, czego brakuje, co się podoba. Plik zb
 
 ## Wpisy
 
+### 2026-12-14: Snajper: zmiana kolejności graczy i pól w trakcie gry
+- **Zgłosił:** gracze (przekazał autor)
+- **Rodzaj / obszar:** pomysł / ekran gry
+- **Co powiedział:** „dobrze by było, żeby można było ręcznie sobie zmieniać kolejność graczy z menu po lewej stronie pod napisem Snajper. I graczy i co celujemy.”
+- **Kontekst:** ekran gry Snajpera od `lg`, lewa kolumna pod nagłówkiem „Snajper”: pasek pól (`SniperFieldBar.tsx`) i kolejka pola (`SniperQueue.tsx`)
+- **Status:** nowy
+- **Uwagi:** dziś obie kolejności ustala kreator i nie da się ich zmienić w trakcie: gracze rzucają w kolejności wyboru, pola w kolejności wyboru (`SniperConfig` w `packages/engine/src/sniper.ts`: `playerIds` i `targets`; serwer zapisuje pola w `matches.sniper_targets`). Silnik przechodzi po stałych indeksach (`playerIndex`, `targetIndex`), a stan wynika z odtworzenia kroków `dart`/`skip`. Kierunek: przeciąganie albo strzałki góra/dół w kolejce graczy i na pasku pól, zapisane jako nowe zdarzenie w logu (np. `sniper_reordered` z nową kolejnością graczy albo pól), które silnik uwzględnia przy odtwarzaniu, z obsługą Cofnij; na telefonie te same listy są pod przyciskami. Do rozstrzygnięcia: czy zmieniać można tylko graczy, którzy jeszcze nie rzucali w bieżącym polu, i tylko pola jeszcze nie zaczęte (rozegranych nie ruszamy); czy zmiana kolejności graczy dotyczy też kolejnych pól, czy tylko bieżącego; czy pozwolić na to tylko przed pierwszą rzutką gry (wtedy prościej: ekran startowy zamiast zdarzeń w trakcie); czy podobnie w kreatorze dać przestawianie wybranych pól i graczy bez odznaczania.
+
 ### 2026-12-14: przycisk „Potrójne pudło” w treningu końcówek
 - **Zgłosił:** gracze (przekazał autor)
 - **Rodzaj / obszar:** pomysł / ekran gry, głos
