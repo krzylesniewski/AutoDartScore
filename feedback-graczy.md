@@ -28,6 +28,14 @@ Uwagi z prawdziwych gier: co przeszkadza, czego brakuje, co się podoba. Plik zb
 
 ## Wpisy
 
+### 2026-12-14: przycisk „Potrójne pudło” w treningu końcówek
+- **Zgłosił:** gracze (przekazał autor)
+- **Rodzaj / obszar:** pomysł / ekran gry, głos
+- **Co powiedział:** „do treningu końcówek potrzebujemy dodać jeden guzik, triple pudło. […] Potrójne pudło! Coś w tym stylu.”
+- **Kontekst:** trening „Końcówki” (`practiceMode: 'checkouts'`), ekran gry z przyciskami „Nie udało się” (0), „Udało się” (Enter albo 1) i „Nowa końcówka” (N)
+- **Status:** nowy
+- **Uwagi:** przyciski są w `CheckoutPracticePanel.tsx` (siatka 2 kolumn: „Nie udało się” i „Udało się”, pod nią „Nowa końcówka” i „Cofnij”). Próba to krok silnika `{ type: 'attempt', success }` w `packages/engine/src/checkouts.ts`, w logu `checkout_attempt` (`packages/server/src/db/database.ts`); ostatnie próby i podsumowanie (`CheckoutPracticeSummary.tsx`) znają tylko udane i nieudane. Trening końcówek nie ma dziś żadnego głosu. Kierunek: trzeci przycisk „Potrójne pudło” (żadna z 3 lotek nie trafiła w cel), zapisany jako nieudana próba z oznaczeniem potrójnego pudła (np. `tripleMiss: true` w kroku i w logu), z własnym skrótem klawiszowym i odczytem lektora „Potrójne pudło!”. Próbne nagrania ElevenLabs zrobione 2026-12-14 (po 2 warianty na lektora: pl „[excited]/[laughs] Potrójne pudło!”, en „Triple miss!”) leżą w `spikes/voice/out/samples/triple-miss/` w głównej kopii roboczej (poza gitem); docelowo klip `events/checkout_triple_miss_N.mp3` dla pl-m, pl-f, en-m, en-f, a OG przez syntezator (`clip: null`), jak w Snajperze. Do rozstrzygnięcia: co dokładnie znaczy „potrójne pudło” (3 lotki poza celem końcówki czy 3 lotki poza tarczą); czy liczy się jako zwykła nieudana próba w skuteczności; czy pokazać liczbę potrójnych pudeł w podsumowaniu i na liście ostatnich prób; skrót klawiszowy (np. T albo 3); czy dorzucić efekt dźwiękowy.
+
 ### 2026-11-27: przebieg meczu w tabeli tur na podsumowaniu
 - **Zgłosił:** autor
 - **Rodzaj / obszar:** pomysł / podsumowanie meczu
