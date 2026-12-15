@@ -225,6 +225,45 @@ describe('Snajper camera hits', () => {
   });
 });
 
+describe('Snajper order entries', () => {
+  const createdAt = expect.any(String) as string;
+
+  it('reads back a player order and a target order', async () => {
+    expect(await store.appendSniperOrder(matchId, { playerIds: ['p2', 'p1', 'p3'] })).toBe(1);
+    const targets = [
+      { segment: 25, multiplier: 2 },
+      { segment: 20, multiplier: 2 },
+      { segment: 25, multiplier: 1 },
+      { segment: 6, multiplier: 3 },
+    ] as const;
+    expect(await store.appendSniperOrder(matchId, { targets })).toBe(2);
+    expect((await store.loadLog(matchId)).entries).toEqual([
+      { seq: 1, type: 'sniper_players_reordered', playerIds: ['p2', 'p1', 'p3'], createdAt },
+      { seq: 2, type: 'sniper_targets_reordered', targets, createdAt },
+    ]);
+    const rows = await db.selectFrom('match_events').select(['type', 'sniper_order']).orderBy('seq').execute();
+    expect(rows).toEqual([
+      { type: 'sniper_players_reordered', sniper_order: 'p2,p1,p3' },
+      { type: 'sniper_targets_reordered', sniper_order: 'Bull,D20,25,T6' },
+    ]);
+  });
+
+  it.each([
+    ['sniper_players_reordered', null],
+    ['sniper_players_reordered', ''],
+    ['sniper_players_reordered', 'p1,,p2'],
+    ['sniper_targets_reordered', null],
+    ['sniper_targets_reordered', ''],
+    ['sniper_targets_reordered', 'D20,D07'],
+  ] as const)('fails a %s row with sniper_order %j as a corrupt log', async (type, sniperOrder) => {
+    await db
+      .insertInto('match_events')
+      .values({ match_id: matchId, seq: 1, type, sniper_order: sniperOrder, created_at: new Date().toISOString() })
+      .execute();
+    await expect(store.loadLog(matchId)).rejects.toThrow(`Corrupt log: ${type} at seq 1 has an invalid sniper_order`);
+  });
+});
+
 describe('tournaments', () => {
   async function tournament(): Promise<string> {
     const ids = [];

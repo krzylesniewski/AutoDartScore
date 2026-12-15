@@ -113,6 +113,10 @@ export function sniperDart(app: FastifyInstance, matchId: string, hit: boolean, 
   return app.inject({ method: 'POST', url: `/matches/${matchId}/sniper/darts`, payload: { hit, ...extra } });
 }
 
+export function sniperOrder(app: FastifyInstance, matchId: string, payload: object) {
+  return app.inject({ method: 'POST', url: `/matches/${matchId}/sniper/order`, payload });
+}
+
 export function sniperSkip(app: FastifyInstance, matchId: string, payload?: object) {
   return app.inject({ method: 'POST', url: `/matches/${matchId}/sniper/skip`, ...(payload && { payload }) });
 }

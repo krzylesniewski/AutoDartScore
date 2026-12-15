@@ -18,13 +18,24 @@ function token(text: string): unknown {
   return match ? { segment: Number(match[2]), multiplier: MULTIPLIERS[match[1] as string] } : null;
 }
 
-// Liczbę pól i powtórzenia sprawdza silnik. Tu tylko każda etykieta musi wrócić do tej samej postaci, więc D07 odpada.
+// Etykieta musi wrócić do tej samej postaci, więc D07 odpada. null dla złej etykiety.
+function parseLabel(label: string): SniperTarget | null {
+  const parsed = SniperTarget.safeParse(token(label));
+  return parsed.success && sniperTargetLabel(parsed.data) === label ? parsed.data : null;
+}
+
+// Liczbę pól i powtórzenia sprawdza silnik. null, gdy któraś etykieta jest zła.
+export function parseSniperTargetLabels(text: string): SniperTarget[] | null {
+  const targets = text.split(',').map(parseLabel);
+  return targets.every((target) => target !== null) ? targets : null;
+}
+
 export function parseSniperTargets(text: string, matchId: string): SniperTarget[] {
   return text.split(',').map((label) => {
-    const parsed = SniperTarget.safeParse(token(label));
-    if (!parsed.success || sniperTargetLabel(parsed.data) !== label) {
+    const target = parseLabel(label);
+    if (target === null) {
       throw new Error(`Corrupt match ${matchId}: invalid sniper target ${JSON.stringify(label)}`);
     }
-    return parsed.data;
+    return target;
   });
 }

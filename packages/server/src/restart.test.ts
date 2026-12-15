@@ -21,6 +21,9 @@ import {
   postThrow,
   reviewQueue,
   setup,
+  sniperDart,
+  sniperOrder,
+  sniperSkip,
   startFixture,
   throwDarts,
   undo,
@@ -195,6 +198,51 @@ describe('restart', () => {
       expect(after).toEqual(before);
       expect(after.checkouts).toMatchObject({ range: '2-50', attempts: 4, successes: 1, skips: 2 });
       expect(after.checkouts?.history.map((attempt) => attempt.success)).toEqual([false, true, false, false]);
+    } finally {
+      await second.close();
+    }
+  });
+
+  it('rebuilds the same Snajper snapshot with reorders and an undo from a file database', async () => {
+    const path = join(dir, 'games.sqlite');
+    const first = await setup({ path });
+    const [anna, bartek, celina] = (await createPlayers(first.app, 3)) as [string, string, string];
+    const D20 = { segment: 20, multiplier: 2 };
+    const D6 = { segment: 6, multiplier: 2 };
+    const BULL = { segment: 25, multiplier: 2 };
+    const { id } = await createGame(first.app, {
+      type: 'practice',
+      practiceMode: 'sniper',
+      playerIds: [anna, bartek, celina],
+      sniperTargets: [D20, D6, BULL],
+    });
+    const steps = [
+      () => sniperDart(first.app, id, true),
+      () => sniperOrder(first.app, id, { playerIds: [anna, celina, bartek] }),
+      () => sniperDart(first.app, id, false),
+      () => sniperOrder(first.app, id, { targets: [D20, BULL, D6] }),
+      () => undo(first.app, id),
+      () => sniperOrder(first.app, id, { targets: [D20, BULL, D6] }),
+      () => sniperDart(first.app, id, true),
+      () => sniperSkip(first.app, id),
+    ];
+    for (const step of steps) {
+      expect((await step()).statusCode).toBeLessThan(300);
+    }
+    const before = await getMatch(first.app, id);
+    await first.close();
+
+    const second = await setup({ path });
+    try {
+      const after = await getMatch(second.app, id);
+      expect(after).toEqual(before);
+      expect(after).toMatchObject({ eventSeq: 8, currentPlayerId: anna, sniper: { targetIndex: 1, targets: [D20, BULL, D6] } });
+      expect(after.players.map((player) => player.id)).toEqual([anna, celina, bartek]);
+      expect(after.sniper?.players.map((player) => player.results)).toEqual([
+        [{ hit: true, darts: 1 }],
+        [{ hit: true, darts: 2 }],
+        [{ hit: false, darts: 0 }],
+      ]);
     } finally {
       await second.close();
     }

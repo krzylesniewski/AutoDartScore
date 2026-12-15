@@ -186,7 +186,7 @@ export const MatchSnapshot = z.object({
   turnIndex: z.int().min(0),
   currentDarts: z.array(Hit).max(DARTS_PER_TURN - 1),
   legTurns: z.array(LegTurn), // zamknięte tury bieżącego lega w kolejności rzutów. Otwarta tura jest w currentDarts
-  players: z.array(MatchSnapshotPlayer).min(1).max(4), // w kolejności playerIds z żądania utworzenia
+  players: z.array(MatchSnapshotPlayer).min(1).max(4), // w kolejności playerIds z żądania utworzenia, w Snajperze w bieżącej kolejności rzutów
   winnerId: PlayerId.nullable(),
   placements: z.array(Placement),
   freeRun: z
@@ -271,6 +271,23 @@ export const SniperDartRequest = z.object({
   expectedSeq: ExpectedSeq.optional(),
 });
 export type SniperDartRequest = z.infer<typeof SniperDartRequest>;
+
+// Nowa kolejność graczy albo pól Snajpera, dokładnie jedno z dwóch.
+export const SniperOrderRequest = z
+  .object({
+    playerIds: z.array(PlayerId).min(1).max(MAX_SNIPER_PLAYERS).refine(distinct, distinctPlayers).optional(),
+    targets: z
+      .array(SniperTarget)
+      .min(MIN_SNIPER_TARGETS)
+      .max(MAX_SNIPER_TARGETS)
+      .refine(distinctTargets, { message: 'Sniper targets must be distinct' })
+      .optional(),
+    expectedSeq: ExpectedSeq.optional(),
+  })
+  .refine(({ playerIds, targets }) => (playerIds === undefined) !== (targets === undefined), {
+    message: 'Give either playerIds or targets',
+  });
+export type SniperOrderRequest = z.infer<typeof SniperOrderRequest>;
 
 export const ThrowResult = z.object({
   throw: ThrowRecord,

@@ -13,13 +13,18 @@ import { replaySteps } from './replay-steps.js';
 // Trening Snajper: pola gra się po kolei, w każdym polu gracze rzucają w kolejności playerIds, każdy aż do trafienia.
 // Silnik zna tylko trafienie albo pudło, nigdy segmentu. Wynik pola to liczba rzutek do trafienia włącznie.
 // Pominięcie kończy pole gracza bez trafienia, z liczbą pudeł przed nim.
+// W trakcie gry można zmienić kolejność graczy i pól, ale tylko tego, co się jeszcze nie zaczęło.
 
 export interface SniperConfig {
   readonly playerIds: readonly string[]; // 1-4, kolejność rzutów w każdym polu
   readonly targets: readonly SniperTarget[]; // 2-6 różnych pól w kolejności gry
 }
 
-export type SniperStep = { readonly type: 'dart'; readonly hit: boolean } | { readonly type: 'skip' };
+export type SniperStep =
+  | { readonly type: 'dart'; readonly hit: boolean }
+  | { readonly type: 'skip' }
+  | { readonly type: 'reorder_players'; readonly playerIds: readonly string[] }
+  | { readonly type: 'reorder_targets'; readonly targets: readonly SniperTarget[] };
 
 export interface SniperFieldResult {
   readonly hit: boolean; // false, gdy gracz pominął pole
@@ -27,11 +32,13 @@ export interface SniperFieldResult {
 }
 
 export interface SniperState {
-  readonly config: SniperConfig;
+  readonly config: SniperConfig; // kolejność startowa, nigdy się nie zmienia
+  readonly playerIds: readonly string[]; // bieżąca kolejność rzutów
+  readonly targets: readonly SniperTarget[]; // bieżąca kolejność pól, rozegrane pola w kolejności gry
   readonly targetIndex: number; // po końcu gry zostaje na ostatnim polu
   readonly playerIndex: number; // po końcu gry zostaje na ostatnim graczu
   readonly currentDarts: number; // pudła bieżącego gracza w bieżącym polu
-  readonly results: readonly (readonly SniperFieldResult[])[]; // results[gracz][pole], tylko zakończone pola
+  readonly results: readonly (readonly SniperFieldResult[])[]; // results[i][pole] należy do playerIds[i], tylko zakończone pola
   readonly finished: boolean;
   readonly ranking: readonly SniperStanding[]; // puste do końca gry
 }
@@ -68,6 +75,8 @@ export function createSniper(config: SniperConfig): SniperState {
   }
   return {
     config,
+    playerIds: [...playerIds],
+    targets: [...targets],
     targetIndex: 0,
     playerIndex: 0,
     currentDarts: 0,
@@ -77,13 +86,13 @@ export function createSniper(config: SniperConfig): SniperState {
   };
 }
 
-function targetStarted(config: SniperConfig, targetIndex: number): DomainEvent {
-  const { segment, multiplier } = config.targets[targetIndex] as SniperTarget;
+function targetStarted(targets: readonly SniperTarget[], targetIndex: number): DomainEvent {
+  const { segment, multiplier } = targets[targetIndex] as SniperTarget;
   return { type: 'sniper_target_started', targetIndex, target: { segment, multiplier } };
 }
 
 function playerIdAt(state: SniperState): string {
-  return state.config.playerIds[state.playerIndex] as string;
+  return state.playerIds[state.playerIndex] as string;
 }
 
 function checkNotFinished(state: SniperState): void {
@@ -95,18 +104,17 @@ function checkNotFinished(state: SniperState): void {
 // Zamyka pole bieżącego gracza i przechodzi do następnego gracza, następnego pola albo kończy grę.
 function finishField(state: SniperState, result: SniperFieldResult, event: DomainEvent): ApplyResult<SniperState> {
   const results = state.results.map((fields, index) => (index === state.playerIndex ? [...fields, result] : fields));
-  const { config } = state;
-  if (state.playerIndex + 1 < config.playerIds.length) {
+  if (state.playerIndex + 1 < state.playerIds.length) {
     return { state: { ...state, results, playerIndex: state.playerIndex + 1, currentDarts: 0 }, events: [event] };
   }
-  if (state.targetIndex + 1 < config.targets.length) {
+  if (state.targetIndex + 1 < state.targets.length) {
     const targetIndex = state.targetIndex + 1;
     return {
       state: { ...state, results, targetIndex, playerIndex: 0, currentDarts: 0 },
-      events: [event, targetStarted(config, targetIndex)],
+      events: [event, targetStarted(state.targets, targetIndex)],
     };
   }
-  const ranking = sniperRanking(config, results);
+  const ranking = sniperRanking(state.playerIds, results);
   return {
     state: { ...state, results, currentDarts: 0, finished: true, ranking },
     events: [event, { type: 'sniper_finished', ranking: [...ranking] }],
@@ -134,9 +142,9 @@ export function applySniperSkip(state: SniperState): ApplyResult<SniperState> {
 }
 
 // Ranking: więcej trafionych pól, potem mniej rzutek (także z pominiętych pól). Remis dzieli miejsce, a następne
-// miejsce przepada (1, 1, 3). Remisujący gracze zostają w kolejności playerIds.
-export function sniperRanking(config: SniperConfig, results: SniperState['results']): SniperStanding[] {
-  const rows = config.playerIds.map((playerId, index) => {
+// miejsce przepada (1, 1, 3). Remisujący gracze zostają w bieżącej kolejności playerIds.
+export function sniperRanking(playerIds: readonly string[], results: SniperState['results']): SniperStanding[] {
+  const rows = playerIds.map((playerId, index) => {
     const fields = results[index] ?? [];
     return {
       playerId,
@@ -151,11 +159,88 @@ export function sniperRanking(config: SniperConfig, results: SniperState['result
     .map(({ playerId, place, targetsHit, darts }) => ({ playerId, place, targetsHit, darts }));
 }
 
-// Zdarzenie pierwszego pola idzie przed krokami, bo createSniper zwraca tylko stan.
+// Rozpoczęte elementy zawsze tworzą prefiks bieżącej kolejności, więc wystarczy długość tego prefiksu.
+function lockedPlayers(state: SniperState): number {
+  return state.playerIndex + (state.currentDarts > 0 ? 1 : 0);
+}
+
+// Pominięcie z 0 rzutkami przesuwa playerIndex, więc pole liczy się wtedy jako rozpoczęte.
+function lockedTargets(state: SniperState): number {
+  const fieldStarted = state.playerIndex > 0 || state.currentDarts > 0;
+  return state.targetIndex + (fieldStarted ? 1 : 0);
+}
+
+function movable(length: number, locked: number, finished: boolean): boolean[] {
+  return Array.from({ length }, (_, index) => !finished && index >= locked);
+}
+
+// true dla gracza, który nie rzucił jeszcze w bieżącym polu. Po końcu gry same false.
+export function sniperMovablePlayers(state: SniperState): boolean[] {
+  return movable(state.playerIds.length, lockedPlayers(state), state.finished);
+}
+
+// true dla pola, w które nikt jeszcze nie rzucał. Po końcu gry same false.
+export function sniperMovableTargets(state: SniperState): boolean[] {
+  return movable(state.targets.length, lockedTargets(state), state.finished);
+}
+
+function invalidOrder(message: string): EngineError {
+  return new EngineError('invalid_order', message);
+}
+
+function checkOrder(current: readonly string[], next: readonly string[], locked: number, what: string): void {
+  if (next.length !== current.length) {
+    throw invalidOrder(`Sniper ${what} order needs ${current.length} items: ${next.length}`);
+  }
+  const sorted = (keys: readonly string[]) => [...keys].sort().join('|');
+  if (new Set(next).size !== next.length || sorted(next) !== sorted(current)) {
+    throw invalidOrder(`Sniper ${what} order must be a permutation of the current order`);
+  }
+  if (next.slice(0, locked).some((key, index) => key !== current[index])) {
+    throw invalidOrder(`Sniper ${what}s that already started cannot move`);
+  }
+  if (next.every((key, index) => key === current[index])) {
+    throw invalidOrder(`Sniper ${what} order is unchanged`);
+  }
+}
+
+// Nowa kolejność graczy obowiązuje do końca gry. Wyniki przesuwają się razem z graczami.
+export function applySniperReorderPlayers(state: SniperState, playerIds: readonly string[]): ApplyResult<SniperState> {
+  checkNotFinished(state);
+  checkOrder(state.playerIds, playerIds, lockedPlayers(state), 'player');
+  const results = playerIds.map((id) => state.results[state.playerIds.indexOf(id)] as readonly SniperFieldResult[]);
+  return { state: { ...state, playerIds: [...playerIds], results }, events: [] };
+}
+
+// Pierwszego pola lektor nie zapowiada, a przy targetIndex 0 nierozpoczęte pole oznacza, że nikt jeszcze nie rzucał.
+export function applySniperReorderTargets(state: SniperState, targets: readonly SniperTarget[]): ApplyResult<SniperState> {
+  checkNotFinished(state);
+  checkOrder(state.targets.map(targetKey), targets.map(targetKey), lockedTargets(state), 'target');
+  const next = [...targets];
+  const { targetIndex } = state;
+  const changed = targetKey(next[targetIndex] as SniperTarget) !== targetKey(state.targets[targetIndex] as SniperTarget);
+  return {
+    state: { ...state, targets: next },
+    events: changed && targetIndex > 0 ? [targetStarted(next, targetIndex)] : [],
+  };
+}
+
+function applySniperStep(state: SniperState, step: SniperStep): ApplyResult<SniperState> {
+  switch (step.type) {
+    case 'dart':
+      return applySniperDart(state, step.hit);
+    case 'skip':
+      return applySniperSkip(state);
+    case 'reorder_players':
+      return applySniperReorderPlayers(state, step.playerIds);
+    case 'reorder_targets':
+      return applySniperReorderTargets(state, step.targets);
+  }
+}
+
+// Zdarzenie pierwszego pola idzie przed krokami, bo createSniper zwraca tylko stan. Pole bierze się z kolejności startowej.
 // Serwer go nie publikuje i pierwszego pola lektor nie zapowiada.
 export function replaySniper(config: SniperConfig, steps: readonly SniperStep[]): ApplyResult<SniperState> {
-  const { state, events } = replaySteps(createSniper(config), steps, (current, step) =>
-    step.type === 'dart' ? applySniperDart(current, step.hit) : applySniperSkip(current),
-  );
-  return { state, events: [targetStarted(config, 0), ...events] };
+  const { state, events } = replaySteps(createSniper(config), steps, applySniperStep);
+  return { state, events: [targetStarted(config.targets, 0), ...events] };
 }

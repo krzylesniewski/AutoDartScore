@@ -2,6 +2,8 @@ import {
   currentRound,
   freeRunAverage,
   isGameFinished,
+  sniperMovablePlayers,
+  sniperMovableTargets,
   SOLO_501_STARTING_SCORE,
   type CheckoutsState,
   type GameState,
@@ -44,17 +46,36 @@ export function checkoutSession(state: CheckoutsState): CheckoutSession {
   };
 }
 
-function sniperSession(state: SniperState): SniperSession {
+// Póki trafienie kamery czeka na weryfikację, serwer odrzuca zmianę kolejności, więc nic nie jest ruchome.
+function sniperSession(state: SniperState, awaitingReview: boolean): SniperSession {
+  const locked = (flags: boolean[]) => (awaitingReview ? flags.map(() => false) : flags);
   return {
-    targets: state.config.targets.map(({ segment, multiplier }) => ({ segment, multiplier })),
+    targets: state.targets.map(({ segment, multiplier }) => ({ segment, multiplier })),
     targetIndex: state.targetIndex,
     currentDarts: state.currentDarts,
-    players: state.config.playerIds.map((playerId, index) => ({
+    players: state.playerIds.map((playerId, index) => ({
       playerId,
       results: (state.results[index] ?? []).map(({ hit, darts }) => ({ hit, darts })),
     })),
     ranking: state.ranking.map((standing) => ({ ...standing })),
+    movablePlayers: locked(sniperMovablePlayers(state)),
+    movableTargets: locked(sniperMovableTargets(state)),
   };
+}
+
+// W Snajperze gracze idą w bieżącej kolejności rzutów. Inne tryby zostają przy kolejności z utworzenia, bo perPlayer
+// bierze tam indeks gracza.
+function orderedPlayers(match: StoredMatch, game: GameState): readonly Player[] {
+  if (game.type !== 'practice' || game.practiceMode !== 'sniper') {
+    return match.players;
+  }
+  return game.state.playerIds.map((id) => {
+    const player = match.players.find((candidate) => candidate.id === id);
+    if (!player) {
+      throw new Error(`Sniper player ${id} is not in match ${match.id}`);
+    }
+    return player;
+  });
 }
 
 // Remis o pierwsze miejsce nie ma zwycięzcy.
@@ -63,7 +84,7 @@ function sniperWinnerId(state: SniperState): string | null {
   return first.length === 1 ? (first[0]?.playerId ?? null) : null;
 }
 
-function progress(game: GameState, finished: boolean): Progress {
+function progress(game: GameState, finished: boolean, awaitingReview: boolean): Progress {
   switch (game.type) {
     case 'match': {
       const { state } = game;
@@ -163,7 +184,7 @@ function progress(game: GameState, finished: boolean): Progress {
           // 0 rzutek w legu ukrywa przycisk końca treningu, bo Snajper kończy się ostatnim polem.
           return {
             startingScore: null,
-            currentPlayerId: finished ? null : (state.config.playerIds[state.playerIndex] ?? null),
+            currentPlayerId: finished ? null : (state.playerIds[state.playerIndex] ?? null),
             legIndex: 0,
             turnIndex: 0,
             currentDarts: [],
@@ -171,7 +192,7 @@ function progress(game: GameState, finished: boolean): Progress {
             placements: state.ranking.map(({ playerId, place }) => ({ playerId, place })),
             freeRun: null,
             checkouts: null,
-            sniper: sniperSession(state),
+            sniper: sniperSession(state, awaitingReview),
             perPlayer: (player) => ({
               remaining: null,
               legsWon: null,
@@ -226,7 +247,7 @@ export function toSnapshot(
   }: SnapshotTimes,
 ): MatchSnapshot {
   const finished = isGameFinished(game);
-  const { perPlayer, startingScore, ...rest } = progress(game, finished);
+  const { perPlayer, startingScore, ...rest } = progress(game, finished, awaitingReview);
   return {
     id: match.id,
     type: match.type,
@@ -249,7 +270,7 @@ export function toSnapshot(
     eventSeq,
     ...rest,
     legTurns: buildLegTurns(game, events, counted),
-    players: match.players.map((player, index) => ({
+    players: orderedPlayers(match, game).map((player, index) => ({
       id: player.id,
       name: player.name,
       avatar: player.avatar,

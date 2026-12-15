@@ -7,6 +7,7 @@ import {
   phoneHitSource,
   RestMissRequest,
   SniperDartRequest,
+  SniperOrderRequest,
   VerifyThrowRequest,
 } from '@autoscore/schema';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -100,6 +101,17 @@ export async function matchRoutes(app: FastifyInstance, service: MatchService, o
       throw invalidRequest(parsed.error.issues);
     }
     return reply.code(201).send(await service.registerSniperDart(request.params.id, parsed.data.hit, parsed.data.expectedSeq));
+  });
+
+  app.post<MatchParams>('/matches/:id/sniper/order', async (request, reply) => {
+    const parsed = SniperOrderRequest.safeParse(request.body);
+    if (!parsed.success) {
+      throw invalidRequest(parsed.error.issues);
+    }
+    const { playerIds, targets, expectedSeq } = parsed.data;
+    // Schemat przepuszcza dokładnie jedno z dwóch, więc pusta lista pól nigdy tu nie trafia.
+    const order = playerIds ? { playerIds } : { targets: targets ?? [] };
+    return reply.code(201).send(await service.reorderSniper(request.params.id, order, expectedSeq));
   });
 
   app.post<MatchParams>('/matches/:id/abandon', async (request) => {
