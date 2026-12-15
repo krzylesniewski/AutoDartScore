@@ -65,6 +65,7 @@ export function GameScreen({ matchId }: { matchId: string }) {
     sendCheckoutSkip,
     sendSniperDart,
     sendSniperSkip,
+    sendSniperOrder,
     sendFlag,
     sendVerify,
     resolved,
@@ -302,6 +303,7 @@ export function GameScreen({ matchId }: { matchId: string }) {
             onDart={sendSniperDart}
             onSkip={sendSniperSkip}
             onUndo={sendUndo}
+            onReorder={sendSniperOrder}
           />
         )}
       </div>

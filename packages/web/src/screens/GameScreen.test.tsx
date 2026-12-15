@@ -2512,6 +2512,20 @@ describe('Snajper', () => {
     await vi.waitFor(() => expect(calls).toEqual([{ url: `/api/matches/${MATCH_ID}/sniper/skip`, body: { expectedSeq: 4 } }]));
   });
 
+  it('posts the new player order from an arrow in the edit mode', async () => {
+    const movable = sniperPractice(sniperSession({ targets: [D20, BULL], movablePlayers: [true, true] }), {
+      id: MATCH_ID,
+      eventSeq: 3,
+    });
+    respond = () => Promise.resolve(json(201, { ...movable, eventSeq: 4 }));
+    connect(movable);
+    tap('Zmień kolejność');
+    tap('Przesuń w dół: Anna');
+    await vi.waitFor(() =>
+      expect(calls).toEqual([{ url: `/api/matches/${MATCH_ID}/sniper/order`, body: { playerIds: ['p2', 'p1'], expectedSeq: 3 } }]),
+    );
+  });
+
   it('renders the end table of a finished game', () => {
     connect(ended);
     expect(screen.getByRole('heading', { name: 'Bartek wygrywa' })).toBeTruthy();
