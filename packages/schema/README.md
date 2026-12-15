@@ -42,7 +42,7 @@ Kodowanie trafienia: miss to 0×0, Outer Bull to 25×1 (25 pkt), Bull to 25×2 (
 - `StaleStateError` to body 409 `stale_state` (`STALE_STATE`) z bieżącym `state`. Parsuje się też jako `ApiError`.
 
 - `CreateMatchRequest` dla treningu `checkouts` wymaga `checkoutRange`, a dla innych trybów go odrzuca.
-- `CreateMatchRequest` dla treningu przyjmuje 1-4 różnych `playerIds`, ale więcej niż jednego gracza tylko w `sniper`. Trening `sniper` wymaga `sniperTargets` (2-6 różnych `SniperTarget`, w kolejności gry), a inne tryby treningu je odrzucają.
+- `CreateMatchRequest` dla treningu przyjmuje 1-4 różnych `playerIds`, ale więcej niż jednego gracza tylko w `sniper`. Trening `sniper` wymaga `sniperTargets` (2-6 różnych `SniperTarget`, w kolejności startowej), a inne tryby treningu je odrzucają.
 - `CreateMatchRequest` dla meczu 1v1 przyjmuje `bestOf` albo `legsToWin`, nigdy oba naraz. Bez żadnego z nich serwer tworzy mecz best of 1. `MatchSnapshot.legsToWin` to `LegsToWin` albo `null` poza meczem 1v1.
 - `CheckoutSession` to postęp treningu checkoutów: `range`, bieżący `target`, `attempts`, `successes`, `skips` (pominięte cele, które nadal się liczą) i `history` (zakończone próby w kolejności). Pominięcia nie wchodzą do `attempts`, `successes` ani `history`. Liczniki prób muszą zgadzać się z historią. Ziarna i zasady losowania nie ma w żadnej odpowiedzi.
 - `LegTurn` to zamknięta tura bieżącego lega z `MatchSnapshot.legTurns`: `playerId`, `turnIndex`, `darts` (1-3 trafienia), `points`, `remainingAfter` (wynik po turze, `null` tylko w Free run) i `bust`. Bust ma `points: 0` i `remainingAfter` równe wynikowi sprzed tury.

@@ -1,6 +1,6 @@
 # @autoscore/engine
 
-Silnik gry. Czysta logika X01, zabawy, treningu i turniejów, bez I/O, UI i czasu systemowego. Dostaje stan i trafienie, zwraca nowy stan i zdarzenia domenowe (`turn_completed`, `bust`, `leg_won`, `match_won`, `player_finished`, `casual_finished`, w Snajperze `sniper_target_started`, `sniper_missed`, `sniper_hit`, `sniper_skipped` i `sniper_finished`, w treningu checkoutów `checkout_triple_miss`). Stan da się zawsze odtworzyć z listy trafień albo logu rzutek z oznaczeniami i weryfikacjami (w treningu checkoutów z listy prób i pominięć, w Snajperze z rzutek trafionych albo nie i pominięć pól), więc serwer nie przechowuje go osobno.
+Silnik gry. Czysta logika X01, zabawy, treningu i turniejów, bez I/O, UI i czasu systemowego. Dostaje stan i trafienie, zwraca nowy stan i zdarzenia domenowe (`turn_completed`, `bust`, `leg_won`, `match_won`, `player_finished`, `casual_finished`, w Snajperze `sniper_target_started`, `sniper_missed`, `sniper_hit`, `sniper_skipped` i `sniper_finished`, w treningu checkoutów `checkout_triple_miss`). Stan da się zawsze odtworzyć z listy trafień albo logu rzutek z oznaczeniami i weryfikacjami (w treningu checkoutów z listy prób i pominięć, w Snajperze z rzutek trafionych albo nie, pominięć pól i zmian kolejności), więc serwer nie przechowuje go osobno.
 
 Losowania też tu nie ma. Kto zaczyna, podaje wywołujący w konfiguracji (`firstPlayerIndex`). Ziarno celów treningu checkoutów (`seed`) i kolejność losowania turnieju (`order`) też podaje wywołujący.
 
@@ -67,8 +67,8 @@ Trening checkoutów, bez rzutek (`checkouts.ts`). Jedyne zdarzenie domenowe to `
 
 Trening Snajper, tylko trafienie albo pudło, bez segmentów (`sniper.ts`):
 
-- `SniperConfig` ma `playerIds` (1-4, kolejność rzutów w każdym polu) i `targets` (2-6 różnych `SniperTarget` z `@autoscore/schema`, w kolejności gry). `createSniper` odrzuca złą liczbę graczy, pusty albo powtórzony identyfikator, złą liczbę pól, złe pole (np. 25×3) i powtórzone pole błędem `invalid_config`,
-- pola gra się po kolei. W każdym polu gracze rzucają w kolejności `playerIds`, każdy aż do trafienia, bez limitu rzutek. Gdy wszyscy skończą pole, gra przechodzi do następnego,
+- `SniperConfig` ma `playerIds` (1-4, startowa kolejność rzutów) i `targets` (2-6 różnych `SniperTarget` z `@autoscore/schema`, w startowej kolejności gry). `createSniper` odrzuca złą liczbę graczy, pusty albo powtórzony identyfikator, złą liczbę pól, złe pole (np. 25×3) i powtórzone pole błędem `invalid_config`,
+- pola gra się po kolei, w bieżącej kolejności `targets` ze stanu. W każdym polu gracze rzucają w bieżącej kolejności `playerIds` ze stanu, każdy aż do trafienia, bez limitu rzutek. Gdy wszyscy skończą pole, gra przechodzi do następnego,
 - `SniperState` ma `config` (kolejność startowa, bez zmian), `playerIds` i `targets` (bieżąca kolejność), `targetIndex`, `playerIndex`, `currentDarts` (pudła bieżącego gracza w bieżącym polu), `results[i][pole]` dla gracza `playerIds[i]` (`{ hit, darts }`, tylko zakończone pola), `finished` i `ranking` (pusty do końca gry). Bieżący gracz i pole zawsze pochodzą z `playerIds` i `targets`. Po końcu gry `targetIndex` i `playerIndex` zostają na ostatnim polu i graczu,
 - `applySniperDart(state, hit)`: pudło daje `sniper_missed` z liczbą rzutek w polu. Trafienie zamyka pole gracza z wynikiem równym liczbie rzutek do trafienia włącznie (`sniper_hit`),
 - `applySniperSkip(state)`: zamyka pole gracza bez trafienia, z liczbą pudeł przed pominięciem (`sniper_skipped`, `0` przy pominięciu od razu),

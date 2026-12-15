@@ -176,7 +176,7 @@ export const MatchSnapshot = z.object({
   finishedAt: z.iso.datetime().nullable(), // czas wpisu w logu, który zakończył grę: rzutki, weryfikacji albo kroku Snajpera
   editableUntil: z.iso.datetime().nullable(), // do tej chwili da się cofnąć rzutkę w zakończonej grze
   round: z.int().min(1).nullable(), // kolejka rzucającego w bieżącym legu. null po końcu gry i w Free run
-  startedAt: z.iso.datetime().nullable(), // receivedAt pierwszej liczonej rzutki gry. W Snajperze createdAt pierwszego kroku
+  startedAt: z.iso.datetime().nullable(), // receivedAt pierwszej liczonej rzutki gry. W Snajperze createdAt pierwszego kroku, który się liczy i nie jest zmianą kolejności
   legStartedAt: z.iso.datetime().nullable(), // receivedAt pierwszej liczonej rzutki bieżącego lega. W Free run i Snajperze równe startedAt
   pausedMs: z.int().min(0), // zamknięte przerwy (porzucenie do wznowienia) od startedAt
   legPausedMs: z.int().min(0), // zamknięte przerwy od legStartedAt

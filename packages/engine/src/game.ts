@@ -152,7 +152,8 @@ export function applyGameSniperReorderTargets(game: GameState, targets: readonly
   return { state: { ...game, state }, events };
 }
 
-// Trening checkoutów odtwarza się z prób i pominięć, Snajper z rzutek (trafienie albo pudło) i pominięć pól, każdy inny tryb z trafień.
+// Trening checkoutów odtwarza się z prób i pominięć, Snajper z rzutek (trafienie albo pudło), pominięć pól i zmian
+// kolejności, każdy inny tryb z trafień.
 export function replayGame(
   config: GameConfig,
   hits: readonly Hit[],

@@ -10,14 +10,14 @@ import type { ApplyResult } from './apply-result.js';
 import { EngineError } from './errors.js';
 import { replaySteps } from './replay-steps.js';
 
-// Trening Snajper: pola gra się po kolei, w każdym polu gracze rzucają w kolejności playerIds, każdy aż do trafienia.
+// Trening Snajper: pola gra się po kolei, w każdym polu gracze rzucają w bieżącej kolejności playerIds, każdy aż do trafienia.
 // Silnik zna tylko trafienie albo pudło, nigdy segmentu. Wynik pola to liczba rzutek do trafienia włącznie.
 // Pominięcie kończy pole gracza bez trafienia, z liczbą pudeł przed nim.
 // W trakcie gry można zmienić kolejność graczy i pól, ale tylko tego, co się jeszcze nie zaczęło.
 
 export interface SniperConfig {
-  readonly playerIds: readonly string[]; // 1-4, kolejność rzutów w każdym polu
-  readonly targets: readonly SniperTarget[]; // 2-6 różnych pól w kolejności gry
+  readonly playerIds: readonly string[]; // 1-4, startowa kolejność rzutów
+  readonly targets: readonly SniperTarget[]; // 2-6 różnych pól w startowej kolejności
 }
 
 export type SniperStep =

@@ -2,7 +2,7 @@ import { BULL_SEGMENT, SniperTarget, sniperTargetLabel } from '@autoscore/schema
 
 const MULTIPLIERS: Readonly<Record<string, number>> = { S: 1, D: 2, T: 3 };
 
-// Zapis kolumny matches.sniper_targets: etykiety pól po przecinku, np. D20,D6,25,Bull.
+// Zapis pól w matches.sniper_targets i match_events.sniper_order: etykiety po przecinku, np. D20,D6,25,Bull.
 export function formatSniperTargets(targets: readonly SniperTarget[]): string {
   return targets.map(sniperTargetLabel).join(',');
 }
