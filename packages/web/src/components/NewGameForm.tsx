@@ -38,7 +38,7 @@ function isSniper(setup: GameSetup): boolean {
   return setup.type === 'practice' && setup.practiceMode === 'sniper';
 }
 
-// Trening nie ma losowania. W Snajperze kolejność wyboru jest kolejnością rzucania.
+// Trening nie ma losowania. W Snajperze kolejność rzucania to kolejność listy w podsumowaniu, zmieniana strzałkami.
 function hint(setup: GameSetup, valid: boolean): string {
   const count = setup.playerIds.length;
   if (count === 0) {

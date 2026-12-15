@@ -1,6 +1,13 @@
 import { BULL_SEGMENT, MAX_SNIPER_TARGETS, sniperTargetLabel, type SniperTarget } from '@autoscore/schema';
-import { useId, useState } from 'react';
-import { addSniperTarget, drawSniperTargets, removeSniperTarget, sameTarget, sniperDrawCount } from '../game/sniper-setup';
+import { useEffect, useId, useRef, useState } from 'react';
+import {
+  addSniperTarget,
+  drawSniperTargets,
+  moveSniperTarget,
+  removeSniperTarget,
+  sameTarget,
+  sniperDrawCount,
+} from '../game/sniper-setup';
 import { pl } from '../i18n/pl';
 import { ShuffleIcon } from './icons';
 
@@ -26,6 +33,8 @@ const BULL: SniperTarget = { segment: BULL_SEGMENT, multiplier: 2 };
 
 const label = 'font-display text-(length:--text-label) font-bold uppercase tracking-[0.18em] text-(--color-text-muted)';
 const place = 'flex min-h-22 min-w-0 flex-col rounded-(--radius-card)';
+const slotKey =
+  'flex size-11 shrink-0 items-center justify-center rounded-(--radius-button) text-lg text-(--color-text-sub) disabled:cursor-not-allowed disabled:opacity-40';
 const addKey =
   'h-12 min-w-0 rounded-(--radius-button) bg-(--color-surface-soft) font-display text-xl font-bold disabled:cursor-not-allowed disabled:opacity-40';
 
@@ -34,6 +43,31 @@ export function SniperTargetPicker({ targets, onChange, random = Math.random }: 
   // Mnożnik zostaje po dodaniu pola, żeby kilka doubli z rzędu wymagało jednego przełączenia.
   const [multiplier, setMultiplier] = useState<Multiplier>(1);
   const full = targets.length >= MAX_SNIPER_TARGETS;
+  // Miejsca mają klucze po indeksie, więc bez tego fokus zostałby na starym miejscu.
+  const leftArrows = useRef<(HTMLButtonElement | null)[]>([]);
+  const rightArrows = useRef<(HTMLButtonElement | null)[]>([]);
+  const moved = useRef<{ target: SniperTarget; offset: -1 | 1 } | null>(null);
+
+  useEffect(() => {
+    const move = moved.current;
+    if (!move) {
+      return;
+    }
+    moved.current = null;
+    const index = targets.findIndex((listed) => sameTarget(listed, move.target));
+    const left = leftArrows.current[index];
+    const right = rightArrows.current[index];
+    const [same, other] = move.offset < 0 ? [left, right] : [right, left];
+    (same && !same.disabled ? same : other)?.focus();
+  }, [targets]);
+
+  function move(index: number, offset: -1 | 1): void {
+    const target = targets[index];
+    if (target) {
+      moved.current = { target, offset };
+      onChange(moveSniperTarget(targets, index, offset));
+    }
+  }
 
   function addButton(target: SniperTarget) {
     const text = sniperTargetLabel(target);
@@ -54,7 +88,7 @@ export function SniperTargetPicker({ targets, onChange, random = Math.random }: 
     // Między lg a xl kontener ustawień jest już panelem, więc tam karta nie ma drugiego tła ani cienia.
     <section
       aria-labelledby={headingId}
-      className="sc-panel w-full px-4.5 py-4 sm:px-5.5 sm:py-5 lg:max-xl:overflow-visible lg:max-xl:rounded-none lg:max-xl:bg-none lg:max-xl:p-0 lg:max-xl:shadow-none"
+      className="sc-panel @container w-full px-4.5 py-4 sm:px-5.5 sm:py-5 lg:max-xl:overflow-visible lg:max-xl:rounded-none lg:max-xl:bg-none lg:max-xl:p-0 lg:max-xl:shadow-none"
     >
       <div className="flex items-baseline justify-between gap-3">
         <h2 id={headingId} className={label}>
@@ -66,7 +100,8 @@ export function SniperTargetPicker({ targets, onChange, random = Math.random }: 
       </div>
       <p className="text-[15px] text-(--color-text-muted) sm:text-[17px]">{pl.sniperIntro}</p>
 
-      <ol className="grid grid-cols-3 gap-2.5 sm:grid-cols-6">
+      {/* Sześć kolumn dopiero wtedy, gdy w miejscu mieszczą się dwie strzałki po 44 px. */}
+      <ol className="grid grid-cols-3 gap-2.5 @min-[600px]:grid-cols-6">
         {PLACES.map((index) => {
           const target = targets[index];
           // Numer miejsca widać na kafelku, a czytnik ekranu bierze go z listy numerowanej.
@@ -92,12 +127,38 @@ export function SniperTargetPicker({ targets, onChange, random = Math.random }: 
                   type="button"
                   aria-label={pl.sniperRemoveTarget(text)}
                   onClick={() => onChange(removeSniperTarget(targets, index))}
-                  className="flex size-11 shrink-0 items-center justify-center rounded-(--radius-button) text-lg text-(--color-text-sub)"
+                  className={slotKey}
                 >
                   ✕
                 </button>
               </span>
-              <span className="truncate px-1 pb-2.5 text-center font-display text-[32px] leading-none font-black">{text}</span>
+              <span className="truncate px-1 pb-1 text-center font-display text-[32px] leading-none font-black">{text}</span>
+              <span className="mt-auto flex justify-between">
+                <button
+                  ref={(node) => {
+                    leftArrows.current[index] = node;
+                  }}
+                  type="button"
+                  aria-label={pl.sniperSetupMoveFieldLeft(text)}
+                  disabled={index === 0}
+                  onClick={() => move(index, -1)}
+                  className={slotKey}
+                >
+                  <span aria-hidden="true">←</span>
+                </button>
+                <button
+                  ref={(node) => {
+                    rightArrows.current[index] = node;
+                  }}
+                  type="button"
+                  aria-label={pl.sniperSetupMoveFieldRight(text)}
+                  disabled={index === targets.length - 1}
+                  onClick={() => move(index, 1)}
+                  className={slotKey}
+                >
+                  <span aria-hidden="true">→</span>
+                </button>
+              </span>
             </li>
           );
         })}

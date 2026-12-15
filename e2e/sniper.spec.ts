@@ -209,20 +209,49 @@ test('plays a 3-player Snajper game from the wizard with a skip and a tie', asyn
   const sniper = page.getByRole('button', { name: 'Snajper', exact: true });
   await sniper.click();
   await expect(sniper).toHaveAttribute('aria-pressed', 'true');
-  // Kolejność rzucania to kolejność wyboru graczy, nie kolejność na liście.
+  // Kolejność rzucania to kolejność listy w podsumowaniu, a nie kolejność graczy na kaflach. Strzałki zmieniają wybór A, C, B na A, B, C.
   await addPlayer(page, a);
-  await addPlayer(page, b);
   await addPlayer(page, c);
+  await addPlayer(page, b);
+  const order = page.getByRole('region', { name: 'Podsumowanie' }).getByRole('list', { name: 'Kolejność rzucania' });
+  await order.getByRole('button', { name: `Przesuń w górę: ${b}`, exact: true }).click();
+  await expect(order.getByRole('listitem')).toContainText([a, b, c]);
 
+  // Pola wybrane jako T19, D20, 25, Bull, a strzałka przestawia D20 na początek.
   const picker = page.getByRole('region', { name: 'Pola do trafienia' });
   const multiplier = picker.getByRole('group', { name: 'Mnożnik' });
-  await multiplier.getByRole('button', { name: 'D', exact: true }).click();
-  await picker.getByRole('button', { name: 'D20', exact: true }).click();
   await multiplier.getByRole('button', { name: 'T', exact: true }).click();
   await picker.getByRole('button', { name: 'T19', exact: true }).click();
+  await multiplier.getByRole('button', { name: 'D', exact: true }).click();
+  await picker.getByRole('button', { name: 'D20', exact: true }).click();
   await picker.getByRole('button', { name: '25', exact: true }).click();
   await picker.getByRole('button', { name: 'Bull', exact: true }).click();
   await expect(picker).toContainText('4 z 6');
+  const slots = picker.getByRole('list').getByRole('button', { name: /^Usuń pole / });
+  await expect(slots).toHaveCount(4);
+  await picker.getByRole('button', { name: 'Przesuń D20 w lewo', exact: true }).click();
+  await expect
+    .poll(() => slots.evaluateAll((removes) => removes.map((remove) => remove.getAttribute('aria-label'))))
+    .toEqual(['Usuń pole D20', 'Usuń pole T19', 'Usuń pole 25', 'Usuń pole Bull']);
+  await expect(order.getByRole('listitem')).toContainText([a, b, c]);
+
+  const arrows = [
+    ...(await picker.getByRole('button', { name: /^Przesuń .+ w (lewo|prawo)$/ }).all()),
+    ...(await order.getByRole('button', { name: /^Przesuń w (górę|dół): / }).all()),
+  ];
+  expect(arrows).toHaveLength(8 + 6);
+  for (const viewport of VIEWPORTS) {
+    await page.setViewportSize(viewport);
+    for (const arrow of arrows) {
+      const box = await boxOf(arrow);
+      const where = `${(await arrow.getAttribute('aria-label')) ?? ''} at ${viewport.width}×${viewport.height}`;
+      expect(box.width, where).toBeGreaterThanOrEqual(MIN_TOUCH);
+      expect(box.height, where).toBeGreaterThanOrEqual(MIN_TOUCH);
+    }
+    await expectNoHorizontalScroll(page);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+
   const start = page.getByRole('button', { name: 'Start gry' });
   await expect(start).toBeEnabled();
   await start.click();

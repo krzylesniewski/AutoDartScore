@@ -132,6 +132,66 @@ describe('SniperTargetPicker', () => {
     expect(button('S6').disabled).toBe(false);
   });
 
+  it('gives arrows only to filled places and keeps the remove button', () => {
+    renderPicker([D20, S6, T19, BULL]);
+    const list = screen.getByRole('list');
+    expect(within(list).getAllByRole('button', { name: /^Przesuń .+ w lewo$/ })).toHaveLength(4);
+    expect(within(list).getAllByRole('button', { name: /^Przesuń .+ w prawo$/ })).toHaveLength(4);
+    const empty = within(list)
+      .getAllByRole('listitem')
+      .filter((place) => place.textContent?.includes('wolne miejsce'));
+    expect(empty).toHaveLength(2);
+    for (const place of empty) {
+      expect(within(place).queryAllByRole('button')).toEqual([]);
+    }
+    for (const text of ['D20', 'S6', 'T19', 'Bull']) {
+      expect(button(`Usuń pole ${text}`)).toBeTruthy();
+    }
+  });
+
+  it('disables the left arrow of the first field and the right arrow of the last', () => {
+    renderPicker([D20, S6, T19, BULL]);
+    expect(button('Przesuń D20 w lewo').disabled).toBe(true);
+    expect(button('Przesuń D20 w prawo').disabled).toBe(false);
+    expect(button('Przesuń S6 w lewo').disabled).toBe(false);
+    expect(button('Przesuń Bull w lewo').disabled).toBe(false);
+    expect(button('Przesuń Bull w prawo').disabled).toBe(true);
+  });
+
+  it('moves the 2nd of 4 fields left and the 1st right', () => {
+    renderPicker([D20, S6, T19, BULL]);
+    fireEvent.click(button('Przesuń S6 w lewo'));
+    expect(placed()).toEqual(['S6', 'D20', 'T19', 'Bull']);
+    expect(lastChange()).toEqual(['S6', 'D20', 'T19', 'Bull']);
+    fireEvent.click(button('Przesuń S6 w prawo'));
+    expect(placed()).toEqual(['D20', 'S6', 'T19', 'Bull']);
+    expect(lastChange()).toEqual(['D20', 'S6', 'T19', 'Bull']);
+  });
+
+  it('keeps the focus on the moved field', () => {
+    renderPicker([D20, S6, T19, BULL]);
+    const right = button('Przesuń S6 w prawo');
+    right.focus();
+    fireEvent.click(right);
+    expect(placed()).toEqual(['D20', 'T19', 'S6', 'Bull']);
+    expect(document.activeElement).toBe(button('Przesuń S6 w prawo'));
+    fireEvent.click(button('Przesuń S6 w lewo'));
+    expect(placed()).toEqual(['D20', 'S6', 'T19', 'Bull']);
+    expect(document.activeElement).toBe(button('Przesuń S6 w lewo'));
+  });
+
+  it('focuses the other arrow when the field reaches an edge', () => {
+    renderPicker([D20, S6, T19, BULL]);
+    fireEvent.click(button('Przesuń S6 w lewo'));
+    expect(placed()).toEqual(['S6', 'D20', 'T19', 'Bull']);
+    expect(button('Przesuń S6 w lewo').disabled).toBe(true);
+    expect(document.activeElement).toBe(button('Przesuń S6 w prawo'));
+    fireEvent.click(button('Przesuń T19 w prawo'));
+    expect(placed()).toEqual(['S6', 'D20', 'Bull', 'T19']);
+    expect(button('Przesuń T19 w prawo').disabled).toBe(true);
+    expect(document.activeElement).toBe(button('Przesuń T19 w lewo'));
+  });
+
   it('draws 4 fields into an empty list', () => {
     renderPicker([], () => 0);
     fireEvent.click(button('Losuj'));

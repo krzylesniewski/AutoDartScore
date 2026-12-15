@@ -1,4 +1,5 @@
 import { BULL_SEGMENT, MAX_SNIPER_TARGETS, MIN_SNIPER_TARGETS, type SniperTarget } from '@autoscore/schema';
+import { moveItem } from './move-item';
 
 const SEGMENTS = Array.from({ length: 20 }, (_, index) => index + 1);
 
@@ -26,6 +27,10 @@ export function removeSniperTarget(targets: readonly SniperTarget[], index: numb
     return targets;
   }
   return targets.filter((_, position) => position !== index);
+}
+
+export function moveSniperTarget(targets: readonly SniperTarget[], index: number, offset: -1 | 1): readonly SniperTarget[] {
+  return moveItem(targets, index, offset);
 }
 
 // Losowanie z pustej listy daje 4 pola, inaczej zachowuje liczbę wybranych, ale nie mniej niż minimum gry.

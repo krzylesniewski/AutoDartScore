@@ -430,8 +430,8 @@ Pełne zasady są w [CLAUDE.md](CLAUDE.md).
 ## Snajper w skrócie
 
 - Snajper to czwarty tryb treningu: Trening › „Snajper”. W przeciwieństwie do pozostałych trybów treningu gra w niego od 1 do 4 graczy.
-- Gra ma od 2 do 6 pól, każde najwyżej raz: S, D albo T z 1-20, 25 (Outer Bull) i Bull. Kolejność gry to kolejność wyboru. „Losuj” losuje tyle pól, ile jest wybranych (co najmniej 2), a przy pustej liście 4. „Wyczyść” czyści listę. „Start gry” działa od 2 pól.
-- Gra idzie pole po polu. W każdym polu gracze rzucają w kolejności wyboru w formularzu, takiej samej w każdym polu. Gracz rzuca, aż trafi, a potem rzuca następny. Gdy wszyscy skończą, gra przechodzi do następnego pola.
+- Gra ma od 2 do 6 pól, każde najwyżej raz: S, D albo T z 1-20, 25 (Outer Bull) i Bull. Kolejność gry to kolejność pól na karcie, domyślnie kolejność wyboru. Strzałki ← i → na miejscu pola w formularzu przestawiają pola bez odznaczania. „Losuj” losuje tyle pól, ile jest wybranych (co najmniej 2), a przy pustej liście 4. „Wyczyść” czyści listę. „Start gry” działa od 2 pól.
+- Gra idzie pole po polu. W każdym polu gracze rzucają w kolejności z listy „Kolejność rzucania” w podsumowaniu formularza, takiej samej w każdym polu. Lista zaczyna się w kolejności wyboru, a strzałki ↑ i ↓ ją zmieniają. Gracz rzuca, aż trafi, a potem rzuca następny. Gdy wszyscy skończą, gra przechodzi do następnego pola.
 - Gracz wpisuje tylko „Pudło” albo „Trafione …”. Nie ma klawiatury rzutek, a pole, w które poszło pudło, nie jest zapisywane.
 - Nie ma limitu rzutek. „Pomiń pole (✗)” po potwierdzeniu kończy bieżące pole gracza bez trafienia. Tabela pokazuje wtedy ✗ z liczbą rzutek oddanych przed pominięciem, na przykład „✗ (4)”.
 - Wynik pola to liczba rzutek do trafienia włącznie: trafienie ósmą rzutką daje 8.
