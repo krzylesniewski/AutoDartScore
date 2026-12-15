@@ -25,7 +25,7 @@ import type { TournamentStartError, TournamentStartProps } from '../components/T
 import { TournamentStartBar } from '../components/TournamentStartBar';
 import { UnfinishedGames, type GameList } from '../components/UnfinishedGames';
 import type { GameKind } from '../game/game-kind';
-import { INITIAL_SETUP, changePracticeMode, changeType, createRequest, pickPlayer, type GameSetup } from '../game/game-setup';
+import { INITIAL_SETUP, changePracticeMode, changeType, createRequest, movePlayer, pickPlayer, type GameSetup } from '../game/game-setup';
 import { createTournamentRequest, initialTournamentSetup, pickTournamentPlayer, type TournamentSetup } from '../game/tournament-setup';
 import { useMediaQuery } from '../game/use-media-query';
 import { pl } from '../i18n/pl';
@@ -253,7 +253,11 @@ export function HomeScreen({ initialKind }: HomeScreenProps) {
               start={wide ? tournamentStart : null}
             />
           ) : (
-            <GameSetupSummary setup={setup} players={selected} />
+            <GameSetupSummary
+              setup={setup}
+              players={selected}
+              onPlayerMove={(playerId, offset) => setSetup((current) => movePlayer(current, playerId, offset))}
+            />
           )}
           <UnfinishedGames
             games={games}

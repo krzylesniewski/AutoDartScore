@@ -7,8 +7,9 @@ import {
   type SniperTarget,
   type StartingScore,
 } from '@autoscore/schema';
+import { moveItem } from './move-item';
 
-// Stan formularza nowej gry. Gracze i pola Snajpera w kolejności wyboru.
+// Stan formularza nowej gry. Gracze i pola Snajpera w kolejności gry. Wybór dopisuje na koniec, a strzałki przestawiają.
 export interface GameSetup {
   readonly type: MatchType;
   readonly playerIds: readonly string[];
@@ -54,6 +55,12 @@ export function pickPlayer(setup: GameSetup, playerId: string): GameSetup {
     return { ...setup, playerIds: [playerId] };
   }
   return playerIds.length < max ? { ...setup, playerIds: [...playerIds, playerId] } : setup;
+}
+
+// Nieznany gracz albo ruch poza listę zwraca ten sam stan.
+export function movePlayer(setup: GameSetup, playerId: string, offset: -1 | 1): GameSetup {
+  const playerIds = moveItem(setup.playerIds, setup.playerIds.indexOf(playerId), offset);
+  return playerIds === setup.playerIds ? setup : { ...setup, playerIds };
 }
 
 // Zmiana typu przycina wybór do nowego limitu i zostawia najwcześniej wybranych.
