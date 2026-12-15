@@ -56,6 +56,8 @@ import type {
   RestMissRequest,
   SharingRequest,
   SniperDartRequest,
+  SniperOrderRequest,
+  SniperTarget,
   StatsFilter,
   StatsPeriod,
   TournamentListQuery,
@@ -371,6 +373,18 @@ export function postCheckoutSkip(matchId: string, expectedSeq?: number): Promise
 export function postSniperDart(matchId: string, hit: boolean, expectedSeq?: number): Promise<MatchSnapshot> {
   const body: SniperDartRequest = { hit, ...withExpectedSeq(expectedSeq) };
   return request(`/matches/${encodeURIComponent(matchId)}/sniper/darts`, MatchSnapshot, postJson(body));
+}
+
+export function postSniperOrder(
+  matchId: string,
+  order: { playerIds: readonly string[] } | { targets: readonly SniperTarget[] },
+  expectedSeq?: number,
+): Promise<MatchSnapshot> {
+  const body: SniperOrderRequest =
+    'playerIds' in order
+      ? { playerIds: [...order.playerIds], ...withExpectedSeq(expectedSeq) }
+      : { targets: [...order.targets], ...withExpectedSeq(expectedSeq) };
+  return request(`/matches/${encodeURIComponent(matchId)}/sniper/order`, MatchSnapshot, postJson(body));
 }
 
 export function postSniperSkip(matchId: string, expectedSeq?: number): Promise<MatchSnapshot> {

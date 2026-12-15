@@ -1,9 +1,10 @@
 import { sniperTargetLabel, type MatchSnapshot, type SniperSession } from '@autoscore/schema';
 import { useId } from 'react';
-import { sniperQueue, sniperTotals, type SniperQueueRow, type SniperTotalPart } from '../game/sniper-view';
+import { sniperCanMove, sniperQueue, sniperTotals, type SniperQueueRow, type SniperTotalPart } from '../game/sniper-view';
 import { pl } from '../i18n/pl';
 import { Avatar } from './Avatar';
 import { BustIcon, CheckIcon, ThrowingIcon } from './icons';
+import { SniperMoveArrow } from './SniperMoveArrow';
 
 const title = 'font-display text-[21px] leading-[1.1] font-extrabold';
 const row = 'flex min-h-12 items-center gap-3 rounded-(--radius-card) border-(length:--border-width) px-3 py-1.5';
@@ -11,10 +12,14 @@ const row = 'flex min-h-12 items-center gap-3 rounded-(--radius-card) border-(le
 export interface SniperPanelProps {
   state: MatchSnapshot;
   session: SniperSession;
+  editing?: boolean;
+  onMove?(index: number, offset: -1 | 1): void;
+  onArrowRef?(playerId: string, offset: -1 | 1, node: HTMLButtonElement | null): void;
 }
 
 // Kolejka bieżącego pola: kto już trafił albo pominął, kto rzuca i kto czeka.
-export function SniperQueue({ state, session }: SniperPanelProps) {
+// Wiersze idą w kolejności sesji, więc indeks wiersza to indeks flagi movablePlayers.
+export function SniperQueue({ state, session, editing = false, onMove, onArrowRef }: SniperPanelProps) {
   const id = useId();
   const target = session.targets[session.targetIndex];
   const label = target ? sniperTargetLabel(target) : '';
@@ -25,9 +30,11 @@ export function SniperQueue({ state, session }: SniperPanelProps) {
         {pl.sniperQueueTitle(label)}
       </h2>
       <ol className="flex flex-col gap-1.5">
-        {rows.map((entry) => {
+        {rows.map((entry, index) => {
           const player = state.players.find((candidate) => candidate.id === entry.playerId);
           const throwing = entry.status === 'throwing';
+          const name = player?.name ?? '';
+          const arrows = editing && onMove !== undefined && session.movablePlayers[index] === true;
           return (
             <li
               key={entry.playerId}
@@ -41,6 +48,24 @@ export function SniperQueue({ state, session }: SniperPanelProps) {
               </span>
               {entry.darts !== null && (
                 <span className="font-display text-2xl leading-none font-extrabold tabular-nums">{entry.darts}</span>
+              )}
+              {arrows && (
+                <span className="flex shrink-0 gap-1">
+                  <SniperMoveArrow
+                    direction="up"
+                    label={pl.sniperSetupMovePlayerUp(name)}
+                    disabled={!sniperCanMove(session.movablePlayers, index, -1)}
+                    buttonRef={(node) => onArrowRef?.(entry.playerId, -1, node)}
+                    onClick={() => onMove?.(index, -1)}
+                  />
+                  <SniperMoveArrow
+                    direction="down"
+                    label={pl.sniperSetupMovePlayerDown(name)}
+                    disabled={!sniperCanMove(session.movablePlayers, index, 1)}
+                    buttonRef={(node) => onArrowRef?.(entry.playerId, 1, node)}
+                    onClick={() => onMove?.(index, 1)}
+                  />
+                </span>
               )}
             </li>
           );

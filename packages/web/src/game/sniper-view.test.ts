@@ -3,12 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { sniperPractice, sniperSession } from '../test/snapshots';
 import {
   sniperBestDarts,
+  sniperCanMove,
   sniperControls,
   sniperFastest,
   sniperFieldStates,
   sniperHardest,
   sniperNextUp,
   sniperQueue,
+  sniperReorderAvailable,
   sniperTotalDarts,
   sniperTotals,
 } from './sniper-view';
@@ -208,6 +210,12 @@ describe('sniperControls', () => {
     expect(sniperControls({ ...fresh, awaitingReview: true }, true).undo).toBe(true);
   });
 
+  it('allows undo once the log has an entry, also with no darts', () => {
+    expect(sniperControls({ ...fresh, eventSeq: 0 }, true).undo).toBe(false);
+    expect(sniperControls({ ...fresh, eventSeq: 1 }, true).undo).toBe(true);
+    expect(sniperControls({ ...fresh, eventSeq: 1, status: 'abandoned' }, true).undo).toBe(false);
+  });
+
   it('keeps only undo after the end', () => {
     const ended = sniperPractice(threePlayers({ ranking: [{ playerId: 'p1', place: 1, targetsHit: 2, darts: 15 }] }));
     expect(sniperControls(ended, true)).toEqual({ results: false, skip: false, undo: true });
@@ -215,5 +223,37 @@ describe('sniperControls', () => {
 
   it('blocks everything in an abandoned game', () => {
     expect(sniperControls({ ...playing, status: 'abandoned' }, true)).toEqual({ results: false, skip: false, undo: false });
+  });
+});
+
+describe('sniperCanMove', () => {
+  const movable = [false, true, true, true];
+
+  it('moves only between two movable neighbours', () => {
+    expect(sniperCanMove(movable, 1, 1)).toBe(true);
+    expect(sniperCanMove(movable, 2, -1)).toBe(true);
+    expect(sniperCanMove(movable, 3, -1)).toBe(true);
+  });
+
+  it('keeps the outer arrows of the movable run inactive', () => {
+    expect(sniperCanMove(movable, 1, -1)).toBe(false);
+    expect(sniperCanMove(movable, 3, 1)).toBe(false);
+  });
+
+  it('never moves a locked item', () => {
+    expect(sniperCanMove(movable, 0, 1)).toBe(false);
+    expect(sniperCanMove([], 0, 1)).toBe(false);
+  });
+});
+
+describe('sniperReorderAvailable', () => {
+  it('is true when two players or two fields can swap', () => {
+    expect(sniperReorderAvailable(sniperSession({ movablePlayers: [true, true] }))).toBe(true);
+    expect(sniperReorderAvailable(sniperSession({ movableTargets: [true, true] }))).toBe(true);
+  });
+
+  it('is false when every movable run has a single item', () => {
+    expect(sniperReorderAvailable(sniperSession())).toBe(false);
+    expect(sniperReorderAvailable(sniperSession({ movablePlayers: [false, true], movableTargets: [false, true] }))).toBe(false);
   });
 });
