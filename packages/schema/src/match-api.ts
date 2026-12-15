@@ -253,10 +253,17 @@ export const AbandonMatchRequest = z.object({
 });
 export type AbandonMatchRequest = z.infer<typeof AbandonMatchRequest>;
 
-export const CheckoutAttemptRequest = z.object({
-  success: z.boolean(),
-  expectedSeq: ExpectedSeq.optional(),
-});
+// tripleMiss: trzy rzutki obok celu. Liczy się jak zwykła nieudana próba, różni się tylko odczytem głosowym.
+export const CheckoutAttemptRequest = z
+  .object({
+    success: z.boolean(),
+    tripleMiss: z.literal(true).optional(),
+    expectedSeq: ExpectedSeq.optional(),
+  })
+  .refine(({ success, tripleMiss }) => !(success && tripleMiss), {
+    message: 'A triple miss cannot be a success',
+    path: ['tripleMiss'],
+  });
 export type CheckoutAttemptRequest = z.infer<typeof CheckoutAttemptRequest>;
 
 export const SniperDartRequest = z.object({

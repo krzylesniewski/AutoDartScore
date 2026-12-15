@@ -19,7 +19,7 @@ Trening checkoutów:
 - Wiersz gry ma zakres i ziarno losowania celów, które serwer losuje raz przy utworzeniu, oraz zasadę losowania w kolumnie `checkout_rule`.
 - Nowe sesje mają `repeat_on_miss` (po nieudanej próbie cel zostaje). Migracja `0006_checkout_rule` daje sesjom zapisanym wcześniej `new_each_attempt` (nowy cel po każdej próbie), więc odtwarzają się jak dotąd. Inne gry mają `null`.
 - Ziarno i zasada nie wychodzą poza serwer.
-- Wpisy w logu: `checkout_attempt` (z `success`), `checkout_attempt_undone`, `checkout_skipped` (`POST /matches/:id/checkout-skips`) i `checkout_skip_undone`.
+- Wpisy w logu: `checkout_attempt` (z `success`, a potrójne pudło z `success = 0` i `reason = 'triple_miss'`, bez migracji), `checkout_attempt_undone`, `checkout_skipped` (`POST /matches/:id/checkout-skips`) i `checkout_skip_undone`.
 - Cofnięcie zdejmuje ostatni krok, próbę albo pominięcie. Wpis cofnięcia, który nie pasuje do ostatniego kroku, to uszkodzony log.
 
 Trening Snajper:

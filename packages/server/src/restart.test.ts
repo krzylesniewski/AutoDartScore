@@ -164,7 +164,7 @@ describe('restart', () => {
     }
   });
 
-  it('keeps the checkout attempts, skips and undos after reopening the file database', async () => {
+  it('keeps the checkout attempts, triple misses, skips and undos after reopening the file database', async () => {
     const path = join(dir, 'games.sqlite');
     const first = await setup({ path, random: () => 0.456 });
     const [anna] = await createPlayers(first.app, 1);
@@ -179,6 +179,9 @@ describe('restart', () => {
       () => undo(first.app, id),
       () => checkoutSkip(first.app, id),
       () => checkoutAttempt(first.app, id, false),
+      () => checkoutAttempt(first.app, id, false, { tripleMiss: true }),
+      () => checkoutAttempt(first.app, id, false, { tripleMiss: true }),
+      () => undo(first.app, id),
     ];
     for (const step of steps) {
       expect((await step()).statusCode).toBeLessThan(300);
@@ -190,8 +193,8 @@ describe('restart', () => {
     try {
       const after = await getMatch(second.app, id);
       expect(after).toEqual(before);
-      expect(after.checkouts).toMatchObject({ range: '2-50', attempts: 3, successes: 1, skips: 2 });
-      expect(after.checkouts?.history.map((attempt) => attempt.success)).toEqual([false, true, false]);
+      expect(after.checkouts).toMatchObject({ range: '2-50', attempts: 4, successes: 1, skips: 2 });
+      expect(after.checkouts?.history.map((attempt) => attempt.success)).toEqual([false, true, false, false]);
     } finally {
       await second.close();
     }

@@ -124,13 +124,14 @@ Skróty na klawiaturze komputera:
 #### Trening „Końcówki”
 
 - Zamiast slotów, sumy tury i klawiatury jest karta celu: wylosowana końcówka, podpowiedź trasy na 3 rzutki i licznik, np. „7 z 12 · 58%”.
-- Pod kartą stoją przyciski „Udało się” i „Nie udało się”, a pod nimi w jednym rzędzie „Nowa końcówka” i „Cofnij”.
-- Po „Nie udało się” końcówka zostaje do ponownej próby. Nowa losuje się po „Udało się” albo po „Nowa końcówka”.
+- Pod kartą stoją przyciski „Nie udało się”, „Potrójne pudło” i „Udało się” (od `sm` w jednym rzędzie, poniżej „Udało się” na całą szerokość pod dwoma pozostałymi), a pod nimi w jednym rzędzie „Nowa końcówka” i „Cofnij”.
+- „Potrójne pudło” to trzy rzutki obok celu. Liczy się dokładnie jak „Nie udało się” i tak samo wygląda na liście prób i w podsumowaniu. Różni się tylko głosem: lektor mówi „Potrójne pudło!”. Oryginalny głos (`og`) czyta to przez Web Speech API.
+- Po „Nie udało się” i „Potrójne pudło” końcówka zostaje do ponownej próby. Nowa losuje się po „Udało się” albo po „Nowa końcówka”.
 - „Nowa końcówka” nie jest próbą, więc nie zmienia licznika ani listy prób.
 - „Cofnij” cofa ostatnią próbę albo ostatnie pominięcie i przywraca poprzednią końcówkę.
 - Pasek wyników pokazuje „Próby”, „Udane” i „Skuteczność”, a pod nim jest lista do 5 ostatnich prób.
 - Nagłówek nie ma kolejki ani zegara.
-- Skróty: Enter albo 1 to „Udało się”, 0 to „Nie udało się”, N to „Nowa końcówka”, Backspace to „Cofnij”. Działają tylko w trwającej sesji z połączeniem z serwerem, z tymi samymi wyjątkami co na klawiaturze rzutek i bez reakcji na przytrzymany klawisz. Backspace bez prób i pominięć zostaje dla przeglądarki.
+- Skróty: Enter albo 1 to „Udało się”, 0 to „Nie udało się”, T to „Potrójne pudło”, N to „Nowa końcówka”, Backspace to „Cofnij”. Działają tylko w trwającej sesji z połączeniem z serwerem, z tymi samymi wyjątkami co na klawiaturze rzutek i bez reakcji na przytrzymany klawisz. Backspace bez prób i pominięć zostaje dla przeglądarki.
 - Zakończony trening pokazuje podsumowanie z liczbą prób, udanych, skutecznością i listą wszystkich prób.
 
 #### Trening „Snajper”

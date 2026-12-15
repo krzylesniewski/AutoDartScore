@@ -527,6 +527,8 @@ export const pl = {
   checkoutFailure: 'Nie udało się',
   checkoutSuccessShortcut: 'Skrót: Enter albo 1',
   checkoutFailureShortcut: 'Skrót: 0',
+  checkoutTripleMiss: 'Potrójne pudło',
+  checkoutTripleMissShortcut: 'Skrót: T',
   undoShortcut: 'Skrót: Backspace',
   checkoutAttemptFailed: 'Nie udało się zapisać próby',
   checkoutSkip: 'Nowa końcówka',

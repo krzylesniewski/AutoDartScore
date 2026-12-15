@@ -111,7 +111,7 @@ export function useAnnouncer(): UseAnnouncer {
         },
       },
       Math.random,
-      // Oryginalny głos nie ma nagrań Snajpera, więc ich komunikaty czyta syntezator.
+      // Oryginalny głos nie ma nagrań Snajpera ani potrójnego pudła, więc te komunikaty czyta syntezator.
       { zeroComments: readZeroCommentsEnabled, language, sniperClips: () => announcerVoiceRef.current !== 'og' },
     );
     audio.current = { announcer, speech, player };

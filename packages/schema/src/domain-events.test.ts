@@ -91,4 +91,15 @@ describe('DomainEvent', () => {
   ])('rejects a Snajper event with %s', (_name, event) => {
     expect(DomainEvent.safeParse(event).success).toBe(false);
   });
+
+  it('parses checkout_triple_miss with only the player id', () => {
+    const event = { type: 'checkout_triple_miss', playerId: 'p1' };
+    expect(DomainEvent.parse(event)).toEqual(event);
+    expect(DomainEvent.parse({ ...event, target: 40 })).toEqual(event);
+  });
+
+  it('rejects checkout_triple_miss without a player', () => {
+    expect(DomainEvent.safeParse({ type: 'checkout_triple_miss' }).success).toBe(false);
+    expect(DomainEvent.safeParse({ type: 'checkout_triple_miss', playerId: '' }).success).toBe(false);
+  });
 });

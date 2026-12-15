@@ -113,6 +113,7 @@ describe('LiveMessage', () => {
         { playerId: 'p2', place: 2, targetsHit: 1, darts: 6 },
       ],
     },
+    { type: 'checkout_triple_miss', ...meta, playerId: 'p1' },
     { type: 'achievement', ...meta, playerId: 'p1', kind: 'turn_record', value: 140, previous: 100 },
   ])('round-trips $type', (message) => {
     expect(LiveMessage.parse(message)).toEqual(message);
@@ -124,6 +125,10 @@ describe('LiveMessage', () => {
 
   it('rejects a negative eventSeq', () => {
     expect(LiveMessage.safeParse({ type: 'throw_undone', matchId: 'm1', eventSeq: -1, throwId: 't1' }).success).toBe(false);
+  });
+
+  it('rejects checkout_triple_miss without eventSeq', () => {
+    expect(LiveMessage.safeParse({ type: 'checkout_triple_miss', matchId: 'm1', playerId: 'p1' }).success).toBe(false);
   });
 
   it('rejects a domain event without eventSeq', () => {

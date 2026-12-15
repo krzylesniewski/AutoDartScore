@@ -358,8 +358,9 @@ export function endPractice(id: string, expectedSeq?: number): Promise<MatchSnap
   return request(`/matches/${encodeURIComponent(id)}/end`, MatchSnapshot, postCommand(expectedSeq));
 }
 
-export function postCheckoutAttempt(matchId: string, success: boolean, expectedSeq?: number): Promise<MatchSnapshot> {
-  const body: CheckoutAttemptRequest = { success, ...withExpectedSeq(expectedSeq) };
+// tripleMiss idzie w body tylko jako true, bo schemat odrzuca false.
+export function postCheckoutAttempt(matchId: string, success: boolean, tripleMiss: boolean, expectedSeq?: number): Promise<MatchSnapshot> {
+  const body: CheckoutAttemptRequest = { success, ...(tripleMiss ? { tripleMiss: true } : {}), ...withExpectedSeq(expectedSeq) };
   return request(`/matches/${encodeURIComponent(matchId)}/checkout-attempts`, MatchSnapshot, postJson(body));
 }
 

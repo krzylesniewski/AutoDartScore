@@ -84,7 +84,13 @@ export type LogEntry =
       readonly createdAt: string;
     }
   | { readonly seq: number; readonly type: 'match_resumed' | 'practice_ended'; readonly createdAt: string }
-  | { readonly seq: number; readonly type: 'checkout_attempt'; readonly success: boolean; readonly createdAt: string }
+  | {
+      readonly seq: number;
+      readonly type: 'checkout_attempt';
+      readonly success: boolean;
+      readonly tripleMiss: boolean;
+      readonly createdAt: string;
+    }
   | {
       readonly seq: number;
       readonly type: 'checkout_attempt_undone' | 'checkout_skipped' | 'checkout_skip_undone';
@@ -169,7 +175,7 @@ export interface Store {
   appendAbandon(matchId: string, playerId: string, reason: string | null): Promise<number>;
   appendResume(matchId: string): Promise<number>;
   appendPracticeEnd(matchId: string): Promise<number>;
-  appendCheckoutAttempt(matchId: string, success: boolean): Promise<number>;
+  appendCheckoutAttempt(matchId: string, success: boolean, tripleMiss?: boolean): Promise<number>;
   appendCheckoutUndo(matchId: string): Promise<number>;
   appendCheckoutSkip(matchId: string): Promise<number>;
   appendCheckoutSkipUndo(matchId: string): Promise<number>;
@@ -387,6 +393,9 @@ function throwRow(hit: NewThrow, receivedAt: string): Selectable<ThrowsTable> {
   };
 }
 
+// Potrójne pudło w treningu checkoutów to zwykły wpis checkout_attempt z success 0 i tym powodem, bez migracji.
+export const CHECKOUT_TRIPLE_MISS_REASON = 'triple_miss';
+
 const LOG_COLUMNS = ['seq', 'type', 'throw_id', 'player_id', 'reason', 'success', 'segment', 'multiplier', 'actor', 'created_at'] as const;
 
 type LogRow = Pick<Selectable<MatchEventsTable>, (typeof LOG_COLUMNS)[number]>;
@@ -443,7 +452,10 @@ function toLogEntry(row: LogRow): LogEntry {
       if (row.success === null) {
         throw new Error(`Corrupt log: checkout_attempt at seq ${seq} has no success`);
       }
-      return { seq, type, success: row.success === 1, createdAt };
+      if (row.reason !== null && (row.reason !== CHECKOUT_TRIPLE_MISS_REASON || row.success !== 0)) {
+        throw new Error(`Corrupt log: checkout_attempt at seq ${seq} has an invalid reason`);
+      }
+      return { seq, type, success: row.success === 1, tripleMiss: row.reason !== null, createdAt };
     case 'sniper_dart':
       if (row.success === null) {
         throw new Error(`Corrupt log: sniper_dart at seq ${seq} has no success`);
@@ -950,8 +962,12 @@ export function createStore(db: Kysely<Database>): Store {
       return appendLifecycle(matchId, { type: 'practice_ended' });
     },
 
-    appendCheckoutAttempt(matchId, success) {
-      return appendLifecycle(matchId, { type: 'checkout_attempt', success: success ? 1 : 0 });
+    appendCheckoutAttempt(matchId, success, tripleMiss = false) {
+      return appendLifecycle(matchId, {
+        type: 'checkout_attempt',
+        success: success ? 1 : 0,
+        reason: tripleMiss ? CHECKOUT_TRIPLE_MISS_REASON : null,
+      });
     },
 
     appendCheckoutUndo(matchId) {

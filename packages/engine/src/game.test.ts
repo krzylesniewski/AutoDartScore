@@ -211,6 +211,19 @@ describe('applyGameCheckoutAttempt', () => {
     expect(game.state).toMatchObject({ target: checkoutTarget(7, '2-50', 1), draws: 1 });
   });
 
+  it('passes a triple miss on and matches the replay', () => {
+    const start = createGame(checkoutsConfig);
+    const plain = applyGameCheckoutAttempt(start, false);
+    const triple = applyGameCheckoutAttempt(start, false, true);
+    expect(triple.state).toEqual(plain.state);
+    expect(triple.events).toEqual([{ type: 'checkout_triple_miss', playerId: 'anna' }]);
+    expect(replayGame(checkoutsConfig, [], [{ type: 'attempt', success: false, tripleMiss: true }])).toEqual(triple);
+  });
+
+  it('rejects a successful triple miss with invalid_hit', () => {
+    expectEngineError(() => applyGameCheckoutAttempt(createGame(checkoutsConfig), true, true), 'invalid_hit');
+  });
+
   it.each([
     ['match', matchConfig],
     ['casual', casualConfig],

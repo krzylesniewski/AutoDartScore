@@ -339,8 +339,24 @@ describe('CheckoutAttemptRequest', () => {
     ['an empty body', {}],
     ['a string', { success: 'true' }],
     ['a number', { success: 1 }],
+    ['tripleMiss false', { success: false, tripleMiss: false }],
+    ['tripleMiss as a string', { success: false, tripleMiss: 'true' }],
   ])('rejects %s', (_name, value) => {
     expect(CheckoutAttemptRequest.safeParse(value).success).toBe(false);
+  });
+
+  it('accepts a triple miss as a failure', () => {
+    expect(CheckoutAttemptRequest.parse({ success: false, tripleMiss: true, expectedSeq: 2 })).toEqual({
+      success: false,
+      tripleMiss: true,
+      expectedSeq: 2,
+    });
+  });
+
+  it('rejects a triple miss marked as a success, on the tripleMiss path', () => {
+    const result = CheckoutAttemptRequest.safeParse({ success: true, tripleMiss: true });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([['tripleMiss']]);
   });
 });
 

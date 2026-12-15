@@ -3,7 +3,7 @@ import type { Kysely } from 'kysely';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migrateToLatest, openDatabase, type Database } from '../db/index.js';
 import { MISS, S, countRows, hitEvent, logEntries } from '../test-helpers.js';
-import { createStore, type NewMatch, type Store } from './store.js';
+import { CHECKOUT_TRIPLE_MISS_REASON, createStore, type NewMatch, type Store } from './store.js';
 
 let db: Kysely<Database>;
 let store: Store;
@@ -131,6 +131,35 @@ describe('review entries', () => {
     await db.updateTable('throws').set({ review: stored }).where('id', '=', record.id).execute();
     await expect(store.loadLog(matchId)).rejects.toThrow(message);
     await expect(store.findThrowByEventId(record.eventId)).rejects.toThrow(message);
+  });
+});
+
+describe('checkout attempts', () => {
+  it('writes the triple_miss reason only for a triple miss and reads it back', async () => {
+    await store.appendCheckoutAttempt(matchId, true);
+    await store.appendCheckoutAttempt(matchId, false);
+    await store.appendCheckoutAttempt(matchId, false, true);
+    expect((await logEntries(db, matchId)).map((row) => row.reason)).toEqual([null, null, CHECKOUT_TRIPLE_MISS_REASON]);
+    const at = expect.any(String) as string;
+    const log = await store.loadLog(matchId);
+    expect(log.entries).toEqual([
+      { seq: 1, type: 'checkout_attempt', success: true, tripleMiss: false, createdAt: at },
+      { seq: 2, type: 'checkout_attempt', success: false, tripleMiss: false, createdAt: at },
+      { seq: 3, type: 'checkout_attempt', success: false, tripleMiss: true, createdAt: at },
+    ]);
+    expect((await store.loadLogs([matchId])).get(matchId)).toEqual(log);
+  });
+
+  it.each([
+    ['an unknown reason', { success: 0, reason: 'other' }],
+    ['a successful triple miss', { success: 1, reason: 'triple_miss' }],
+  ])('treats a checkout_attempt with %s as a corrupt log', async (_name, row) => {
+    await db
+      .insertInto('match_events')
+      .values({ match_id: matchId, seq: 1, type: 'checkout_attempt', created_at: '2026-12-01T18:00:00.000Z', ...row })
+      .execute();
+    await expect(store.loadLog(matchId)).rejects.toThrow(/^Corrupt log: checkout_attempt at seq 1 has an invalid reason/);
+    expect((await store.loadLogs([matchId])).get(matchId)).toBeInstanceOf(Error);
   });
 });
 
