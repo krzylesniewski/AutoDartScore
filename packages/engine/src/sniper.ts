@@ -192,8 +192,9 @@ function checkOrder(current: readonly string[], next: readonly string[], locked:
   if (next.length !== current.length) {
     throw invalidOrder(`Sniper ${what} order needs ${current.length} items: ${next.length}`);
   }
-  const sorted = (keys: readonly string[]) => [...keys].sort().join('|');
-  if (new Set(next).size !== next.length || sorted(next) !== sorted(current)) {
+  // Bieżąca lista nie ma powtórzeń, więc ta sama długość, brak powtórzeń i same znane elementy dają permutację.
+  const known = new Set(current);
+  if (new Set(next).size !== next.length || next.some((key) => !known.has(key))) {
     throw invalidOrder(`Sniper ${what} order must be a permutation of the current order`);
   }
   if (next.slice(0, locked).some((key, index) => key !== current[index])) {

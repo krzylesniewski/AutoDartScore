@@ -410,6 +410,13 @@ describe('applySniperReorderPlayers', () => {
     expectEngineError(() => applySniperReorderPlayers(createSniper(trio), order), 'invalid_order');
   });
 
+  it('compares players by id, also when ids contain separators', () => {
+    const state = createSniper({ playerIds: ['a|b', 'c', 'd'], targets: [D20, T19] });
+    expectEngineError(() => applySniperReorderPlayers(state, ['a', 'b|c', 'd']), 'invalid_order');
+    expectEngineError(() => applySniperReorderPlayers(state, ['c', 'a|b', 'a']), 'invalid_order');
+    expect(applySniperReorderPlayers(state, ['d', 'a|b', 'c']).state.playerIds).toEqual(['d', 'a|b', 'c']);
+  });
+
   it('rejects a reorder after the end with match_finished', () => {
     const { state } = replaySniper(duo, [HIT, HIT, HIT, HIT]);
     expect(state.finished).toBe(true);
