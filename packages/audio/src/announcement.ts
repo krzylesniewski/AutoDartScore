@@ -11,7 +11,8 @@ export interface AnnouncementPart {
 
 export interface Announcement {
   // Rodzaj głównego odczytu, czyli pierwszej części.
-  readonly kind: 'score' | 'bust' | 'winner' | 'game_shot' | 'sniper_target' | 'sniper_miss' | 'sniper_hit' | 'sniper_finished';
+  readonly kind:
+    'score' | 'bust' | 'winner' | 'game_shot' | 'sniper_target' | 'sniper_miss' | 'sniper_hit' | 'sniper_finished' | 'checkout_triple_miss';
   readonly parts: readonly [AnnouncementPart, ...AnnouncementPart[]];
 }
 
@@ -67,6 +68,9 @@ export const EVENT_CLIPS: readonly string[] = [
   ...Object.values(ACHIEVEMENT_CLIPS),
 ];
 
+// Nagrania mają tylko głosy ElevenLabs, jak nagrania Snajpera, więc nie ma ich w EVENT_CLIPS, które wczytuje każdy głos.
+export const CHECKOUT_TRIPLE_MISS_CLIPS = ['events/checkout_triple_miss_1.mp3', 'events/checkout_triple_miss_2.mp3'] as const;
+
 function pick<T>(variants: readonly [T, ...T[]], random: () => number): T {
   const index = Math.min(Math.floor(random() * variants.length), variants.length - 1);
   return variants[index] ?? variants[0];
@@ -105,7 +109,8 @@ export interface AnnouncementOptions {
   readonly zeroComments?: boolean;
   // Język tekstów komunikatu. Ścieżki nagrań są te same w każdym języku. Domyślnie polski.
   readonly language?: AnnouncerLanguage;
-  // false oznacza głos bez nagrań Snajpera. Wtedy cały komunikat Snajpera, z liczbą rzutek, czyta syntezator. Domyślnie true.
+  // false oznacza głos bez nagrań, które mają tylko głosy ElevenLabs: Snajpera i potrójnego pudła w treningu checkoutów.
+  // Wtedy te komunikaty, z liczbą rzutek w Snajperze, czyta syntezator. Domyślnie true.
   readonly sniperClips?: boolean;
 }
 
@@ -176,6 +181,7 @@ function sniperAnnouncement(events: readonly DomainEvent[], language: AnnouncerL
 // Nagrania osiągnięć nie mają imienia, więc dwa longest_leg z jednego lega dają jedną część.
 // random zwraca liczbę z [0, 1) i wybiera wariant nagrania.
 // Paczka ze zdarzeniem Snajpera daje komunikat tylko ze zdarzeń Snajpera, bez komentarzy i osiągnięć.
+// Potrójne pudło w treningu checkoutów to jedna część z wylosowanym nagraniem.
 export function announcementFor(
   events: readonly DomainEvent[],
   achievements: readonly AchievementKind[],
@@ -187,6 +193,10 @@ export function announcementFor(
     return sniperAnnouncement(events, language, options.sniperClips ?? true);
   }
   const texts = announcerTexts(language);
+  if (events.some((event) => event.type === 'checkout_triple_miss')) {
+    const clip = options.sniperClips === false ? null : pick(CHECKOUT_TRIPLE_MISS_CLIPS, random);
+    return { kind: 'checkout_triple_miss', parts: [{ text: texts.checkoutTripleMiss, clip }] };
+  }
   const main = mainPart(events, random, language);
   if (!main) {
     return null;

@@ -102,11 +102,11 @@ export function GameScreen({ matchId }: { matchId: string }) {
   const review = state ? reviewTurn(state) : null;
 
   // Jak w enterCheckout: w trakcie komendy widoczny cel jest nieaktualny, więc skrót niczego nie wysyła.
-  function recordAttempt(success: boolean): void {
+  function recordAttempt(success: boolean, tripleMiss = false): void {
     if (busy || !controls.results) {
       return;
     }
-    sendCheckoutAttempt(success);
+    sendCheckoutAttempt(success, tripleMiss);
   }
 
   function skipCheckout(): void {
@@ -425,6 +425,7 @@ export function GameScreen({ matchId }: { matchId: string }) {
                   undoDisabled={!controls.undo}
                   busy={busy}
                   onResult={recordAttempt}
+                  onTripleMiss={() => recordAttempt(false, true)}
                   onSkip={skipCheckout}
                   onUndo={undoAttempt}
                 />

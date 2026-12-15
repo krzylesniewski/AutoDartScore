@@ -27,7 +27,9 @@ export function effectiveCheckoutSteps(log: MatchLog): CheckoutStep[] {
   const steps: CheckoutStep[] = [];
   for (const entry of log.entries) {
     if (entry.type === 'checkout_attempt') {
-      steps.push({ type: 'attempt', success: entry.success });
+      steps.push(
+        entry.tripleMiss ? { type: 'attempt', success: entry.success, tripleMiss: true } : { type: 'attempt', success: entry.success },
+      );
     } else if (entry.type === 'checkout_skipped') {
       steps.push({ type: 'skip' });
     } else if (entry.type === 'checkout_attempt_undone' && steps.pop()?.type !== 'attempt') {

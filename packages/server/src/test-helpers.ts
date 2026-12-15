@@ -101,8 +101,8 @@ export function undo(app: FastifyInstance, matchId: string, payload?: object) {
   return app.inject({ method: 'POST', url: `/matches/${matchId}/undo`, ...(payload && { payload }) });
 }
 
-export function checkoutAttempt(app: FastifyInstance, matchId: string, success: boolean) {
-  return app.inject({ method: 'POST', url: `/matches/${matchId}/checkout-attempts`, payload: { success } });
+export function checkoutAttempt(app: FastifyInstance, matchId: string, success: boolean, extra: object = {}) {
+  return app.inject({ method: 'POST', url: `/matches/${matchId}/checkout-attempts`, payload: { success, ...extra } });
 }
 
 export function checkoutSkip(app: FastifyInstance, matchId: string, payload?: object) {

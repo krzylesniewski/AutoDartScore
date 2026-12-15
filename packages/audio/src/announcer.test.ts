@@ -490,6 +490,35 @@ describe('createAnnouncer with Snajper', () => {
   });
 });
 
+describe('createAnnouncer with checkout practice', () => {
+  const tripleMiss = (eventSeq: number): LiveMessage => ({ type: 'checkout_triple_miss', matchId: MATCH_ID, eventSeq, playerId: 'anna' });
+  let effects: FakeEffectPlayer;
+
+  beforeEach(() => {
+    effects = new FakeEffectPlayer(EFFECT_MS);
+    announcer = createAnnouncer(speaker, effects, firstVariant);
+  });
+
+  it('speaks a triple miss once, without an effect', () => {
+    send([tripleMiss(5), stateUpdated(5)]);
+    expect(speaker.calls).toEqual(['cancel', 'speak:events/checkout_triple_miss_1.mp3|Potrójne pudło']);
+    expect(effects.calls.filter((call) => call.startsWith('play:'))).toEqual([]);
+  });
+
+  it('speaks nothing for a plain attempt or an undo', () => {
+    send([stateUpdated(5)]);
+    send([tripleMiss(6), stateUpdated(6)]);
+    send([stateUpdated(7)]);
+    expect(speaker.calls.filter((call) => call.startsWith('speak:'))).toEqual(['speak:events/checkout_triple_miss_1.mp3|Potrójne pudło']);
+  });
+
+  it('reads the text without a clip when the sniperClips getter returns false', () => {
+    announcer = createAnnouncer(speaker, effects, firstVariant, { sniperClips: () => false });
+    send([tripleMiss(5), stateUpdated(5)]);
+    expect(speaker.calls).toEqual(['cancel', 'speak:|Potrójne pudło']);
+  });
+});
+
 describe('createAnnouncer.announce', () => {
   afterEach(() => {
     vi.useRealTimers();

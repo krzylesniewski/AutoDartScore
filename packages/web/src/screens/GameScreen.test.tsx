@@ -1257,6 +1257,48 @@ describe('checkout practice', () => {
     );
   });
 
+  describe('Potrójne pudło', () => {
+    const missed = checkoutPractice(checkoutSession(checkoutHistory([false]), { target: 100, range: '51-100' }), {
+      id: MATCH_ID,
+      eventSeq: 2,
+    });
+
+    function occurrences(text: string): number {
+      return (document.body.textContent ?? '').split(text).length - 1;
+    }
+
+    it.each([
+      ['a click', () => tap('Potrójne pudło')],
+      ['T', () => fireEvent.keyDown(window, { key: 'T' })],
+      ['t', () => fireEvent.keyDown(window, { key: 't' })],
+    ])('posts a triple miss for %s and lists it as Nie udało się', async (_name, press) => {
+      respond = () => Promise.resolve(json(201, missed));
+      connect(fresh);
+      press();
+      await vi.waitFor(() => expect(attemptBodies()).toEqual([{ success: false, tripleMiss: true, expectedSeq: 1 }]));
+      expect(await screen.findByText('0 z 1 · 0%')).toBeTruthy();
+      const recent = screen.getByRole('region', { name: 'Ostatnie próby' });
+      expect(within(recent).getByText('Nie udało się')).toBeTruthy();
+      expect(within(recent).queryByText(/Potrójne pudło/)).toBeNull();
+      expect(occurrences('Potrójne pudło')).toBe(1);
+      expect(screen.getByRole('button', { name: 'Potrójne pudło' })).toBeTruthy();
+    });
+
+    it('sends nothing while a command is in flight', async () => {
+      const pending: (() => void)[] = [];
+      respond = () => new Promise((resolve) => pending.push(() => resolve(json(201, missed))));
+      connect(fresh);
+      tap('Potrójne pudło');
+      tap('Potrójne pudło');
+      fireEvent.keyDown(window, { key: 'T' });
+      await vi.waitFor(() => expect(calls).toHaveLength(1));
+      pending.shift()?.();
+      await flush();
+      await flush();
+      expect(attemptBodies()).toEqual([{ success: false, tripleMiss: true, expectedSeq: 1 }]);
+    });
+  });
+
   it('sends one request for a double click', async () => {
     const pending: (() => void)[] = [];
     respond = () => new Promise((resolve) => pending.push(() => resolve(json(201, tried))));

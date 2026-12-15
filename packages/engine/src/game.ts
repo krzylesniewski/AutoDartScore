@@ -102,11 +102,11 @@ export function applyGameThrow(game: GameState, hit: Hit): ApplyResult<GameState
   }
 }
 
-export function applyGameCheckoutAttempt(game: GameState, success: boolean): ApplyResult<GameState> {
+export function applyGameCheckoutAttempt(game: GameState, success: boolean, tripleMiss = false): ApplyResult<GameState> {
   if (game.type !== 'practice' || game.practiceMode !== 'checkouts') {
     throw wrongMode('Only checkout practice takes attempts');
   }
-  const { state, events } = applyCheckoutAttempt(game.state, success);
+  const { state, events } = applyCheckoutAttempt(game.state, success, tripleMiss);
   return { state: { ...game, state }, events };
 }
 

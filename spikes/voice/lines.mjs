@@ -120,6 +120,15 @@ export function sniperLinesFor(voice) {
   ];
 }
 
+// Trening checkoutów: dwa warianty potrójnego pudła, losowane w aplikacji.
+export function checkoutLinesFor(voice) {
+  const { texts } = LANGUAGES[languageOf(voice)];
+  return [
+    { file: 'events/checkout_triple_miss_1.mp3', text: `[excited] ${texts.checkoutTripleMiss}!` },
+    { file: 'events/checkout_triple_miss_2.mp3', text: `[laughs] ${texts.checkoutTripleMiss}!` },
+  ];
+}
+
 // Humor po liczbie z pierwszej wersji spike'u. Aplikacja ich nie gra, więc nie wchodzą do zestawu all; tylko po polsku.
 const comments = {
   disappointed: [
@@ -142,15 +151,17 @@ export const commentLines = Object.entries(comments).flatMap(([name, lines]) =>
 // Próbka do odsłuchu przed pełnym generowaniem: po jednej liczbie z każdego nastroju, 180 i bust.
 const SAMPLE = ['scores/7.mp3', 'scores/26.mp3', 'scores/60.mp3', 'scores/100.mp3', 'scores/140.mp3', 'scores/180.mp3', 'events/bust_1.mp3'];
 
-// Zestawy klipów jednego głosu: all to wszystko, co gra aplikacja (172 sumy, 16 zdarzeń i 66 klipów Snajpera),
-// sniper to tylko klipy Snajpera.
+// Zestawy klipów jednego głosu: all to wszystko, co gra aplikacja (172 sumy, 16 zdarzeń, 66 klipów Snajpera
+// i 2 klipy treningu checkoutów), sniper to tylko klipy Snajpera, a checkouts tylko klipy treningu checkoutów.
 export function linesFor(voice, set) {
-  const all = [...scoresFor(voice), ...eventsFor(voice), ...sniperLinesFor(voice)];
+  const all = [...scoresFor(voice), ...eventsFor(voice), ...sniperLinesFor(voice), ...checkoutLinesFor(voice)];
   switch (set) {
     case 'all':
       return all;
     case 'sniper':
       return sniperLinesFor(voice);
+    case 'checkouts':
+      return checkoutLinesFor(voice);
     case 'comments':
       return languageOf(voice) === 'pl' ? commentLines : [];
     default:

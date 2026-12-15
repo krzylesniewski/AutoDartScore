@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import {
+  applyGameCheckoutAttempt,
   applyGameSniperDart,
   applyGameSniperSkip,
   applyGameThrow,
@@ -54,7 +55,7 @@ export interface MatchService {
   create(request: CreateMatchRequest): Promise<MatchSnapshot>;
   get(id: string): Promise<MatchSnapshot>;
   registerThrow(id: string, body: unknown): Promise<{ statusCode: 200 | 201; result: ThrowResult }>;
-  registerCheckoutAttempt(id: string, success: boolean, expectedSeq?: number): Promise<MatchSnapshot>;
+  registerCheckoutAttempt(id: string, success: boolean, tripleMiss: boolean, expectedSeq?: number): Promise<MatchSnapshot>;
   registerCheckoutSkip(id: string, expectedSeq?: number): Promise<MatchSnapshot>;
   registerSniperDart(id: string, hit: boolean, expectedSeq?: number): Promise<MatchSnapshot>;
   registerSniperSkip(id: string, expectedSeq?: number): Promise<MatchSnapshot>;
@@ -346,8 +347,15 @@ export function createMatchService({
     }
   }
 
-  // Próba i pominięcie mają te same warunki: tylko trwający, nieporzucony trening checkoutów.
-  function checkoutCommand(id: string, expectedSeq: number | undefined, append: () => Promise<number>): Promise<MatchSnapshot> {
+  // Próba i pominięcie mają te same warunki: tylko trwający, nieporzucony trening checkoutów. Próbę silnik sprawdza przed
+  // zapisem. Jej zdarzenia (tylko checkout_triple_miss) idą przed state_updated z tym samym eventSeq, a bez zdarzeń
+  // idzie samo state_updated.
+  function checkoutCommand(
+    id: string,
+    expectedSeq: number | undefined,
+    append: () => Promise<number>,
+    apply?: (game: GameState) => ApplyResult<GameState>,
+  ): Promise<MatchSnapshot> {
     return queue(id, async () => {
       const match = await requireMatch(id);
       if (!isCheckouts(match)) {
@@ -362,9 +370,11 @@ export function createMatchService({
       if (abandonment) {
         throw abandoned(id);
       }
-      await append();
+      const newEvents = apply ? apply(replayed.game).events : [];
+      const seq = await append();
       const state = await snapshot(match);
-      publishState(id, state);
+      const meta = { matchId: id, eventSeq: seq };
+      hub.publish(id, [...newEvents.map((event): LiveMessage => ({ ...event, ...meta })), { type: 'state_updated', ...meta, state }]);
       return state;
     });
   }
@@ -628,8 +638,13 @@ export function createMatchService({
       });
     },
 
-    registerCheckoutAttempt(id, success, expectedSeq) {
-      return checkoutCommand(id, expectedSeq, () => store.appendCheckoutAttempt(id, success));
+    registerCheckoutAttempt(id, success, tripleMiss, expectedSeq) {
+      return checkoutCommand(
+        id,
+        expectedSeq,
+        () => store.appendCheckoutAttempt(id, success, tripleMiss),
+        (game) => applyGameCheckoutAttempt(game, success, tripleMiss),
+      );
     },
 
     registerCheckoutSkip(id, expectedSeq) {

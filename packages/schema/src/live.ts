@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   Bust,
   CasualFinished,
+  CheckoutTripleMiss,
   LegWon,
   MatchWon,
   PlayerFinished,
@@ -77,6 +78,7 @@ export const LiveMessage = z.discriminatedUnion('type', [
   SniperHit.extend(meta),
   SniperSkipped.extend(meta),
   SniperFinished.extend(meta),
+  CheckoutTripleMiss.extend(meta),
   Achievement,
 ]);
 export type LiveMessage = z.infer<typeof LiveMessage>;

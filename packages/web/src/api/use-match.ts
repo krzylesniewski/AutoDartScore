@@ -107,7 +107,7 @@ export interface UseMatch {
   sendAbandon(playerId: string, reason: string | null): void;
   sendResume(): void;
   sendEndPractice(): void;
-  sendCheckoutAttempt(success: boolean): void;
+  sendCheckoutAttempt(success: boolean, tripleMiss?: boolean): void;
   sendCheckoutSkip(): void;
   sendSniperDart(hit: boolean): void;
   sendSniperSkip(): void;
@@ -469,11 +469,11 @@ export function useMatch(matchId: string, onLiveMessage?: (message: LiveMessage)
   }, [matchId, sendConfirmed]);
 
   const sendCheckoutAttempt = useCallback(
-    (success: boolean) => {
+    (success: boolean, tripleMiss = false) => {
       const expectedSeq = stateRef.current?.eventSeq;
       enqueue(async () => {
         try {
-          const state = await postCheckoutAttempt(matchId, success, expectedSeq);
+          const state = await postCheckoutAttempt(matchId, success, tripleMiss, expectedSeq);
           setErrorCode(null);
           acceptState(state);
         } catch (caught) {

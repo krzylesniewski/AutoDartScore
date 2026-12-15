@@ -104,6 +104,13 @@ export const SniperFinished = z.object({
 });
 export type SniperFinished = z.infer<typeof SniperFinished>;
 
+// Trening checkoutów: trzy rzutki obok celu. Tylko dla odczytu głosowego, stan liczy to jak zwykłe pudło.
+export const CheckoutTripleMiss = z.object({
+  type: z.literal('checkout_triple_miss'),
+  playerId: PlayerId,
+});
+export type CheckoutTripleMiss = z.infer<typeof CheckoutTripleMiss>;
+
 export const DomainEvent = z.discriminatedUnion('type', [
   TurnCompleted,
   Bust,
@@ -116,5 +123,6 @@ export const DomainEvent = z.discriminatedUnion('type', [
   SniperHit,
   SniperSkipped,
   SniperFinished,
+  CheckoutTripleMiss,
 ]);
 export type DomainEvent = z.infer<typeof DomainEvent>;
