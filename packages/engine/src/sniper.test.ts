@@ -2,10 +2,14 @@ import type { DomainEvent, SniperTarget } from '@autoscore/schema';
 import { describe, expect, it } from 'vitest';
 import {
   applySniperDart,
+  applySniperReorderPlayers,
+  applySniperReorderTargets,
   applySniperSkip,
   createSniper,
   EngineError,
   replaySniper,
+  sniperMovablePlayers,
+  sniperMovableTargets,
   sniperRanking,
   type SniperConfig,
   type SniperState,
@@ -15,6 +19,7 @@ import {
 const D20: SniperTarget = { segment: 20, multiplier: 2 };
 const T19: SniperTarget = { segment: 19, multiplier: 3 };
 const BULL: SniperTarget = { segment: 25, multiplier: 2 };
+const S5: SniperTarget = { segment: 5, multiplier: 1 };
 
 const solo: SniperConfig = { playerIds: ['anna'], targets: [D20, T19] };
 const duo: SniperConfig = { playerIds: ['anna', 'bartek'], targets: [D20, T19] };
@@ -36,11 +41,24 @@ function expectEngineError(fn: () => unknown, code: EngineError['code']) {
   throw new Error(`Expected EngineError ${code}`);
 }
 
+function applyStep(state: SniperState, step: SniperStep) {
+  switch (step.type) {
+    case 'dart':
+      return applySniperDart(state, step.hit);
+    case 'skip':
+      return applySniperSkip(state);
+    case 'reorder_players':
+      return applySniperReorderPlayers(state, step.playerIds);
+    case 'reorder_targets':
+      return applySniperReorderTargets(state, step.targets);
+  }
+}
+
 function stepAll(state: SniperState, steps: readonly SniperStep[]) {
   let current = state;
   const events: DomainEvent[] = [];
   for (const step of steps) {
-    const result = step.type === 'dart' ? applySniperDart(current, step.hit) : applySniperSkip(current);
+    const result = applyStep(current, step);
     current = result.state;
     events.push(...result.events);
   }
@@ -60,6 +78,8 @@ describe('createSniper', () => {
   it('starts in the first field with the first player', () => {
     expect(createSniper(duo)).toEqual({
       config: duo,
+      playerIds: ['anna', 'bartek'],
+      targets: [D20, T19],
       targetIndex: 0,
       playerIndex: 0,
       currentDarts: 0,
@@ -184,6 +204,8 @@ describe('full games', () => {
     const { state, events } = replaySniper(solo, [...hitAfter(2), ...hitAfter(0)]);
     expect(state).toEqual({
       config: solo,
+      playerIds: ['anna'],
+      targets: [D20, T19],
       targetIndex: 1,
       playerIndex: 0,
       currentDarts: 0,
@@ -302,7 +324,7 @@ describe('sniperRanking', () => {
   });
 
   it('ranks unfinished results, counting a missing player as nothing yet', () => {
-    expect(sniperRanking(duo, [[{ hit: true, darts: 2 }]])).toEqual([
+    expect(sniperRanking(duo.playerIds, [[{ hit: true, darts: 2 }]])).toEqual([
       { playerId: 'anna', place: 1, targetsHit: 1, darts: 2 },
       { playerId: 'bartek', place: 2, targetsHit: 0, darts: 0 },
     ]);
@@ -327,5 +349,224 @@ describe('replaySniper', () => {
 
   it('rejects a bad config', () => {
     expectEngineError(() => replaySniper({ playerIds: ['anna'], targets: [D20] }, []), 'invalid_config');
+  });
+});
+
+const players = (playerIds: string[]): SniperStep => ({ type: 'reorder_players', playerIds });
+const targets = (list: SniperTarget[]): SniperStep => ({ type: 'reorder_targets', targets: list });
+
+describe('applySniperReorderPlayers', () => {
+  it('lets every player move before anyone throws in the field', () => {
+    const { state, events } = applySniperReorderPlayers(createSniper(trio), ['celina', 'anna', 'bartek']);
+    expect(events).toEqual([]);
+    expect(state).toMatchObject({ playerIds: ['celina', 'anna', 'bartek'], playerIndex: 0, results: [[], [], []] });
+    expect(state.config).toBe(trio);
+    expect(applySniperDart(state, true).events).toEqual([{ type: 'sniper_hit', playerId: 'celina', targetIndex: 0, darts: 1 }]);
+  });
+
+  it('lets every player move at the start of a later field', () => {
+    const { state } = stepAll(createSniper(trio), [HIT, ...hitAfter(1), SKIP, players(['bartek', 'celina', 'anna'])]);
+    expect(state).toMatchObject({ targetIndex: 1, playerIndex: 0, playerIds: ['bartek', 'celina', 'anna'] });
+    expect(state.results).toEqual([[{ hit: true, darts: 2 }], [{ hit: false, darts: 0 }], [{ hit: true, darts: 1 }]]);
+  });
+
+  it('mid-field moves only the players after the current one and the current one with 0 darts', () => {
+    const start = stepAll(createSniper(four), [HIT]).state;
+    expect(start.playerIndex).toBe(1);
+    const { state, events } = applySniperReorderPlayers(start, ['anna', 'darek', 'bartek', 'celina']);
+    expect(events).toEqual([]);
+    expect(state).toMatchObject({ playerIndex: 1, currentDarts: 0, playerIds: ['anna', 'darek', 'bartek', 'celina'] });
+    expect(applySniperDart(state, false).events).toEqual([{ type: 'sniper_missed', playerId: 'darek', targetIndex: 0, darts: 1 }]);
+  });
+
+  it('keeps currentDarts and lets players after a thrower with misses move', () => {
+    const start = stepAll(createSniper(trio), [MISS, MISS]).state;
+    const { state, events } = applySniperReorderPlayers(start, ['anna', 'celina', 'bartek']);
+    expect(events).toEqual([]);
+    expect(state).toMatchObject({ playerIndex: 0, currentDarts: 2, playerIds: ['anna', 'celina', 'bartek'] });
+    const next = stepAll(state, [HIT, HIT]);
+    expect(next.events.map((event) => (event.type === 'sniper_hit' ? [event.playerId, event.darts] : null))).toEqual([
+      ['anna', 3],
+      ['celina', 1],
+    ]);
+  });
+
+  it('rejects moving a player who already threw in the field, also with misses only', () => {
+    expectEngineError(() => stepAll(createSniper(trio), [HIT, players(['bartek', 'anna', 'celina'])]), 'invalid_order');
+    expectEngineError(() => stepAll(createSniper(trio), [MISS, players(['bartek', 'anna', 'celina'])]), 'invalid_order');
+  });
+
+  it('rejects moving a player who skipped with 0 darts', () => {
+    expectEngineError(() => stepAll(createSniper(trio), [SKIP, players(['bartek', 'anna', 'celina'])]), 'invalid_order');
+  });
+
+  it.each<[string, string[]]>([
+    ['an unknown player', ['anna', 'bartek', 'zenon']],
+    ['a duplicate player', ['anna', 'anna', 'bartek']],
+    ['too few players', ['bartek', 'anna']],
+    ['too many players', ['celina', 'bartek', 'anna', 'darek']],
+    ['the unchanged order', ['anna', 'bartek', 'celina']],
+  ])('rejects %s', (_name, order) => {
+    expectEngineError(() => applySniperReorderPlayers(createSniper(trio), order), 'invalid_order');
+  });
+
+  it('compares players by id, also when ids contain separators', () => {
+    const state = createSniper({ playerIds: ['a|b', 'c', 'd'], targets: [D20, T19] });
+    expectEngineError(() => applySniperReorderPlayers(state, ['a', 'b|c', 'd']), 'invalid_order');
+    expectEngineError(() => applySniperReorderPlayers(state, ['c', 'a|b', 'a']), 'invalid_order');
+    expect(applySniperReorderPlayers(state, ['d', 'a|b', 'c']).state.playerIds).toEqual(['d', 'a|b', 'c']);
+  });
+
+  it('rejects a reorder after the end with match_finished', () => {
+    const { state } = replaySniper(duo, [HIT, HIT, HIT, HIT]);
+    expect(state.finished).toBe(true);
+    expectEngineError(() => applySniperReorderPlayers(state, ['bartek', 'anna']), 'match_finished');
+  });
+
+  it('keeps the new order in every later field', () => {
+    const steps = [HIT, players(['anna', 'celina', 'bartek']), ...Array<SniperStep>(5).fill(HIT)];
+    const { events, state } = replaySniper(trio, steps);
+    const closers = events.flatMap((event) => (event.type === 'sniper_hit' ? [[event.targetIndex, event.playerId]] : []));
+    expect(closers).toEqual([
+      [0, 'anna'],
+      [0, 'celina'],
+      [0, 'bartek'],
+      [1, 'anna'],
+      [1, 'celina'],
+      [1, 'bartek'],
+    ]);
+    expect(state.finished).toBe(true);
+  });
+
+  it('ranks tied players in the current order', () => {
+    const steps = [...hitAfter(2), players(['anna', 'celina', 'bartek']), HIT, HIT, HIT, HIT, HIT];
+    const { state } = replaySniper(trio, steps);
+    expect(state.ranking).toEqual([
+      { playerId: 'celina', place: 1, targetsHit: 2, darts: 2 },
+      { playerId: 'bartek', place: 1, targetsHit: 2, darts: 2 },
+      { playerId: 'anna', place: 3, targetsHit: 2, darts: 4 },
+    ]);
+  });
+});
+
+describe('applySniperReorderTargets', () => {
+  it('moves later fields without an event', () => {
+    const start = stepAll(createSniper({ playerIds: ['anna'], targets: [D20, T19, BULL, S5] }), [HIT]).state;
+    expect(start.targetIndex).toBe(1);
+    const { state, events } = applySniperReorderTargets(start, [D20, T19, S5, BULL]);
+    expect(events).toEqual([]);
+    expect(state.targets).toEqual([D20, T19, S5, BULL]);
+    expect(state.config.targets).toEqual([D20, T19, BULL, S5]);
+  });
+
+  it('announces a new current field at targetIndex above 0', () => {
+    const start = stepAll(createSniper({ playerIds: ['anna', 'bartek'], targets: [D20, T19, BULL] }), [HIT, HIT]).state;
+    const { state, events } = applySniperReorderTargets(start, [D20, BULL, T19]);
+    expect(events).toEqual([{ type: 'sniper_target_started', targetIndex: 1, target: BULL }]);
+    expect(state).toMatchObject({ targetIndex: 1, playerIndex: 0 });
+    expect(applySniperDart(state, true).events).toEqual([{ type: 'sniper_hit', playerId: 'anna', targetIndex: 1, darts: 1 }]);
+  });
+
+  it('does not announce the first field when nobody threw in the game', () => {
+    const { state, events } = applySniperReorderTargets(createSniper(duo), [T19, D20]);
+    expect(events).toEqual([]);
+    expect(state.targets).toEqual([T19, D20]);
+    expect(replaySniper(duo, [targets([T19, D20])]).events).toEqual([{ type: 'sniper_target_started', targetIndex: 0, target: D20 }]);
+  });
+
+  it('announces the next field from the new order when the current one ends', () => {
+    const { events } = stepAll(createSniper({ playerIds: ['anna'], targets: [D20, T19, BULL] }), [targets([D20, BULL, T19]), HIT]);
+    expect(events.at(-1)).toEqual({ type: 'sniper_target_started', targetIndex: 1, target: BULL });
+  });
+
+  it('rejects moving a played field', () => {
+    const start = stepAll(createSniper({ playerIds: ['anna'], targets: [D20, T19, BULL] }), [HIT]).state;
+    expectEngineError(() => applySniperReorderTargets(start, [T19, D20, BULL]), 'invalid_order');
+  });
+
+  it('rejects moving the current field after a dart', () => {
+    const start = stepAll(createSniper({ playerIds: ['anna', 'bartek'], targets: [D20, T19, BULL] }), [MISS]).state;
+    expectEngineError(() => applySniperReorderTargets(start, [T19, D20, BULL]), 'invalid_order');
+    expect(applySniperReorderTargets(start, [D20, BULL, T19]).state.targets).toEqual([D20, BULL, T19]);
+  });
+
+  it('rejects moving the current field after a 0-dart skip', () => {
+    const start = stepAll(createSniper({ playerIds: ['anna', 'bartek'], targets: [D20, T19, BULL] }), [SKIP]).state;
+    expect(start).toMatchObject({ playerIndex: 1, currentDarts: 0 });
+    expectEngineError(() => applySniperReorderTargets(start, [T19, D20, BULL]), 'invalid_order');
+  });
+
+  it.each<[string, SniperTarget[]]>([
+    ['an unknown field', [D20, BULL]],
+    ['a duplicate field', [D20, D20]],
+    ['too few fields', [T19]],
+    ['too many fields', [T19, D20, BULL]],
+    ['the unchanged order', [D20, T19]],
+  ])('rejects %s', (_name, order) => {
+    expectEngineError(() => applySniperReorderTargets(createSniper(duo), order), 'invalid_order');
+  });
+
+  it('rejects a reorder after the end with match_finished', () => {
+    const { state } = replaySniper(solo, [HIT, HIT]);
+    expectEngineError(() => applySniperReorderTargets(state, [T19, D20]), 'match_finished');
+  });
+});
+
+describe('sniperMovablePlayers and sniperMovableTargets', () => {
+  const config: SniperConfig = { playerIds: ['anna', 'bartek', 'celina'], targets: [D20, T19, BULL] };
+  const movable = (steps: SniperStep[]) => {
+    const { state } = replaySniper(config, steps);
+    return { players: sniperMovablePlayers(state), targets: sniperMovableTargets(state) };
+  };
+
+  it.each<[string, SniperStep[], boolean[], boolean[]]>([
+    ['the start', [], [true, true, true], [true, true, true]],
+    ['a miss of the first player', [MISS], [false, true, true], [false, true, true]],
+    ['a hit of the first player', [HIT], [false, true, true], [false, true, true]],
+    ['a 0-dart skip of the first player', [SKIP], [false, true, true], [false, true, true]],
+    ['a miss of the second player', [HIT, MISS], [false, false, true], [false, true, true]],
+    ['the start of the second field', [HIT, HIT, HIT], [true, true, true], [false, true, true]],
+    ['a dart in the second field', [HIT, HIT, HIT, MISS], [false, true, true], [false, false, true]],
+    ['the start of the last field', [...Array<SniperStep>(6).fill(HIT)], [true, true, true], [false, false, true]],
+    ['the end', [...Array<SniperStep>(9).fill(HIT)], [false, false, false], [false, false, false]],
+  ])('after %s', (_name, steps, expectedPlayers, expectedTargets) => {
+    expect(movable(steps)).toEqual({ players: expectedPlayers, targets: expectedTargets });
+  });
+
+  it('follow the current order after a reorder', () => {
+    const { state } = replaySniper(config, [HIT, players(['anna', 'celina', 'bartek']), targets([D20, BULL, T19])]);
+    expect(state.playerIds).toEqual(['anna', 'celina', 'bartek']);
+    expect(sniperMovablePlayers(state)).toEqual([false, true, true]);
+    expect(sniperMovableTargets(state)).toEqual([false, true, true]);
+  });
+});
+
+describe('replaySniper with reorders', () => {
+  it('gives the same state and events as applying the steps one by one', () => {
+    const config: SniperConfig = { playerIds: ['anna', 'bartek', 'celina'], targets: [D20, T19, BULL] };
+    const steps = [
+      players(['bartek', 'anna', 'celina']),
+      MISS,
+      HIT,
+      players(['bartek', 'celina', 'anna']),
+      SKIP,
+      HIT,
+      targets([D20, BULL, T19]),
+      HIT,
+      players(['bartek', 'anna', 'celina']),
+      ...Array<SniperStep>(5).fill(HIT),
+    ];
+    const replayed = replaySniper(config, steps);
+    const applied = stepAll(createSniper(config), steps);
+    expect(replayed.state).toEqual(applied.state);
+    expect(replayed.events).toEqual([{ type: 'sniper_target_started', targetIndex: 0, target: D20 }, ...applied.events]);
+    expect(replayed.state.finished).toBe(true);
+    expect(replayed.state.targets).toEqual([D20, BULL, T19]);
+    expect(replayed.events.filter((event) => event.type === 'sniper_target_started')).toEqual([
+      { type: 'sniper_target_started', targetIndex: 0, target: D20 },
+      { type: 'sniper_target_started', targetIndex: 1, target: T19 },
+      { type: 'sniper_target_started', targetIndex: 1, target: BULL },
+      { type: 'sniper_target_started', targetIndex: 2, target: T19 },
+    ]);
   });
 });

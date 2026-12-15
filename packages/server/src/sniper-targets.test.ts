@@ -1,6 +1,6 @@
 import type { SniperTarget } from '@autoscore/schema';
 import { describe, expect, it } from 'vitest';
-import { formatSniperTargets, parseSniperTargets } from './sniper-targets.js';
+import { formatSniperTargets, parseSniperTargetLabels, parseSniperTargets } from './sniper-targets.js';
 
 const ALL_TARGETS: SniperTarget[] = [
   ...[1, 2, 3].flatMap((multiplier) => Array.from({ length: 20 }, (_, index) => ({ segment: index + 1, multiplier }) as SniperTarget)),
@@ -17,6 +17,17 @@ describe('formatSniperTargets', () => {
       { segment: 25, multiplier: 2 },
     ];
     expect(formatSniperTargets(targets)).toBe('D20,D6,25,Bull');
+  });
+});
+
+describe('parseSniperTargetLabels', () => {
+  it('reads back the same targets as parseSniperTargets', () => {
+    const text = formatSniperTargets(ALL_TARGETS);
+    expect(parseSniperTargetLabels(text)).toEqual(parseSniperTargets(text, 'm1'));
+  });
+
+  it.each(['', 'S1,,D20', 'S1,D07', 'D20,T25', 'Bull,'])('gives null for %j', (text) => {
+    expect(parseSniperTargetLabels(text)).toBeNull();
   });
 });
 

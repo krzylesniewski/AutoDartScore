@@ -184,8 +184,9 @@ export function checkoutPractice(session: CheckoutSession = checkoutSession(), o
 }
 
 // Snajper dwóch graczy na D20 i Bull przed pierwszą rzutką. Gracze p1 i p2 jak w snapshot().
+// Flagi ruchomości bez nadpisania mają długość list po nadpisaniu, żeby przeszły walidację schematu.
 export function sniperSession(overrides: Partial<SniperSession> = {}): SniperSession {
-  return {
+  const session = {
     targets: [
       { segment: 20, multiplier: 2 },
       { segment: 25, multiplier: 2 },
@@ -198,6 +199,11 @@ export function sniperSession(overrides: Partial<SniperSession> = {}): SniperSes
     ],
     ranking: [],
     ...overrides,
+  } satisfies Partial<SniperSession>;
+  return {
+    ...session,
+    movablePlayers: session.movablePlayers ?? session.players.map(() => false),
+    movableTargets: session.movableTargets ?? session.targets.map(() => false),
   };
 }
 

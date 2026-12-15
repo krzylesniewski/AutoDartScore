@@ -353,6 +353,12 @@ const migrations: Record<string, Migration> = {
       await db.schema.alterTable('matches').addColumn('sniper_targets', 'text').execute();
     },
   },
+  // Zmieniona w trakcie gry kolejność graczy albo pól Snajpera. matches.sniper_targets zostaje kolejnością startową.
+  '0016_sniper_order': {
+    async up(db: Kysely<unknown>) {
+      await db.schema.alterTable('match_events').addColumn('sniper_order', 'text').execute();
+    },
+  },
 };
 
 const provider: MigrationProvider = {

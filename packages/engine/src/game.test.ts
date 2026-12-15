@@ -4,6 +4,8 @@ import {
   applyGameCheckoutAttempt,
   applyGameCheckoutSkip,
   applyGameSniperDart,
+  applyGameSniperReorderPlayers,
+  applyGameSniperReorderTargets,
   applyGameSniperSkip,
   applyGameThrow,
   checkoutTarget,
@@ -284,6 +286,33 @@ describe('applyGameSniperDart and applyGameSniperSkip', () => {
   it('do not let checkout attempts and skips into sniper practice', () => {
     expectEngineError(() => applyGameCheckoutAttempt(createGame(sniperConfig), true), 'wrong_mode');
     expectEngineError(() => applyGameCheckoutSkip(createGame(sniperConfig)), 'wrong_mode');
+  });
+});
+
+describe('applyGameSniperReorderPlayers and applyGameSniperReorderTargets', () => {
+  it('keep the sniper wrapper and match the replay', () => {
+    const playerIds = [...sniperConfig.playerIds].reverse();
+    const targets = [...sniperConfig.targets].reverse();
+    const players = applyGameSniperReorderPlayers(createGame(sniperConfig), playerIds);
+    expect(players.events).toEqual([]);
+    const reordered = applyGameSniperReorderTargets(players.state, targets);
+    expect(reordered.state).toMatchObject({ type: 'practice', practiceMode: 'sniper', state: { playerIds, targets } });
+    const steps: SniperStep[] = [
+      { type: 'reorder_players', playerIds },
+      { type: 'reorder_targets', targets },
+    ];
+    expect(reordered.state).toEqual(replayGame(sniperConfig, [], [], steps).state);
+  });
+
+  it.each([
+    ['match', matchConfig],
+    ['casual', casualConfig],
+    ['solo_501', solo501Config],
+    ['free_run', freeRunConfig],
+    ['checkouts', checkoutsConfig],
+  ])('reject a reorder in %s', (_name, config: GameConfig) => {
+    expectEngineError(() => applyGameSniperReorderPlayers(createGame(config), ['anna']), 'wrong_mode');
+    expectEngineError(() => applyGameSniperReorderTargets(createGame(config), [{ segment: 20, multiplier: 2 }]), 'wrong_mode');
   });
 });
 

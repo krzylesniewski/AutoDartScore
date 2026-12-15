@@ -62,6 +62,7 @@ export function unauthorized(): HttpError {
 const engineStatus = {
   invalid_hit: [400, 'invalid_request'],
   invalid_config: [400, 'invalid_config'],
+  invalid_order: [409, 'invalid_order'],
   match_finished: [409, 'match_finished'],
   wrong_mode: [409, 'wrong_mode'],
   turn_pending: [409, 'turn_pending'],

@@ -14,6 +14,7 @@ import {
   type MatchType,
   type Player,
   type PracticeMode,
+  type SniperTarget,
   type ThrowRecord,
   type UpdatePlayerRequest,
 } from '@autoscore/schema';
@@ -28,6 +29,7 @@ import type {
   TournamentsTable,
 } from '../db/database.js';
 import { playerNameTaken } from '../errors.js';
+import { formatSniperTargets, parseSniperTargetLabels } from '../sniper-targets.js';
 import { defaultPlayerColor } from './player-color.js';
 import { normalizePlayerName } from './player-name.js';
 
@@ -106,6 +108,18 @@ export type LogEntry =
   | { readonly seq: number; readonly type: 'sniper_skipped' | 'sniper_step_undone'; readonly createdAt: string }
   | {
       readonly seq: number;
+      readonly type: 'sniper_players_reordered';
+      readonly playerIds: readonly string[];
+      readonly createdAt: string;
+    }
+  | {
+      readonly seq: number;
+      readonly type: 'sniper_targets_reordered';
+      readonly targets: readonly SniperTarget[];
+      readonly createdAt: string;
+    }
+  | {
+      readonly seq: number;
       readonly type: 'throw_flagged';
       readonly throwId: string;
       readonly reason: ReviewReason;
@@ -128,6 +142,8 @@ export interface ThrowFlag {
 
 // Trafienie albo pudło w bieżące pole, a przy niepewnym odczycie oznaczenie do weryfikacji.
 export type SniperHitOutcome = { readonly success: boolean } | { readonly flag: ThrowFlag };
+
+export type SniperOrder = { readonly playerIds: readonly string[] } | { readonly targets: readonly SniperTarget[] };
 
 export interface MatchLog {
   readonly entries: readonly LogEntry[];
@@ -182,6 +198,7 @@ export interface Store {
   appendSniperDart(matchId: string, hit: boolean): Promise<number>;
   appendSniperSkip(matchId: string): Promise<number>;
   appendSniperUndo(matchId: string): Promise<number>;
+  appendSniperOrder(matchId: string, order: SniperOrder): Promise<number>;
   // Trafienie kamery w Snajperze: wiersz throws i w tej samej transakcji sniper_dart albo oznaczenie, bez wpisu throw.
   appendSniperHit(hit: NewThrow, outcome: SniperHitOutcome): Promise<{ throw: ThrowRecord; seq: number }>;
   // throw_verified i sniper_dart tej samej rzutki w jednej transakcji. Zwraca seq wpisu sniper_dart.
@@ -396,7 +413,19 @@ function throwRow(hit: NewThrow, receivedAt: string): Selectable<ThrowsTable> {
 // Potrójne pudło w treningu checkoutów to zwykły wpis checkout_attempt z success 0 i tym powodem, bez migracji.
 export const CHECKOUT_TRIPLE_MISS_REASON = 'triple_miss';
 
-const LOG_COLUMNS = ['seq', 'type', 'throw_id', 'player_id', 'reason', 'success', 'segment', 'multiplier', 'actor', 'created_at'] as const;
+const LOG_COLUMNS = [
+  'seq',
+  'type',
+  'throw_id',
+  'player_id',
+  'reason',
+  'success',
+  'segment',
+  'multiplier',
+  'actor',
+  'sniper_order',
+  'created_at',
+] as const;
 
 type LogRow = Pick<Selectable<MatchEventsTable>, (typeof LOG_COLUMNS)[number]>;
 
@@ -413,6 +442,19 @@ function logActor(row: LogRow): ReviewActor {
     throw new Error(`Corrupt log: ${row.type} at seq ${row.seq} has an invalid actor`);
   }
   return parsed.data;
+}
+
+function logSniperOrder<T>(row: LogRow, parse: (text: string) => T | null): T {
+  const parsed = row.sniper_order ? parse(row.sniper_order) : null;
+  if (parsed === null) {
+    throw new Error(`Corrupt log: ${row.type} at seq ${row.seq} has an invalid sniper_order`);
+  }
+  return parsed;
+}
+
+function parsePlayerOrder(text: string): string[] | null {
+  const ids = text.split(',');
+  return ids.every((id) => id !== '') ? ids : null;
 }
 
 function toLogEntry(row: LogRow): LogEntry {
@@ -461,6 +503,10 @@ function toLogEntry(row: LogRow): LogEntry {
         throw new Error(`Corrupt log: sniper_dart at seq ${seq} has no success`);
       }
       return { seq, type, hit: row.success === 1, throwId: row.throw_id, createdAt };
+    case 'sniper_players_reordered':
+      return { seq, type, playerIds: logSniperOrder(row, parsePlayerOrder), createdAt };
+    case 'sniper_targets_reordered':
+      return { seq, type, targets: logSniperOrder(row, parseSniperTargetLabels), createdAt };
   }
 }
 
@@ -648,7 +694,7 @@ export function createStore(db: Kysely<Database>): Store {
     matchId: string,
     entry: Pick<
       Insertable<MatchEventsTable>,
-      'type' | 'throw_id' | 'player_id' | 'reason' | 'success' | 'segment' | 'multiplier' | 'actor'
+      'type' | 'throw_id' | 'player_id' | 'reason' | 'success' | 'segment' | 'multiplier' | 'actor' | 'sniper_order'
     >,
   ): Promise<number> {
     return db.transaction().execute(async (trx) => {
@@ -992,6 +1038,12 @@ export function createStore(db: Kysely<Database>): Store {
 
     appendSniperUndo(matchId) {
       return appendLifecycle(matchId, { type: 'sniper_step_undone' });
+    },
+
+    appendSniperOrder(matchId, order) {
+      return 'playerIds' in order
+        ? appendLifecycle(matchId, { type: 'sniper_players_reordered', sniper_order: order.playerIds.join(',') })
+        : appendLifecycle(matchId, { type: 'sniper_targets_reordered', sniper_order: formatSniperTargets(order.targets) });
     },
 
     // Wiersz throws przed wpisem, bo match_events.throw_id na niego wskazuje.

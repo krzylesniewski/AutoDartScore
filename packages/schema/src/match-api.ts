@@ -176,7 +176,7 @@ export const MatchSnapshot = z.object({
   finishedAt: z.iso.datetime().nullable(), // czas wpisu w logu, który zakończył grę: rzutki, weryfikacji albo kroku Snajpera
   editableUntil: z.iso.datetime().nullable(), // do tej chwili da się cofnąć rzutkę w zakończonej grze
   round: z.int().min(1).nullable(), // kolejka rzucającego w bieżącym legu. null po końcu gry i w Free run
-  startedAt: z.iso.datetime().nullable(), // receivedAt pierwszej liczonej rzutki gry. W Snajperze createdAt pierwszego kroku
+  startedAt: z.iso.datetime().nullable(), // receivedAt pierwszej liczonej rzutki gry. W Snajperze createdAt pierwszego kroku, który się liczy i nie jest zmianą kolejności
   legStartedAt: z.iso.datetime().nullable(), // receivedAt pierwszej liczonej rzutki bieżącego lega. W Free run i Snajperze równe startedAt
   pausedMs: z.int().min(0), // zamknięte przerwy (porzucenie do wznowienia) od startedAt
   legPausedMs: z.int().min(0), // zamknięte przerwy od legStartedAt
@@ -186,7 +186,7 @@ export const MatchSnapshot = z.object({
   turnIndex: z.int().min(0),
   currentDarts: z.array(Hit).max(DARTS_PER_TURN - 1),
   legTurns: z.array(LegTurn), // zamknięte tury bieżącego lega w kolejności rzutów. Otwarta tura jest w currentDarts
-  players: z.array(MatchSnapshotPlayer).min(1).max(4), // w kolejności playerIds z żądania utworzenia
+  players: z.array(MatchSnapshotPlayer).min(1).max(4), // w kolejności playerIds z żądania utworzenia, w Snajperze w bieżącej kolejności rzutów
   winnerId: PlayerId.nullable(),
   placements: z.array(Placement),
   freeRun: z
@@ -271,6 +271,23 @@ export const SniperDartRequest = z.object({
   expectedSeq: ExpectedSeq.optional(),
 });
 export type SniperDartRequest = z.infer<typeof SniperDartRequest>;
+
+// Nowa kolejność graczy albo pól Snajpera, dokładnie jedno z dwóch.
+export const SniperOrderRequest = z
+  .object({
+    playerIds: z.array(PlayerId).min(1).max(MAX_SNIPER_PLAYERS).refine(distinct, distinctPlayers).optional(),
+    targets: z
+      .array(SniperTarget)
+      .min(MIN_SNIPER_TARGETS)
+      .max(MAX_SNIPER_TARGETS)
+      .refine(distinctTargets, { message: 'Sniper targets must be distinct' })
+      .optional(),
+    expectedSeq: ExpectedSeq.optional(),
+  })
+  .refine(({ playerIds, targets }) => (playerIds === undefined) !== (targets === undefined), {
+    message: 'Give either playerIds or targets',
+  });
+export type SniperOrderRequest = z.infer<typeof SniperOrderRequest>;
 
 export const ThrowResult = z.object({
   throw: ThrowRecord,

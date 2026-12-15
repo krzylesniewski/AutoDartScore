@@ -20,6 +20,7 @@ import {
   ReviewQueue,
   ReviewResult,
   SniperDartRequest,
+  SniperOrderRequest,
   STALE_STATE,
   StaleStateError,
   StartingScore,
@@ -380,6 +381,38 @@ describe('SniperDartRequest', () => {
   });
 });
 
+describe('SniperOrderRequest', () => {
+  const targets = [
+    { segment: 20, multiplier: 2 },
+    { segment: 25, multiplier: 2 },
+  ];
+
+  it('accepts a player order', () => {
+    expect(SniperOrderRequest.parse({ playerIds: ['p2', 'p1'] })).toEqual({ playerIds: ['p2', 'p1'] });
+    expect(SniperOrderRequest.parse({ playerIds: ['p2', 'p1'], expectedSeq: 4 })).toEqual({ playerIds: ['p2', 'p1'], expectedSeq: 4 });
+  });
+
+  it('accepts a target order', () => {
+    expect(SniperOrderRequest.parse({ targets, expectedSeq: 0 })).toEqual({ targets, expectedSeq: 0 });
+  });
+
+  it.each([
+    ['both lists', { playerIds: ['p1', 'p2'], targets }],
+    ['neither list', {}],
+    ['only expectedSeq', { expectedSeq: 3 }],
+    ['duplicate players', { playerIds: ['p1', 'p1'] }],
+    ['duplicate targets', { targets: [targets[0], targets[0]] }],
+    ['25 x 3', { targets: [targets[0], { segment: 25, multiplier: 3 }] }],
+    ['no players', { playerIds: [] }],
+    ['5 players', { playerIds: ['p1', 'p2', 'p3', 'p4', 'p5'] }],
+    ['1 target', { targets: [targets[0]] }],
+    ['7 targets', { targets: [1, 2, 3, 4, 5, 6, 7].map((segment) => ({ segment, multiplier: 1 })) }],
+    ['a negative expectedSeq', { playerIds: ['p2', 'p1'], expectedSeq: -1 }],
+  ])('rejects %s', (_name, value) => {
+    expect(SniperOrderRequest.safeParse(value).success).toBe(false);
+  });
+});
+
 describe('ThrowRecord', () => {
   it('accepts a stored throw', () => {
     expect(ThrowRecord.parse(throwRecord)).toEqual(throwRecord);
@@ -571,6 +604,8 @@ describe('MatchSnapshot', () => {
           { playerId: 'p1', place: 1, targetsHit: 2, darts: 3 },
           { playerId: 'p2', place: 2, targetsHit: 1, darts: 4 },
         ],
+        movablePlayers: [false, false],
+        movableTargets: [false, false],
       },
     };
     expect(MatchSnapshot.parse(sniper)).toEqual(sniper);

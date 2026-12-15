@@ -32,6 +32,7 @@ import {
   reviewQueue,
   setup,
   sniperDart,
+  sniperOrder,
   sniperSkip,
   throwDarts,
   undo,
@@ -47,6 +48,7 @@ interface TestSocket {
 }
 
 const D20: SniperTarget = { segment: 20, multiplier: 2 };
+const D6: SniperTarget = { segment: 6, multiplier: 2 };
 const OUTER_BULL: SniperTarget = { segment: 25, multiplier: 1 };
 const BULL: SniperTarget = { segment: 25, multiplier: 2 };
 const LOW = 0.5;
@@ -372,6 +374,55 @@ describe('manual entry wins over a pending camera hit', () => {
 
     expect((await undoOk(id)).undoneThrowId).toBeNull();
     expect((await getMatch(t.app, id)).sniper?.currentDarts).toBe(0);
+  });
+});
+
+describe('reorder and camera hits in Snajper', () => {
+  it('answers 409 turn_pending while a camera hit waits, keeps the hit pending and locks every movable flag', async () => {
+    const id = await sniper([anna, bartek], [D20, D6, BULL]);
+    const { throw: record, state } = await hitOk(id, [20, 2], { confidence: LOW });
+    expect(state.sniper).toMatchObject({ movablePlayers: [false, false], movableTargets: [false, false, false] });
+    expect(await getMatch(t.app, id)).toEqual(state);
+
+    const counts = await rowCounts();
+    expectError(await sniperOrder(t.app, id, { playerIds: [bartek, anna] }), 409, 'turn_pending');
+    expectError(await sniperOrder(t.app, id, { targets: [D20, BULL, D6] }), 409, 'turn_pending');
+    expect(await rowCounts()).toEqual(counts);
+    const after = await getMatch(t.app, id);
+    expect(after).toEqual(state);
+    expect(after.lastTurnThrows).toEqual([expect.objectContaining({ id: record.id, status: 'pending' })]);
+
+    const verified = await verifyOk(id, record.id, [20, 2]);
+    expect(verified.state.sniper).toMatchObject({ movablePlayers: [false, true], movableTargets: [false, true, true] });
+  });
+
+  it('checks stale_state and match_abandoned before turn_pending', async () => {
+    const id = await sniper([anna, bartek]);
+    await hitOk(id, [20, 2], { confidence: LOW });
+    expectError(await sniperOrder(t.app, id, { playerIds: [bartek, anna], expectedSeq: 0 }), 409, 'stale_state');
+    expect((await abandon(t.app, id, { playerId: anna })).statusCode).toBe(200);
+    expectError(await sniperOrder(t.app, id, { playerIds: [bartek, anna] }), 409, 'match_abandoned');
+  });
+
+  it('judges a camera hit and a verify against the current field after a target reorder', async () => {
+    const id = await sniper([anna], [D20, D6, BULL]);
+    expect((await sniperOrder(t.app, id, { targets: [BULL, D6, D20] })).statusCode).toBe(201);
+    const missed = await hitOk(id, [20, 2]);
+    expect(missed.events.map((event) => event.type)).toEqual(['sniper_missed']);
+    const hit = await hitOk(id, [25, 2]);
+    expect(hit.events).toEqual([
+      { type: 'sniper_hit', playerId: anna, targetIndex: 0, darts: 2 },
+      { type: 'sniper_target_started', targetIndex: 1, target: D6 },
+    ]);
+
+    expect((await sniperOrder(t.app, id, { targets: [BULL, D20, D6] })).statusCode).toBe(201);
+    const { throw: record } = await hitOk(id, [20, 2], { confidence: LOW });
+    const verified = await verifyOk(id, record.id, [20, 2]);
+    expect(verified.events).toEqual([
+      { type: 'sniper_hit', playerId: anna, targetIndex: 1, darts: 1 },
+      { type: 'sniper_target_started', targetIndex: 2, target: D6 },
+    ]);
+    expect(verified.state.sniper?.targets).toEqual([BULL, D20, D6]);
   });
 });
 
