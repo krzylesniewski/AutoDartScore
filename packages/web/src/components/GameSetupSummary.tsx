@@ -1,4 +1,5 @@
 import { sniperTargetLabel, type Player } from '@autoscore/schema';
+import { useEffect, useId, useRef } from 'react';
 import type { GameSetup } from '../game/game-setup';
 import { avatarRingClasses } from '../game/avatar-ring';
 import { pl } from '../i18n/pl';
@@ -7,7 +8,9 @@ import { CornerRings } from './CornerRings';
 
 export interface GameSetupSummaryProps {
   setup: GameSetup;
-  players: readonly Player[]; // w kolejności wyboru
+  players: readonly Player[]; // w kolejności gry
+  // Tylko Snajper pokazuje strzałki kolejności.
+  onPlayerMove?(playerId: string, offset: -1 | 1): void;
 }
 
 const label = 'font-display text-(length:--text-label) font-bold uppercase tracking-[0.18em] text-(--color-text-muted)';
@@ -45,9 +48,10 @@ function rows(setup: GameSetup): readonly [string, string][] {
   ];
 }
 
-// Czysty widok stanu formularza. Nic tu nie trafia do serwera.
-export function GameSetupSummary({ setup, players }: GameSetupSummaryProps) {
+// Widok stanu formularza. Nic tu nie trafia do serwera, a kolejność graczy Snajpera zmienia rodzic przez onPlayerMove.
+export function GameSetupSummary({ setup, players, onPlayerMove }: GameSetupSummaryProps) {
   const [first, second] = players;
+  const sniper = setup.type === 'practice' && setup.practiceMode === 'sniper';
   return (
     <section aria-labelledby="setup-summary" className="sc-panel px-4.5 py-4 sm:px-5.5 sm:py-5">
       <CornerRings className="-top-22.5 -right-20 size-65" />
@@ -55,7 +59,9 @@ export function GameSetupSummary({ setup, players }: GameSetupSummaryProps) {
         {pl.setupSummary}
       </h2>
       {players.length === 0 && <p className="relative text-xl text-(--color-text-muted)">{pl.noPlayersSelected}</p>}
-      {players.length === 2 && first && second ? (
+      {sniper ? (
+        players.length > 0 && <ThrowOrder players={players} onMove={onPlayerMove} />
+      ) : players.length === 2 && first && second ? (
         <div className="relative flex items-center justify-between gap-3">
           <PreviewPlayer player={first} />
           <span className="font-display text-4xl font-black text-(--color-accent) uppercase italic [text-shadow:0_0_24px_var(--color-accent-glow)] sm:text-[44px]">
@@ -84,6 +90,83 @@ export function GameSetupSummary({ setup, players }: GameSetupSummaryProps) {
         ))}
       </dl>
     </section>
+  );
+}
+
+interface ThrowOrderProps {
+  players: readonly Player[];
+  onMove: GameSetupSummaryProps['onPlayerMove'];
+}
+
+const arrowKey =
+  'flex size-11 shrink-0 items-center justify-center rounded-(--radius-button) text-lg text-(--color-text-sub) disabled:cursor-not-allowed disabled:opacity-40';
+
+function ThrowOrder({ players, onMove }: ThrowOrderProps) {
+  const headingId = useId();
+  const arrows = useRef(new Map<string, HTMLButtonElement>());
+  const moved = useRef<{ playerId: string; offset: -1 | 1 } | null>(null);
+
+  // React przenosi w DOM wiersz, który zjechał w dół, więc fokus trzeba ustawić jawnie.
+  useEffect(() => {
+    const move = moved.current;
+    if (!move) {
+      return;
+    }
+    moved.current = null;
+    const same = arrows.current.get(`${move.playerId}:${move.offset}`);
+    const other = arrows.current.get(`${move.playerId}:${-move.offset}`);
+    (same && !same.disabled ? same : other)?.focus();
+  }, [players]);
+
+  function arrow(player: Player, offset: -1 | 1, disabled: boolean) {
+    const key = `${player.id}:${offset}`;
+    return (
+      <button
+        ref={(node) => {
+          if (node) {
+            arrows.current.set(key, node);
+          } else {
+            arrows.current.delete(key);
+          }
+        }}
+        type="button"
+        aria-label={offset < 0 ? pl.sniperSetupMovePlayerUp(player.name) : pl.sniperSetupMovePlayerDown(player.name)}
+        disabled={disabled}
+        onClick={() => {
+          moved.current = { playerId: player.id, offset };
+          onMove?.(player.id, offset);
+        }}
+        className={arrowKey}
+      >
+        <span aria-hidden="true">{offset < 0 ? '↑' : '↓'}</span>
+      </button>
+    );
+  }
+
+  return (
+    <div className="relative flex flex-col gap-2">
+      <h3 id={headingId} className={label}>
+        {pl.sniperSetupThrowOrder}
+      </h3>
+      <ol aria-labelledby={headingId} className="flex flex-col gap-1">
+        {players.map((player, index) => (
+          <li key={player.id} className="flex min-w-0 items-center gap-2.5">
+            {/* Numer widać w wierszu, a czytnik ekranu bierze go z listy numerowanej. */}
+            <span aria-hidden="true" className="w-4 shrink-0 text-center font-display text-base font-bold text-(--color-text-muted)">
+              {index + 1}
+            </span>
+            <Avatar name={player.name} avatar={player.avatar} color={player.color} />
+            <span className="min-w-0 flex-1 truncate font-display text-[22px] font-bold">{player.name}</span>
+            {onMove && (
+              <span className="flex shrink-0">
+                {arrow(player, -1, index === 0)}
+                {arrow(player, 1, index === players.length - 1)}
+              </span>
+            )}
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }
 

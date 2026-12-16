@@ -267,7 +267,7 @@ for (const viewport of VIEWPORTS) {
       await fontsReady(page);
 
       await expectNoHorizontalScroll(page);
-      for (const name of ['Udało się', 'Nie udało się']) {
+      for (const name of ['Udało się', 'Nie udało się', 'Potrójne pudło']) {
         const result = page.getByRole('button', { name, exact: true });
         await expectBoxInViewport(page, result);
         expect((await boxOf(result)).height).toBeGreaterThanOrEqual(56);

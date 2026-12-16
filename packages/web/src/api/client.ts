@@ -56,6 +56,8 @@ import type {
   RestMissRequest,
   SharingRequest,
   SniperDartRequest,
+  SniperOrderRequest,
+  SniperTarget,
   StatsFilter,
   StatsPeriod,
   TournamentListQuery,
@@ -358,8 +360,9 @@ export function endPractice(id: string, expectedSeq?: number): Promise<MatchSnap
   return request(`/matches/${encodeURIComponent(id)}/end`, MatchSnapshot, postCommand(expectedSeq));
 }
 
-export function postCheckoutAttempt(matchId: string, success: boolean, expectedSeq?: number): Promise<MatchSnapshot> {
-  const body: CheckoutAttemptRequest = { success, ...withExpectedSeq(expectedSeq) };
+// tripleMiss idzie w body tylko jako true, bo schemat odrzuca false.
+export function postCheckoutAttempt(matchId: string, success: boolean, tripleMiss: boolean, expectedSeq?: number): Promise<MatchSnapshot> {
+  const body: CheckoutAttemptRequest = { success, ...(tripleMiss ? { tripleMiss: true } : {}), ...withExpectedSeq(expectedSeq) };
   return request(`/matches/${encodeURIComponent(matchId)}/checkout-attempts`, MatchSnapshot, postJson(body));
 }
 
@@ -370,6 +373,18 @@ export function postCheckoutSkip(matchId: string, expectedSeq?: number): Promise
 export function postSniperDart(matchId: string, hit: boolean, expectedSeq?: number): Promise<MatchSnapshot> {
   const body: SniperDartRequest = { hit, ...withExpectedSeq(expectedSeq) };
   return request(`/matches/${encodeURIComponent(matchId)}/sniper/darts`, MatchSnapshot, postJson(body));
+}
+
+export function postSniperOrder(
+  matchId: string,
+  order: { playerIds: readonly string[] } | { targets: readonly SniperTarget[] },
+  expectedSeq?: number,
+): Promise<MatchSnapshot> {
+  const body: SniperOrderRequest =
+    'playerIds' in order
+      ? { playerIds: [...order.playerIds], ...withExpectedSeq(expectedSeq) }
+      : { targets: [...order.targets], ...withExpectedSeq(expectedSeq) };
+  return request(`/matches/${encodeURIComponent(matchId)}/sniper/order`, MatchSnapshot, postJson(body));
 }
 
 export function postSniperSkip(matchId: string, expectedSeq?: number): Promise<MatchSnapshot> {

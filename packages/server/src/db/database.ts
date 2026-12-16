@@ -63,14 +63,19 @@ export type MatchEventType =
   | 'throw_verified'
   | 'sniper_dart'
   | 'sniper_skipped'
-  | 'sniper_step_undone';
+  | 'sniper_step_undone'
+  | 'sniper_players_reordered'
+  | 'sniper_targets_reordered';
 
 // Log gry: tylko dopisywanie. Stan meczu wynika z odtworzenia wpisów w kolejności seq.
 // throw_id mają throw, undo, throw_flagged i throw_verified, a sniper_dart tylko z trafienia kamery. player_id ma tylko
-// match_abandoned, a reason match_abandoned i throw_flagged. success (0 albo 1) mają checkout_attempt i sniper_dart.
+// match_abandoned, a reason match_abandoned, throw_flagged i checkout_attempt (tylko triple_miss, przy success 0).
+// success (0 albo 1) mają checkout_attempt i sniper_dart.
 // actor (system albo player) mają throw_flagged i throw_verified, a segment i multiplier (wartość po weryfikacji) tylko throw_verified.
 // checkout_attempt_undone cofa ostatnią próbę, a checkout_skip_undone ostatnie pominięcie (checkout_skipped).
-// sniper_step_undone cofa ostatni krok Snajpera: rzutkę (sniper_dart) albo pominięcie pola (sniper_skipped).
+// sniper_step_undone cofa ostatni krok Snajpera: rzutkę (sniper_dart), pominięcie pola (sniper_skipped) albo zmianę kolejności.
+// sniper_order mają tylko sniper_players_reordered i sniper_targets_reordered. Kolejność graczy to ich id po przecinku
+// (id nadaje serwer, to UUID), a kolejność pól ma format etykiet z matches.sniper_targets.
 export interface MatchEventsTable {
   match_id: string;
   seq: number;
@@ -82,6 +87,7 @@ export interface MatchEventsTable {
   segment: number | null;
   multiplier: number | null;
   actor: string | null;
+  sniper_order: string | null;
   created_at: string;
 }
 

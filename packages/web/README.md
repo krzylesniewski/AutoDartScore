@@ -124,19 +124,20 @@ Skróty na klawiaturze komputera:
 #### Trening „Końcówki”
 
 - Zamiast slotów, sumy tury i klawiatury jest karta celu: wylosowana końcówka, podpowiedź trasy na 3 rzutki i licznik, np. „7 z 12 · 58%”.
-- Pod kartą stoją przyciski „Udało się” i „Nie udało się”, a pod nimi w jednym rzędzie „Nowa końcówka” i „Cofnij”.
-- Po „Nie udało się” końcówka zostaje do ponownej próby. Nowa losuje się po „Udało się” albo po „Nowa końcówka”.
+- Pod kartą stoją przyciski „Nie udało się”, „Potrójne pudło” i „Udało się” (od `sm` w jednym rzędzie, poniżej „Udało się” na całą szerokość pod dwoma pozostałymi), a pod nimi w jednym rzędzie „Nowa końcówka” i „Cofnij”.
+- „Potrójne pudło” to trzy rzutki obok celu. Liczy się dokładnie jak „Nie udało się” i tak samo wygląda na liście prób i w podsumowaniu. Różni się tylko głosem: lektor mówi „Potrójne pudło!”. Oryginalny głos (`og`) czyta to przez Web Speech API.
+- Po „Nie udało się” i „Potrójne pudło” końcówka zostaje do ponownej próby. Nowa losuje się po „Udało się” albo po „Nowa końcówka”.
 - „Nowa końcówka” nie jest próbą, więc nie zmienia licznika ani listy prób.
 - „Cofnij” cofa ostatnią próbę albo ostatnie pominięcie i przywraca poprzednią końcówkę.
 - Pasek wyników pokazuje „Próby”, „Udane” i „Skuteczność”, a pod nim jest lista do 5 ostatnich prób.
 - Nagłówek nie ma kolejki ani zegara.
-- Skróty: Enter albo 1 to „Udało się”, 0 to „Nie udało się”, N to „Nowa końcówka”, Backspace to „Cofnij”. Działają tylko w trwającej sesji z połączeniem z serwerem, z tymi samymi wyjątkami co na klawiaturze rzutek i bez reakcji na przytrzymany klawisz. Backspace bez prób i pominięć zostaje dla przeglądarki.
+- Skróty: Enter albo 1 to „Udało się”, 0 to „Nie udało się”, T to „Potrójne pudło”, N to „Nowa końcówka”, Backspace to „Cofnij”. Działają tylko w trwającej sesji z połączeniem z serwerem, z tymi samymi wyjątkami co na klawiaturze rzutek i bez reakcji na przytrzymany klawisz. Backspace bez prób i pominięć zostaje dla przeglądarki.
 - Zakończony trening pokazuje podsumowanie z liczbą prób, udanych, skutecznością i listą wszystkich prób.
 
 #### Trening „Snajper”
 
 - Zamiast paska wyników, slotów, sumy tury i klawiatury ekran ma własny układ, od lg w dwóch kolumnach. Stan liczy serwer, a ekran tylko go pokazuje.
-- Lewa kolumna ma tytuł „Snajper” i trzy części:
+- Lewa kolumna ma tytuł „Snajper”, pod nim przycisk „Zmień kolejność” i trzy części:
   - pasek pól w kolejności gry, z etykietą pola i stanem „zrobione” (z ikoną), „teraz” albo „następne”. Pasek zawija się zamiast przewijać,
   - kolejkę bieżącego pola („Pole D20 · kolejka”) z graczami w kolejności rzucania i stanem każdego: „trafione D20” albo „pominięte” z liczbą rzutek, „rzuca” albo np. „rzuca · 7 rzutek, bez trafienia” oraz „czeka”,
   - „Suma rzutek”: przy każdym graczu pola, które już skończył (np. „D20 2 · T19 ✗ 2”), pole w trakcie u rzucającego z wielokropkiem i suma. Miejsca w trakcie gry nie ma, bo ranking powstaje dopiero na końcu.
@@ -144,8 +145,13 @@ Skróty na klawiaturze komputera:
 - Pod kartą rząd rzutek: nagłówek „Rzutki w polu D20 · 2 pudła” zawsze z dokładną liczbą pudeł, kółko z ikoną pudła za każde pudło i obramowane kółko następnej rzutki, wszystkie z numerami. Do 9 kółek stoi w jednym rzędzie. Dłuższa seria ma mniejsze kółka w trójkach liczonych od pierwszej rzutki. Widać do 8 ostatnich trójek w dwóch rzędach, a wcześniejsze pudła zwijają się w „+N”.
 - Przyciski: duże „Pudło” i „Trafione D20” z podpisami „klawisz Spacja” i „klawisz Enter”, a pod nimi „Cofnij” i „Pomiń pole (✗)”.
   - „Pudło”, „Trafione …” i „Pomiń pole (✗)” wymagają połączenia z serwerem i trwającej gry.
-  - „Cofnij” cofa ostatni wpis (pudło, trafienie albo pominięcie), także przez granicę gracza i pola. Jest aktywne, gdy jest co cofnąć albo czeka trafienie z kamery, a w porzuconej grze nie działa.
+  - „Cofnij” cofa ostatni wpis (pudło, trafienie, pominięcie albo zmianę kolejności), także przez granicę gracza i pola. Jest aktywne, gdy gra ma jakikolwiek wpis w logu, jest pudło albo zakończone pole, albo czeka trafienie z kamery. Dzięki temu cofa też zmianę kolejności sprzed pierwszej rzutki. Gdy wszystko jest już cofnięte, zostaje aktywne, a kliknięcie pokazuje „Nie ma czego cofnąć”. W porzuconej grze nie działa.
   - „Pomiń pole (✗)” otwiera okno „Pominąć pole D20?” ze zdaniem o ✗ i liczbie oddanych rzutek oraz przyciskami „Pomiń pole” i „Anuluj”. Okno zamyka się samo, gdy inne urządzenie zmieni rzucającego albo pole.
+- „Zmień kolejność” włącza tryb zmiany kolejności, a w nim ten sam przycisk ma podpis „Gotowe” i kończy tryb. Tryb nie kończy się sam, gdy zmieni się to, co da się przesunąć.
+  - Przycisk jest nieaktywny bez połączenia i w porzuconej grze. Gdy nic nie da się przesunąć, jest nieaktywny z podpowiedzią „Nie ma czego przesunąć. Gracze i pola, które już się zaczęły, zostają na miejscu.”.
+  - W trybie gracze, którzy nie rzucali w bieżącym polu, mają w kolejce strzałki ↑ i ↓ („Przesuń w górę: Anna”), a pola, w które nikt nie rzucał, ← i → („Przesuń D20 w lewo”). Element zamienia się tylko z sąsiadem, który też jeszcze się nie zaczął, więc skrajne strzałki są nieaktywne. Rozegrane pola mają stan „rozegrane”, a zaczęte bieżące pole „zaczęte”, bez strzałek. Gdy czeka trafienie z kamery, strzałek nie ma wcale.
+  - Każda strzałka od razu wysyła całą nową kolejność (`POST /matches/:id/sniper/order`). Ekran pokazuje kolejność dopiero z odpowiedzi serwera. Po błędzie widać „Nie udało się zmienić kolejności” i kolejność z serwera. Fokus zostaje na strzałce przesuniętego elementu.
+  - W trybie pod przyciskiem stoi „Pudło i Trafione są wyłączone do „Gotowe”.”. „Pudło”, „Trafione …”, Spacja i Enter nie działają do „Gotowe”, a „Cofnij” i „Pomiń pole (✗)” działają jak zwykle.
 - Skróty: Spacja to „Pudło”, Enter to „Trafione …”. Działają tylko wtedy, gdy oba przyciski są aktywne, a nie działają w polach tekstowych, przy otwartym oknie, z wciśniętym Ctrl, Cmd albo Alt ani z fokusem na kontrolce spoza przycisków Snajpera. Przytrzymany klawisz zapisuje jedną rzutkę.
 - Trafienie z kamery, które czeka na weryfikację, pokazuje nad przyciskami „Trafienie z kamery czeka na potwierdzenie. Pudło, Trafione albo Cofnij je zastąpi.”.
 - Nagłówek nie ma „Porzuć mecz” ani „Zakończ trening”. Niedokończona gra czeka na liście „Gry do dokończenia”.

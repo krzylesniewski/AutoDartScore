@@ -11,6 +11,8 @@ describe('checkoutShortcut', () => {
     ['Enter', 'success'],
     ['1', 'success'],
     ['0', 'failure'],
+    ['t', 'triple_miss'],
+    ['T', 'triple_miss'],
     ['Backspace', 'undo'],
     ['n', 'skip'],
     ['N', 'skip'],
@@ -23,7 +25,7 @@ describe('checkoutShortcut', () => {
   });
 
   it.each(['ctrlKey', 'metaKey', 'altKey'] as const)('ignores keys with %s', (modifier) => {
-    for (const value of ['Enter', '1', '0', 'Backspace', 'n', 'N']) {
+    for (const value of ['Enter', '1', '0', 't', 'T', 'Backspace', 'n', 'N']) {
       expect(checkoutShortcut(key(value, { [modifier]: true }))).toBeNull();
     }
   });

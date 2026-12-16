@@ -1,4 +1,4 @@
-import { CheckoutRule, type CheckoutAttempt, type CheckoutRange } from '@autoscore/schema';
+import { CheckoutRule, type CheckoutAttempt, type CheckoutRange, type DomainEvent } from '@autoscore/schema';
 import type { ApplyResult } from './apply-result.js';
 import { EngineError } from './errors.js';
 import { replaySteps } from './replay-steps.js';
@@ -7,7 +7,7 @@ import { replaySteps } from './replay-steps.js';
 // Zasada repeat_on_miss: po pudle cel zostaje, nowy po trafieniu albo pominięciu. Zasada new_each_attempt (sesje zapisane
 // przed jej wprowadzeniem): nowy cel po każdej próbie. Pominięcie zawsze losuje nowy cel i nie jest próbą.
 // Silnik nie losuje. Ziarno podaje wywołujący, a cel numer n wynika z ziarna, zakresu i n, więc odtworzenie daje te same cele.
-// Bez zdarzeń domenowych, więc bez odczytu wyniku.
+// Jedyne zdarzenie domenowe to checkout_triple_miss (trzy rzutki obok celu) dla odczytu głosowego. Stan liczy je jak zwykłe pudło.
 
 export const CHECKOUT_RANGES: Record<CheckoutRange, { readonly min: number; readonly max: number }> = {
   '2-50': { min: 2, max: 50 },
@@ -33,7 +33,8 @@ export interface CheckoutsState {
   readonly attempts: readonly CheckoutAttempt[];
 }
 
-export type CheckoutStep = { readonly type: 'attempt'; readonly success: boolean } | { readonly type: 'skip' };
+export type CheckoutStep =
+  { readonly type: 'attempt'; readonly success: boolean; readonly tripleMiss?: boolean } | { readonly type: 'skip' };
 
 function bounds(range: CheckoutRange): { readonly min: number; readonly max: number } {
   if (!Object.hasOwn(CHECKOUT_RANGES, range)) {
@@ -107,10 +108,14 @@ function draw(state: CheckoutsState): CheckoutsState {
   return { ...state, target: nextCheckoutTarget(seed, range, state.target, draws), draws };
 }
 
-export function applyCheckoutAttempt(state: CheckoutsState, success: boolean): ApplyResult<CheckoutsState> {
+export function applyCheckoutAttempt(state: CheckoutsState, success: boolean, tripleMiss = false): ApplyResult<CheckoutsState> {
+  if (success && tripleMiss) {
+    throw new EngineError('invalid_hit', 'A triple miss cannot be a successful checkout');
+  }
   const recorded = { ...state, attempts: [...state.attempts, { target: state.target, success }] };
   const redraw = success || state.config.rule === 'new_each_attempt';
-  return { state: redraw ? draw(recorded) : recorded, events: [] };
+  const events: DomainEvent[] = tripleMiss ? [{ type: 'checkout_triple_miss', playerId: state.config.playerId }] : [];
+  return { state: redraw ? draw(recorded) : recorded, events };
 }
 
 export function applyCheckoutSkip(state: CheckoutsState): ApplyResult<CheckoutsState> {
@@ -120,6 +125,6 @@ export function applyCheckoutSkip(state: CheckoutsState): ApplyResult<CheckoutsS
 // Stan sesji jako wynik odtworzenia wszystkich prób i pominięć w kolejności z logu (zapis zdarzeniowy).
 export function replayCheckouts(config: CheckoutsConfig, steps: readonly CheckoutStep[]): ApplyResult<CheckoutsState> {
   return replaySteps(createCheckouts(config), steps, (state, step) =>
-    step.type === 'attempt' ? applyCheckoutAttempt(state, step.success) : applyCheckoutSkip(state),
+    step.type === 'attempt' ? applyCheckoutAttempt(state, step.success, step.tripleMiss === true) : applyCheckoutSkip(state),
   );
 }

@@ -24,4 +24,5 @@ export const en = {
   sniperMiss: 'Miss',
   sniperHit: 'Hit',
   sniperGameOver: 'Game over',
+  checkoutTripleMiss: 'Triple miss',
 } as const satisfies AnnouncerTexts;

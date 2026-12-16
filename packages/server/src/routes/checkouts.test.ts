@@ -263,6 +263,115 @@ describe('POST /matches/:id/checkout-attempts', () => {
   });
 });
 
+describe('POST /matches/:id/checkout-attempts with a triple miss', () => {
+  async function tripleMissOk(matchId: string): Promise<MatchSnapshot> {
+    const response = await checkoutAttempt(t.app, matchId, false, { tripleMiss: true });
+    expect(response.statusCode).toBe(201);
+    return MatchSnapshot.parse(response.json());
+  }
+
+  async function listen(matchId: string): Promise<unknown[]> {
+    const messages: unknown[] = [];
+    const socket: TestSocket = await t.app.injectWS(
+      `/matches/${matchId}/live`,
+      {},
+      {
+        onInit(ws: TestSocket) {
+          ws.on('message', (data) => messages.push(JSON.parse(data.toString())));
+        },
+      },
+    );
+    sockets.push(socket);
+    await vi.waitFor(() => expect(messages).toHaveLength(1));
+    return messages;
+  }
+
+  it('gives the same snapshot as a plain failure', async () => {
+    const plain = await checkouts();
+    const triple = await checkouts();
+    // To samo ziarno w obu sesjach, żeby cele się zgadzały.
+    await t.db
+      .updateTable('matches')
+      .set({ checkout_seed: await storedSeed(plain.id) })
+      .where('id', '=', triple.id)
+      .execute();
+    await attemptOk(plain.id, true);
+    await attemptOk(triple.id, true);
+
+    const afterPlain = await attemptOk(plain.id, false);
+    const afterTriple = await tripleMissOk(triple.id);
+    expect(afterTriple.checkouts).toEqual(afterPlain.checkouts);
+    expect(afterTriple.checkouts).toMatchObject({ attempts: 2, successes: 1 });
+    expect(afterTriple.checkouts?.history.at(-1)).toEqual({ target: afterTriple.checkouts?.target, success: false });
+    expect(await getMatch(t.app, triple.id)).toEqual(afterTriple);
+  });
+
+  it('stores a checkout_attempt row with success 0 and reason triple_miss', async () => {
+    const { id } = await checkouts();
+    await attemptOk(id, false);
+    await tripleMissOk(id);
+    const rows = await t.db
+      .selectFrom('match_events')
+      .select(['type', 'success', 'reason'])
+      .where('match_id', '=', id)
+      .orderBy('seq')
+      .execute();
+    expect(rows).toEqual([
+      { type: 'checkout_attempt', success: 0, reason: null },
+      { type: 'checkout_attempt', success: 0, reason: 'triple_miss' },
+    ]);
+  });
+
+  it('publishes checkout_triple_miss and then state_updated with the same eventSeq', async () => {
+    const { id } = await checkouts();
+    const messages = await listen(id);
+
+    const state = await tripleMissOk(id);
+    await vi.waitFor(() => expect(messages).toHaveLength(3));
+    expect(messages.slice(1).map((message) => LiveMessage.parse(message))).toEqual([
+      { type: 'checkout_triple_miss', matchId: id, eventSeq: 1, playerId: anna },
+      { type: 'state_updated', matchId: id, eventSeq: 1, state },
+    ]);
+
+    const plain = await attemptOk(id, false);
+    await vi.waitFor(() => expect(messages).toHaveLength(4));
+    expect(LiveMessage.parse(messages[3])).toEqual({ type: 'state_updated', matchId: id, eventSeq: 2, state: plain });
+  });
+
+  it('is removed by undo, which restores the target and publishes only state_updated', async () => {
+    const { id } = await checkouts();
+    const before = await attemptOk(id, true);
+    await tripleMissOk(id);
+    const messages = await listen(id);
+
+    const state = await undoOk(id);
+    expect(state.checkouts).toEqual(before.checkouts);
+    await vi.waitFor(() => expect(messages).toHaveLength(2));
+    expect(LiveMessage.parse(messages[1])).toEqual({ type: 'state_updated', matchId: id, eventSeq: 3, state });
+
+    const fresh = await listen(id);
+    expect(fresh.map((message) => LiveMessage.parse(message).type)).toEqual(['state_updated']);
+    expect(messages).toHaveLength(2);
+  });
+
+  it('sends only state_updated to a new connection after a triple miss', async () => {
+    const { id } = await checkouts();
+    const state = await tripleMissOk(id);
+    const messages = await listen(id);
+    expect(messages.map((message) => LiveMessage.parse(message))).toEqual([{ type: 'state_updated', matchId: id, eventSeq: 1, state }]);
+  });
+
+  it.each([
+    ['a successful triple miss', { success: true, tripleMiss: true }],
+    ['tripleMiss false', { success: false, tripleMiss: false }],
+  ])('rejects %s with 400 invalid_request and adds no row', async (_name, payload) => {
+    const { id } = await checkouts();
+    const response = await t.app.inject({ method: 'POST', url: `/matches/${id}/checkout-attempts`, payload });
+    expectError(response, 400, 'invalid_request');
+    expect(await logEntries(t.db, id)).toEqual([]);
+  });
+});
+
 describe('POST /matches/:id/throws in checkout practice', () => {
   it('answers 409 throws_not_allowed and stores no throw', async () => {
     const { id } = await checkouts();
@@ -513,14 +622,31 @@ describe('effectiveCheckoutSteps', () => {
     expect(
       effectiveCheckoutSteps(
         log([
-          { seq: 1, type: 'checkout_attempt', success: false, createdAt: at },
+          { seq: 1, type: 'checkout_attempt', success: false, tripleMiss: false, createdAt: at },
           { seq: 2, type: 'checkout_skipped', createdAt: at },
-          { seq: 3, type: 'checkout_attempt', success: true, createdAt: at },
+          { seq: 3, type: 'checkout_attempt', success: true, tripleMiss: false, createdAt: at },
           { seq: 4, type: 'checkout_attempt_undone', createdAt: at },
           { seq: 5, type: 'checkout_skipped', createdAt: at },
         ]),
       ),
     ).toEqual([{ type: 'attempt', success: false }, { type: 'skip' }, { type: 'skip' }]);
+  });
+
+  it('keeps a triple miss as an attempt with the flag and pops it on an attempt undo', () => {
+    const entries: LogEntry[] = [
+      { seq: 1, type: 'checkout_attempt', success: false, tripleMiss: true, createdAt: at },
+      { seq: 2, type: 'checkout_skipped', createdAt: at },
+      { seq: 3, type: 'checkout_attempt', success: false, tripleMiss: true, createdAt: at },
+    ];
+    expect(effectiveCheckoutSteps(log(entries))).toEqual([
+      { type: 'attempt', success: false, tripleMiss: true },
+      { type: 'skip' },
+      { type: 'attempt', success: false, tripleMiss: true },
+    ]);
+    expect(effectiveCheckoutSteps(log([...entries, { seq: 4, type: 'checkout_attempt_undone', createdAt: at }]))).toEqual([
+      { type: 'attempt', success: false, tripleMiss: true },
+      { type: 'skip' },
+    ]);
   });
 
   it.each([
@@ -534,7 +660,7 @@ describe('effectiveCheckoutSteps', () => {
     [
       'a skip undo after an attempt',
       [
-        { seq: 1, type: 'checkout_attempt', success: true, createdAt: at },
+        { seq: 1, type: 'checkout_attempt', success: true, tripleMiss: false, createdAt: at },
         { seq: 2, type: 'checkout_skip_undone', createdAt: at },
       ],
     ],

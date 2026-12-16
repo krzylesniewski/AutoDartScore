@@ -154,6 +154,8 @@ describe('SniperSession', () => {
       { playerId: 'p2', results: [{ hit: false, darts: 0 }] },
     ],
     ranking: [],
+    movablePlayers: [false, true],
+    movableTargets: [false, false, true],
   };
 
   it('accepts a game in progress', () => {
@@ -177,8 +179,22 @@ describe('SniperSession', () => {
         { playerId: 'p1', place: 1, targetsHit: 2, darts: 4 },
         { playerId: 'p2', place: 1, targetsHit: 2, darts: 4 },
       ],
+      movablePlayers: [false, false],
+      movableTargets: [false, false],
     };
     expect(SniperSession.parse(finished)).toEqual(finished);
+  });
+
+  it('rejects movable flags that do not match the players or targets', () => {
+    expect(SniperSession.safeParse({ ...session, movablePlayers: [true] }).success).toBe(false);
+    expect(SniperSession.safeParse({ ...session, movablePlayers: [true, true, true] }).success).toBe(false);
+    expect(SniperSession.safeParse({ ...session, movableTargets: [false, true] }).success).toBe(false);
+    expect(SniperSession.safeParse({ ...session, movableTargets: [false, false, true, true] }).success).toBe(false);
+  });
+
+  it('requires both movable lists', () => {
+    expect(SniperSession.safeParse({ ...session, movablePlayers: undefined }).success).toBe(false);
+    expect(SniperSession.safeParse({ ...session, movableTargets: undefined }).success).toBe(false);
   });
 
   it('rejects a target index past the last target', () => {

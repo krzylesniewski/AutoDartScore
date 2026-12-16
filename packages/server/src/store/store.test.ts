@@ -3,7 +3,7 @@ import type { Kysely } from 'kysely';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migrateToLatest, openDatabase, type Database } from '../db/index.js';
 import { MISS, S, countRows, hitEvent, logEntries } from '../test-helpers.js';
-import { createStore, type NewMatch, type Store } from './store.js';
+import { CHECKOUT_TRIPLE_MISS_REASON, createStore, type NewMatch, type Store } from './store.js';
 
 let db: Kysely<Database>;
 let store: Store;
@@ -134,6 +134,35 @@ describe('review entries', () => {
   });
 });
 
+describe('checkout attempts', () => {
+  it('writes the triple_miss reason only for a triple miss and reads it back', async () => {
+    await store.appendCheckoutAttempt(matchId, true);
+    await store.appendCheckoutAttempt(matchId, false);
+    await store.appendCheckoutAttempt(matchId, false, true);
+    expect((await logEntries(db, matchId)).map((row) => row.reason)).toEqual([null, null, CHECKOUT_TRIPLE_MISS_REASON]);
+    const at = expect.any(String) as string;
+    const log = await store.loadLog(matchId);
+    expect(log.entries).toEqual([
+      { seq: 1, type: 'checkout_attempt', success: true, tripleMiss: false, createdAt: at },
+      { seq: 2, type: 'checkout_attempt', success: false, tripleMiss: false, createdAt: at },
+      { seq: 3, type: 'checkout_attempt', success: false, tripleMiss: true, createdAt: at },
+    ]);
+    expect((await store.loadLogs([matchId])).get(matchId)).toEqual(log);
+  });
+
+  it.each([
+    ['an unknown reason', { success: 0, reason: 'other' }],
+    ['a successful triple miss', { success: 1, reason: 'triple_miss' }],
+  ])('treats a checkout_attempt with %s as a corrupt log', async (_name, row) => {
+    await db
+      .insertInto('match_events')
+      .values({ match_id: matchId, seq: 1, type: 'checkout_attempt', created_at: '2026-12-01T18:00:00.000Z', ...row })
+      .execute();
+    await expect(store.loadLog(matchId)).rejects.toThrow(/^Corrupt log: checkout_attempt at seq 1 has an invalid reason/);
+    expect((await store.loadLogs([matchId])).get(matchId)).toBeInstanceOf(Error);
+  });
+});
+
 describe('Snajper camera hits', () => {
   it('writes the throw and a sniper_dart with its id and decision, without a throw entry', async () => {
     const hit = hitEvent(matchId, S(20), { source: 'camera-1' });
@@ -193,6 +222,45 @@ describe('Snajper camera hits', () => {
     await expect(store.appendSniperHit({ ...hit, segment: 5 }, { success: false })).rejects.toThrow();
     expect(await countRows(db, 'throws')).toBe(1);
     expect(await logEntries(db, matchId)).toHaveLength(1);
+  });
+});
+
+describe('Snajper order entries', () => {
+  const createdAt = expect.any(String) as string;
+
+  it('reads back a player order and a target order', async () => {
+    expect(await store.appendSniperOrder(matchId, { playerIds: ['p2', 'p1', 'p3'] })).toBe(1);
+    const targets = [
+      { segment: 25, multiplier: 2 },
+      { segment: 20, multiplier: 2 },
+      { segment: 25, multiplier: 1 },
+      { segment: 6, multiplier: 3 },
+    ] as const;
+    expect(await store.appendSniperOrder(matchId, { targets })).toBe(2);
+    expect((await store.loadLog(matchId)).entries).toEqual([
+      { seq: 1, type: 'sniper_players_reordered', playerIds: ['p2', 'p1', 'p3'], createdAt },
+      { seq: 2, type: 'sniper_targets_reordered', targets, createdAt },
+    ]);
+    const rows = await db.selectFrom('match_events').select(['type', 'sniper_order']).orderBy('seq').execute();
+    expect(rows).toEqual([
+      { type: 'sniper_players_reordered', sniper_order: 'p2,p1,p3' },
+      { type: 'sniper_targets_reordered', sniper_order: 'Bull,D20,25,T6' },
+    ]);
+  });
+
+  it.each([
+    ['sniper_players_reordered', null],
+    ['sniper_players_reordered', ''],
+    ['sniper_players_reordered', 'p1,,p2'],
+    ['sniper_targets_reordered', null],
+    ['sniper_targets_reordered', ''],
+    ['sniper_targets_reordered', 'D20,D07'],
+  ] as const)('fails a %s row with sniper_order %j as a corrupt log', async (type, sniperOrder) => {
+    await db
+      .insertInto('match_events')
+      .values({ match_id: matchId, seq: 1, type, sniper_order: sniperOrder, created_at: new Date().toISOString() })
+      .execute();
+    await expect(store.loadLog(matchId)).rejects.toThrow(`Corrupt log: ${type} at seq 1 has an invalid sniper_order`);
   });
 });
 

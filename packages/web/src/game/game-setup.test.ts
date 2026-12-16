@@ -1,6 +1,16 @@
 import { CreateMatchRequest } from '@autoscore/schema';
 import { describe, expect, it } from 'vitest';
-import { INITIAL_SETUP, changePracticeMode, changeType, createRequest, pickPlayer, playerLimit, type GameSetup } from './game-setup';
+import {
+  INITIAL_SETUP,
+  changePracticeMode,
+  changeType,
+  createRequest,
+  movePlayer,
+  pickPlayer,
+  playerLimit,
+  type GameSetup,
+} from './game-setup';
+import { moveSniperTarget } from './sniper-setup';
 
 describe('game setup', () => {
   it('starts a new game at 301 and best of 1', () => {
@@ -101,6 +111,35 @@ describe('game setup', () => {
     it('sends players and fields in pick order', () => {
       const request = createRequest({ ...sniper, playerIds: ['p3', 'p1'], sniperTargets: targets });
       expect(request).toEqual({ type: 'practice', playerIds: ['p3', 'p1'], practiceMode: 'sniper', sniperTargets: targets });
+      expect(CreateMatchRequest.safeParse(request).success).toBe(true);
+    });
+
+    it('moves a player by id', () => {
+      const three = { ...sniper, playerIds: ['p3', 'p1', 'p4'] };
+      expect(movePlayer(three, 'p4', -1).playerIds).toEqual(['p3', 'p4', 'p1']);
+      expect(movePlayer(three, 'p3', 1).playerIds).toEqual(['p1', 'p3', 'p4']);
+      expect(three.playerIds).toEqual(['p3', 'p1', 'p4']);
+    });
+
+    it('returns the same setup for an unknown player or an edge move', () => {
+      const three = { ...sniper, playerIds: ['p3', 'p1', 'p4'] };
+      expect(movePlayer(three, 'p9', 1)).toBe(three);
+      expect(movePlayer(three, 'p9', -1)).toBe(three);
+      expect(movePlayer(three, 'p3', -1)).toBe(three);
+      expect(movePlayer(three, 'p4', 1)).toBe(three);
+    });
+
+    it('sends players and fields in the moved order', () => {
+      let setup: GameSetup = { ...sniper, playerIds: ['p3', 'p1', 'p4'], sniperTargets: targets };
+      setup = movePlayer(movePlayer(setup, 'p4', -1), 'p4', -1);
+      setup = { ...setup, sniperTargets: moveSniperTarget(setup.sniperTargets, 2, -1) };
+      const request = createRequest(setup);
+      expect(request).toEqual({
+        type: 'practice',
+        playerIds: ['p4', 'p3', 'p1'],
+        practiceMode: 'sniper',
+        sniperTargets: [targets[0], targets[2], targets[1]],
+      });
       expect(CreateMatchRequest.safeParse(request).success).toBe(true);
     });
 

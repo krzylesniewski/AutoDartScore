@@ -154,6 +154,8 @@ describe('historyRow Snajper', () => {
           { playerId: 'p2', results: [] },
           { playerId: 'p3', results: [] },
         ],
+        movablePlayers: [false, false, false],
+        movableTargets: [false, false],
       },
       ...overrides,
     });
@@ -198,7 +200,7 @@ describe('historyRow Snajper', () => {
       players: [player('p1', 'Anna')],
       winnerId: 'p1',
       placements: [{ playerId: 'p1', place: 1 }],
-      sniper: { ...session, players: [{ playerId: 'p1', results: [] }] },
+      sniper: { ...session, players: [{ playerId: 'p1', results: [] }], movablePlayers: [false], movableTargets: [false, false] },
     });
     expect(historyRow(game, now)).toMatchObject({ type: 'Trening · Snajper', result: 'Anna', statusLabel: 'Ukończony' });
   });

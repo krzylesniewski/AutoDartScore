@@ -94,6 +94,8 @@ describe('unfinishedRow Snajper', () => {
           { playerId: 'p2', results: [{ hit: true, darts: 4 }] },
         ],
         ranking: [],
+        movablePlayers: [false, false],
+        movableTargets: [false, false, true, true],
       },
     });
     expect(unfinishedRow(game)).toEqual({ title: 'Trening: Snajper', detail: 'Pole 2 z 4 · rzuca Kasia', state: 'D6' });

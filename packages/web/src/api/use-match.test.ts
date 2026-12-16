@@ -14,6 +14,9 @@ const FLAG_URL = `/api/matches/${MATCH_ID}/throws/t_1/flag`;
 const VERIFY_URL = `/api/matches/${MATCH_ID}/throws/t_1/verify`;
 const SNIPER_DART_URL = `/api/matches/${MATCH_ID}/sniper/darts`;
 const SNIPER_SKIP_URL = `/api/matches/${MATCH_ID}/sniper/skip`;
+const SNIPER_ORDER_URL = `/api/matches/${MATCH_ID}/sniper/order`;
+const D20_TARGET = { segment: 20, multiplier: 2 } as const;
+const BULL_TARGET = { segment: 25, multiplier: 2 } as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const T20 = { segment: 20, multiplier: 3 } as const;
 
@@ -378,10 +381,28 @@ describe('useMatch expectedSeq', () => {
       (match: UseMatch) => match.sendCheckoutAttempt(true),
       { success: true, expectedSeq: 4 },
     ],
+    [
+      'checkout triple miss',
+      `/api/matches/${MATCH_ID}/checkout-attempts`,
+      (match: UseMatch) => match.sendCheckoutAttempt(false, true),
+      { success: false, tripleMiss: true, expectedSeq: 4 },
+    ],
     ['checkout skip', `/api/matches/${MATCH_ID}/checkout-skips`, (match: UseMatch) => match.sendCheckoutSkip(), { expectedSeq: 4 }],
     ['Snajper hit', SNIPER_DART_URL, (match: UseMatch) => match.sendSniperDart(true), { hit: true, expectedSeq: 4 }],
     ['Snajper miss', SNIPER_DART_URL, (match: UseMatch) => match.sendSniperDart(false), { hit: false, expectedSeq: 4 }],
     ['Snajper skip', SNIPER_SKIP_URL, (match: UseMatch) => match.sendSniperSkip(), { expectedSeq: 4 }],
+    [
+      'Snajper player order',
+      SNIPER_ORDER_URL,
+      (match: UseMatch) => match.sendSniperOrder({ playerIds: ['p2', 'p1'] }),
+      { playerIds: ['p2', 'p1'], expectedSeq: 4 },
+    ],
+    [
+      'Snajper field order',
+      SNIPER_ORDER_URL,
+      (match: UseMatch) => match.sendSniperOrder({ targets: [BULL_TARGET, D20_TARGET] }),
+      { targets: [BULL_TARGET, D20_TARGET], expectedSeq: 4 },
+    ],
   ] as const)('accepts a stale_state reply to %s with one request and no error', async (_name, url, send, body) => {
     const newer = snapshot({ id: MATCH_ID, eventSeq: 9, currentPlayerId: 'p2' });
     respond = () => stale(newer);
@@ -450,6 +471,8 @@ describe('useMatch Snajper commands', () => {
   it.each([
     ['dart', SNIPER_DART_URL, (match: UseMatch) => match.sendSniperDart(false)],
     ['skip', SNIPER_SKIP_URL, (match: UseMatch) => match.sendSniperSkip()],
+    ['player order', SNIPER_ORDER_URL, (match: UseMatch) => match.sendSniperOrder({ playerIds: ['p2', 'p1'] })],
+    ['field order', SNIPER_ORDER_URL, (match: UseMatch) => match.sendSniperOrder({ targets: [BULL_TARGET, D20_TARGET] })],
   ] as const)('accepts the state returned for a %s', async (_name, url, send) => {
     const next = snapshot({ id: MATCH_ID, eventSeq: 5, currentPlayerId: 'p2' });
     respond = () => Promise.resolve(json(201, next));
@@ -467,6 +490,12 @@ describe('useMatch Snajper commands', () => {
   it.each([
     ['dart', (match: UseMatch) => match.sendSniperDart(true), 'sniper_dart_failed', 'Nie udało się zapisać rzutki'],
     ['skip', (match: UseMatch) => match.sendSniperSkip(), 'sniper_skip_failed', 'Nie udało się pominąć pola'],
+    [
+      'reorder',
+      (match: UseMatch) => match.sendSniperOrder({ playerIds: ['p2', 'p1'] }),
+      'sniper_order_failed',
+      'Nie udało się zmienić kolejności',
+    ],
   ] as const)('shows the error text when a %s fails', async (_name, send, code, text) => {
     respond = serverError;
     const { result } = render();

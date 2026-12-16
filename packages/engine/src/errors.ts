@@ -1,6 +1,7 @@
 export type EngineErrorCode =
   | 'invalid_config'
   | 'invalid_hit'
+  | 'invalid_order'
   | 'match_finished'
   | 'wrong_mode'
   | 'turn_pending'

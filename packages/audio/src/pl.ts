@@ -21,6 +21,7 @@ export const pl = {
   sniperMiss: 'Pudło',
   sniperHit: 'Trafione',
   sniperGameOver: 'Koniec gry',
+  checkoutTripleMiss: 'Potrójne pudło',
 } as const;
 
 // Teksty komunikatów jednego języka lektora. Każdy język ma te same klucze co pl.

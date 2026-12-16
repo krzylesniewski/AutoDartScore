@@ -101,8 +101,8 @@ export function undo(app: FastifyInstance, matchId: string, payload?: object) {
   return app.inject({ method: 'POST', url: `/matches/${matchId}/undo`, ...(payload && { payload }) });
 }
 
-export function checkoutAttempt(app: FastifyInstance, matchId: string, success: boolean) {
-  return app.inject({ method: 'POST', url: `/matches/${matchId}/checkout-attempts`, payload: { success } });
+export function checkoutAttempt(app: FastifyInstance, matchId: string, success: boolean, extra: object = {}) {
+  return app.inject({ method: 'POST', url: `/matches/${matchId}/checkout-attempts`, payload: { success, ...extra } });
 }
 
 export function checkoutSkip(app: FastifyInstance, matchId: string, payload?: object) {
@@ -111,6 +111,10 @@ export function checkoutSkip(app: FastifyInstance, matchId: string, payload?: ob
 
 export function sniperDart(app: FastifyInstance, matchId: string, hit: boolean, extra: object = {}) {
   return app.inject({ method: 'POST', url: `/matches/${matchId}/sniper/darts`, payload: { hit, ...extra } });
+}
+
+export function sniperOrder(app: FastifyInstance, matchId: string, payload: object) {
+  return app.inject({ method: 'POST', url: `/matches/${matchId}/sniper/order`, payload });
 }
 
 export function sniperSkip(app: FastifyInstance, matchId: string, payload?: object) {

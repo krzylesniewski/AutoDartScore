@@ -1,6 +1,14 @@
 import { SniperTarget, sniperTargetLabel } from '@autoscore/schema';
 import { describe, expect, it } from 'vitest';
-import { SNIPER_TARGET_POOL, addSniperTarget, drawSniperTargets, removeSniperTarget, sameTarget, sniperDrawCount } from './sniper-setup';
+import {
+  SNIPER_TARGET_POOL,
+  addSniperTarget,
+  drawSniperTargets,
+  moveSniperTarget,
+  removeSniperTarget,
+  sameTarget,
+  sniperDrawCount,
+} from './sniper-setup';
 
 function labels(targets: readonly SniperTarget[]): string[] {
   return targets.map(sniperTargetLabel);
@@ -72,6 +80,28 @@ describe('removeSniperTarget', () => {
   it('returns the same list for an index out of range', () => {
     expect(removeSniperTarget(four, -1)).toBe(four);
     expect(removeSniperTarget(four, 4)).toBe(four);
+  });
+});
+
+describe('moveSniperTarget', () => {
+  const four: readonly SniperTarget[] = [
+    { segment: 20, multiplier: 2 },
+    { segment: 6, multiplier: 1 },
+    { segment: 19, multiplier: 3 },
+    { segment: 25, multiplier: 2 },
+  ];
+
+  it('swaps a field with its neighbour', () => {
+    expect(labels(moveSniperTarget(four, 1, -1))).toEqual(['S6', 'D20', 'T19', 'Bull']);
+    expect(labels(moveSniperTarget(four, 2, 1))).toEqual(['D20', 'S6', 'Bull', 'T19']);
+    expect(labels(four)).toEqual(['D20', 'S6', 'T19', 'Bull']);
+  });
+
+  it('returns the same list at the edges and for an index out of range', () => {
+    expect(moveSniperTarget(four, 0, -1)).toBe(four);
+    expect(moveSniperTarget(four, 3, 1)).toBe(four);
+    expect(moveSniperTarget(four, 4, -1)).toBe(four);
+    expect(moveSniperTarget(four, -1, 1)).toBe(four);
   });
 });
 

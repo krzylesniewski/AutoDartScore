@@ -1,4 +1,4 @@
-import type { Hit, MatchType, PracticeMode } from '@autoscore/schema';
+import type { Hit, MatchType, PracticeMode, SniperTarget } from '@autoscore/schema';
 import type { ApplyResult } from './apply-result.js';
 import { applyCasualThrow, createCasualMatch, replayCasualMatch, type CasualMatchConfig, type CasualMatchState } from './casual-match.js';
 import {
@@ -14,6 +14,8 @@ import { EngineError } from './errors.js';
 import { applyFreeRunThrow, createFreeRun, replayFreeRun, type FreeRunConfig, type FreeRunState } from './free-run.js';
 import {
   applySniperDart,
+  applySniperReorderPlayers,
+  applySniperReorderTargets,
   applySniperSkip,
   createSniper,
   replaySniper,
@@ -102,11 +104,11 @@ export function applyGameThrow(game: GameState, hit: Hit): ApplyResult<GameState
   }
 }
 
-export function applyGameCheckoutAttempt(game: GameState, success: boolean): ApplyResult<GameState> {
+export function applyGameCheckoutAttempt(game: GameState, success: boolean, tripleMiss = false): ApplyResult<GameState> {
   if (game.type !== 'practice' || game.practiceMode !== 'checkouts') {
     throw wrongMode('Only checkout practice takes attempts');
   }
-  const { state, events } = applyCheckoutAttempt(game.state, success);
+  const { state, events } = applyCheckoutAttempt(game.state, success, tripleMiss);
   return { state: { ...game, state }, events };
 }
 
@@ -134,7 +136,24 @@ export function applyGameSniperSkip(game: GameState): ApplyResult<GameState> {
   return { state: { ...game, state }, events };
 }
 
-// Trening checkoutów odtwarza się z prób i pominięć, Snajper z rzutek (trafienie albo pudło) i pominięć pól, każdy inny tryb z trafień.
+export function applyGameSniperReorderPlayers(game: GameState, playerIds: readonly string[]): ApplyResult<GameState> {
+  if (game.type !== 'practice' || game.practiceMode !== 'sniper') {
+    throw wrongMode('Only sniper practice takes a player order');
+  }
+  const { state, events } = applySniperReorderPlayers(game.state, playerIds);
+  return { state: { ...game, state }, events };
+}
+
+export function applyGameSniperReorderTargets(game: GameState, targets: readonly SniperTarget[]): ApplyResult<GameState> {
+  if (game.type !== 'practice' || game.practiceMode !== 'sniper') {
+    throw wrongMode('Only sniper practice takes a field order');
+  }
+  const { state, events } = applySniperReorderTargets(game.state, targets);
+  return { state: { ...game, state }, events };
+}
+
+// Trening checkoutów odtwarza się z prób i pominięć, Snajper z rzutek (trafienie albo pudło), pominięć pól i zmian
+// kolejności, każdy inny tryb z trafień.
 export function replayGame(
   config: GameConfig,
   hits: readonly Hit[],
