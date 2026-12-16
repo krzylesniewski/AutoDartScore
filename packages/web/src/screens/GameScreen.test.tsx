@@ -155,6 +155,14 @@ function connect(state: MatchSnapshot = initial): FakeWebSocket {
   return ws;
 }
 
+function openedFromHistory(): void {
+  sessionStorage.setItem('autoscore.matchReturn', '#/history');
+}
+
+function linkTargets(name: string): (string | null)[] {
+  return screen.getAllByRole('link', { name }).map((link) => link.getAttribute('href'));
+}
+
 function flush(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
@@ -206,6 +214,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  sessionStorage.clear();
 });
 
 describe('GameScreen', () => {
@@ -516,22 +525,47 @@ describe('GameScreen', () => {
     expect(screen.queryByRole('heading', { name: 'Zabawa zakończona · ranking miejsc' })).toBeNull();
   });
 
+  const finishedSolo = snapshot({
+    id: MATCH_ID,
+    type: 'practice',
+    practiceMode: 'solo_501',
+    legsToWin: null,
+    eventSeq: 4,
+    finished: true,
+    currentPlayerId: null,
+    winnerId: 'p1',
+    players: [player('p1', 'Anna', { remaining: 0 })],
+  });
+
   it('keeps the summary panel without Rewanż in a finished Solo 501', () => {
-    connect(
-      snapshot({
-        id: MATCH_ID,
-        type: 'practice',
-        practiceMode: 'solo_501',
-        legsToWin: null,
-        eventSeq: 4,
-        finished: true,
-        currentPlayerId: null,
-        winnerId: 'p1',
-        players: [player('p1', 'Anna', { remaining: 0 })],
-      }),
-    );
+    connect(finishedSolo);
     expect(screen.getByText('Koniec meczu')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Rewanż' })).toBeNull();
+  });
+
+  const finishedMatch: MatchSnapshot = { ...initial, finished: true, status: 'finished', currentPlayerId: null, winnerId: 'p2' };
+
+  it.each([
+    ['1v1', finishedMatch],
+    ['casual game', finishedCasualGame],
+    ['Solo 501', finishedSolo],
+  ])('links Zamknij of a finished %s to the history it was opened from', (_name, state) => {
+    openedFromHistory();
+    connect(state);
+    expect(linkTargets('Zamknij')).toEqual(['#/history']);
+  });
+
+  it('links Zapisz i wyjdź of a finished 1v1 to the history it was opened from', () => {
+    openedFromHistory();
+    connect(finishedMatch);
+    expect(linkTargets('Zapisz i wyjdź')).toEqual(['#/history']);
+    expect(linkTargets('Nowy mecz')).toEqual(['#/']);
+  });
+
+  it('links Zamknij and Zapisz i wyjdź of a finished 1v1 to the start screen without a remembered screen', () => {
+    connect(finishedMatch);
+    expect(linkTargets('Zamknij')).toEqual(['#/']);
+    expect(linkTargets('Zapisz i wyjdź')).toEqual(['#/']);
   });
 });
 
@@ -817,6 +851,13 @@ describe('abandon and resume', () => {
     expect(calls[0]).toEqual({ url: `/api/matches/${MATCH_ID}/resume`, body: { expectedSeq: 5 } });
     await vi.waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: '20' }).disabled).toBe(false));
     expect(screen.queryByText('Mecz porzucony. Tylko do odczytu.')).toBeNull();
+  });
+
+  it('keeps the abandoned game notice on the start screen when opened from the history', () => {
+    openedFromHistory();
+    connect(abandonedState);
+    expect(linkTargets('Ekran startowy')).toEqual(['#/', '#/']);
+    expect(screen.queryByRole('link', { name: 'Zamknij' })).toBeNull();
   });
 
   it('shows a failed resume', async () => {
@@ -1196,6 +1237,14 @@ describe('end practice', () => {
     expect(calls).toEqual([]);
   });
 
+  it('links Zamknij of an ended Free run to the history it was opened from', () => {
+    openedFromHistory();
+    connect(endedState);
+    expect(linkTargets('Zamknij')).toEqual(['#/history']);
+    // Zostaje tylko logo w nagłówku.
+    expect(linkTargets('Ekran startowy')).toEqual(['#/']);
+  });
+
   it('closes the dialog when another device ends the session', () => {
     const ws = connect(freeRun);
     tap('Zakończ trening');
@@ -1558,6 +1607,12 @@ describe('checkout practice', () => {
     await flush();
     expect(calls).toEqual([]);
     expect(summaryCalls).toEqual([]);
+  });
+
+  it('links Zamknij of an ended session to the history it was opened from', () => {
+    openedFromHistory();
+    connect(endedState);
+    expect(linkTargets('Zamknij')).toEqual(['#/history']);
   });
 
   it('keeps the recent attempts under the scoreboard', () => {
@@ -2534,6 +2589,19 @@ describe('Snajper', () => {
     expect(screen.getByText('7 ✗')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Pudło' })).toBeNull();
     expect(summaryCalls).toEqual([]);
+  });
+
+  it('links Zamknij of a finished game to the history it was opened from', () => {
+    openedFromHistory();
+    connect(ended);
+    expect(linkTargets('Zamknij')).toEqual(['#/history']);
+    expect(screen.queryByRole('link', { name: 'Na start' })).toBeNull();
+  });
+
+  it('links Na start of a finished game to the start screen without a remembered screen', () => {
+    connect(ended);
+    expect(linkTargets('Na start')).toEqual(['#/']);
+    expect(screen.queryByRole('link', { name: 'Zamknij' })).toBeNull();
   });
 
   it('brings the game view back after Cofnij on the end view', async () => {

@@ -63,6 +63,7 @@ function view(state: MatchSnapshot = won, overrides: Partial<SniperEndViewProps>
     undoLocked: false,
     undoCountdown: '4:12',
     onUndo: vi.fn(),
+    returnHref: '#/',
     ...overrides,
   };
   render(<SniperEndView {...props} />);
@@ -226,6 +227,12 @@ describe('SniperEndView', () => {
     expect(screen.getByText('Razem rzutek')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Na start' }).getAttribute('href')).toBe('#/');
     expect(screen.getByRole('button', { name: 'Jeszcze raz: te same pola' })).toBeTruthy();
+  });
+
+  it('links Zamknij to the return screen instead of Na start', () => {
+    view(won, { returnHref: '#/history' });
+    expect(screen.getByRole('link', { name: 'Zamknij' }).getAttribute('href')).toBe('#/history');
+    expect(screen.queryByRole('link', { name: 'Na start' })).toBeNull();
   });
 
   it('creates the same game again and opens it', async () => {

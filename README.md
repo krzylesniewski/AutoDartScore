@@ -447,7 +447,7 @@ Pełne zasady są w [CLAUDE.md](CLAUDE.md).
 - Ekran Snajpera nie ma przycisków „Porzuć mecz” ani „Zakończ trening”, a lista gier do dokończenia nie ma przy nim „Porzuć: …” ani „Zakończ trening: …”. Niedokończona gra czeka w „Gry do dokończenia”, aż ktoś ją dokończy.
 - Snajper nie liczy się do statystyk graczy, średnich ani % doubli (`countsToStats: false`). Jest w historii gier, a strona gry pokazuje tabelę wyników.
 - Tryb kibica (`/spectator`) nie pokazuje jeszcze Snajpera, tak jak pozostałych treningów.
-- Ekran końca gry pokazuje „Snajper · koniec gry”, tytuł „X wygrywa” albo „X i Y ex aequo”, tabelę wyników z ramką przy najlepszym trafieniu w każdym polu, trzy kafelki („Najszybciej trafione pole”, „Najtrudniejsze pole”, „Razem rzutek”) i przyciski „Na start” oraz „Jeszcze raz: te same pola”.
+- Ekran końca gry pokazuje „Snajper · koniec gry”, tytuł „X wygrywa” albo „X i Y ex aequo”, tabelę wyników z ramką przy najlepszym trafieniu w każdym polu, trzy kafelki („Najszybciej trafione pole”, „Najtrudniejsze pole”, „Razem rzutek”) i przyciski „Na start” oraz „Jeszcze raz: te same pola”. Gdy grę otwarto z innego ekranu niż startowy, zamiast „Na start” jest „Zamknij” i wraca na tamten ekran.
 
 Szczegóły ekranów są w [packages/web/README.md](packages/web/README.md). Endpointy Snajpera (`POST /matches/:id/sniper/darts`, `POST /matches/:id/sniper/skip`, `POST /matches/:id/sniper/order`, `POST /matches/:id/undo`) opisuje tabela API wyżej.
 
