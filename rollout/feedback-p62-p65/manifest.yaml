@@ -1,0 +1,115 @@
+# AutoScore Dart: paczka zgłoszeń z 2026-12-16 (P62-P65) jako seria PR-ów.
+# Źródło: CLAUDE.md, design/plan-p62-p65.md (decyzje autora 2026-12-16), feedback-graczy.md.
+# Opis pól: ~/.claude/skills/rollout/docs/manifest.html
+# Ten plik jest w repo; ~/.rollouts/autoscore-p62-p65/manifest.yaml to dowiązanie do niego.
+# Stan rolloutu (ledger, logi, inbox, briefy) zostaje w ~/.rollouts/autoscore-p62-p65/.
+rollout: autoscore-p62-p65
+model: opus
+claudeBin: ~/.nvm/versions/node/v24.22.2/bin/claude
+
+repo:
+  path: ~/Documents/00_Nauka/AutoScoreDart
+  github: krzylesniewski/AutoDartScore
+  # Gałąź integracyjna paczki: do main wchodzi PR-em autora po zakończeniu rolloutu (jak P58-P61).
+  base: feat/feedback-p62-p65
+  public: true
+  pathPrepend: [~/.nvm/versions/node/v24.22.2/bin]
+  install: pnpm install --frozen-lockfile
+  requiredChecks: ['test', 'typecheck', 'lint', 'build', 'smoke', 'e2e'] # joby z .github/workflows/ci.yml
+  maintainers: [KrzysztofLesniewski]
+  merge: { method: squash, admin: false }
+  # Plan, decyzje, zestaw testowy, źródła wyglądu i nagrania lektorów trzyma człowiek; agenci ich nie zmieniają.
+  forbid:
+    - auto-score-dart-pomysly.md
+    - CLAUDE.md
+    - feedback-graczy.md
+    - 'rollout/**'
+    - 'fixtures/**'
+    - design/plan-p62-p65.md
+    - 'design/scena/**'
+    - 'design/mockups/**'
+    - 'packages/web/public/audio/**'
+  alwaysInScope:
+    - pnpm-lock.yaml
+  denylist: [/Users/]
+  verify:
+    common:
+      - pnpm install --frozen-lockfile
+      - pnpm test
+      - pnpm typecheck
+      - pnpm lint
+
+briefing:
+  sources:
+    - title: CLAUDE.md (zasady, stack, typy gier, reguły X01, front, konwencje; wiążące)
+      path: ~/Documents/00_Nauka/AutoScoreDart-feedback2/CLAUDE.md
+      kind: markdown
+    - title: P62-P65, „Wymagane N” przed pierwszą rzutką, klikalne logo, „Zamknij” wraca tam, skąd przyszedłeś (wiążący)
+      path: ~/Documents/00_Nauka/AutoScoreDart-feedback2/design/plan-p62-p65.md
+      kind: markdown
+    # Tylko dla PR-ów z briefTags: [web].
+    - title: RWD ekranów, wspólne zasady układu (wiążące dla zmian we froncie)
+      path: ~/Documents/00_Nauka/AutoScoreDart-feedback2/design/rwd.md
+      kind: markdown
+      tag: web
+    - title: Design system „Scena”, zasady użycia tokenów i komponentów (wiążące dla wyglądu)
+      path: ~/Documents/00_Nauka/AutoScoreDart-feedback2/design/scena/README.md
+      kind: markdown
+      tag: web
+
+policy:
+  concurrency: 3
+  # Jak przy P58-P61: auto do gałęzi integracyjnej, do main tylko PR-em autora.
+  merge: auto
+  # Agent odpowiada na pytania z briefu tylko tym, co rozstrzyga plan; reszta trafia do autora.
+  delegate: {}
+
+# Małe kroki: plik spoza zakresu PR-a wraca do implementera przed weryfikacją.
+gates:
+  preVerify:
+    scope: true
+
+prs:
+  # Zdarzenie turn_started w X01: kto rzuca i ile mu zostało (sekcja P62).
+  - id: P62
+    branch: feat/x01-turn-started
+    title: 'feat: turn_started domain event in X01 with the next thrower and their remaining score'
+    brief: briefs/P62.md
+    priority: 90
+    effort: { brief: high, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/schema/**', 'packages/engine/**', 'packages/server/**', 'packages/audio/src/**/*.test.ts', 'packages/web/src/test/**', 'packages/web/src/**/*.test.tsx', 'packages/web/src/**/*.test.ts', 'README.md', 'packages/*/README.md']
+
+  # Lektor: „Wymagane N” / „Required N”, OG wstęp + liczba (sekcja P63).
+  - id: P63
+    branch: feat/voice-required-score
+    title: 'feat: the voice reads Wymagane N before the first dart when the score can be finished'
+    brief: briefs/P63.md
+    deps: [P62]
+    priority: 80
+    effort: { brief: high, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/audio/**', 'packages/web/**', 'e2e/**', 'spikes/voice/lines.mjs', 'spikes/voice/generate.mjs', 'README.md', 'packages/*/README.md']
+    briefTags: [web]
+
+  # Logo jako link do strony głównej (sekcja P64).
+  - id: P64
+    branch: feat/logo-home-link
+    title: 'feat(web): the logo links to the home page on every app screen'
+    brief: briefs/P64.md
+    priority: 60
+    effort: { brief: medium, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/web/**', 'e2e/**', 'README.md', 'packages/*/README.md']
+    briefTags: [web]
+
+  # „Zamknij” w szczegółach gry wraca na ekran źródłowy, filtr Historii zostaje (sekcja P65).
+  - id: P65
+    branch: feat/close-returns-back
+    title: 'feat(web): Zamknij on a finished game returns to the screen it was opened from'
+    brief: briefs/P65.md
+    priority: 60
+    effort: { brief: high, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/web/**', 'e2e/**', 'README.md', 'packages/*/README.md']
+    briefTags: [web]
