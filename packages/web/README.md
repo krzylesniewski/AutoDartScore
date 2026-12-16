@@ -444,11 +444,12 @@ Kod ekranów statystyk, historii, ustawień i turniejów (`#/tournaments`, `#/to
 - Głos gra nagrania wybranego lektora z `public/audio/<głos>/` (na przykład `public/audio/en-f/scores/100.mp3`). Oryginalne nagrania (`og`) zostały w `public/audio/pl/`. Ścieżki `scores/` i `events/` są w każdym folderze te same. Ekran gry sprawdza wybór przy każdej wiadomości na żywo: zmiana przerywa trwający komunikat, porzuca nagrania poprzedniego głosu (także te w trakcie wczytywania) i wczytuje tylko nagrania nowego. Komunikat to lista nagrań grana po kolei:
   1. wynik tury (albo bust, game shot, zwycięzca),
   2. po turze za 0 jeden z dwóch żartobliwych komentarzy, tylko gdy przełącznik „Komentarze do zera” w „Ustawieniach” jest włączony,
-  3. na końcu po jednym nagraniu na każdy rodzaj osiągnięcia meczu 1v1.
+  3. po jednym nagraniu na każdy rodzaj osiągnięcia meczu 1v1,
+  4. na końcu w grach X01 (mecz 1v1, także turniejowy, Zabawa i Solo 501) wynik wymagany od następnego gracza („Wymagane dwadzieścia cztery”), tylko gdy da się go zamknąć w jednej turze z double-out. Głosy ElevenLabs grają nagranie całego zdania `required/N.mp3`, a `og` dwa nagrania: wstęp `events/required_prefix.mp3` i liczbę `scores/N.mp3`. Po „Cofnij” lektor tego nie powtarza.
 - W Snajperze lektor mówi „Pudło” po pudle, „Trafione” z liczbą rzutek po trafieniu, zapowiada następne pole po końcu poprzedniego i mówi „Koniec gry”. Pierwszego pola nie zapowiada, a pominięcie pola jest ciche. Głos `og` nie ma nagrań Snajpera, więc te komunikaty, z liczbą rzutek, czyta Web Speech API. Pozostałe głosy grają `targets/*.mp3` i `events/sniper_*.mp3` ze swojego folderu, a brakujące nagranie też czyta Web Speech API. Nagrania Snajpera wczytują się przy pierwszym użyciu.
 - Gdy nagrania brak albo nie da się go odtworzyć (błąd sieci, blokada autoodtwarzania), tę część czyta Web Speech API w języku lektora (`pl-PL` albo `en-GB`; płci głosu przeglądarki nie da się wybrać), a po odczycie gra następna.
-- Nagrania powstają skryptem `spikes/voice/generate.mjs` (`VOICE=pl-m|pl-f|en-m|en-f|all`, zestaw `all` albo sam Snajper `sniper`, `--dry-run` liczy klipy i znaki bez wywołania API).
-- Ekran gry wczytuje 16 nagrań zdarzeń (także komentarze i osiągnięcia) od razu, a nagrania sum przy pierwszym użyciu.
+- Nagrania powstają skryptem `spikes/voice/generate.mjs` (`VOICE=pl-m|pl-f|en-m|en-f|all`, zestaw `all`, sam Snajper `sniper` albo sam wymagany wynik `required`, `--dry-run` liczy klipy i znaki bez wywołania API).
+- Ekran gry wczytuje 16 nagrań zdarzeń (także komentarze i osiągnięcia) od razu, a dla `og` także wstęp `events/required_prefix.mp3`. Nagrania sum i zdań `required/N.mp3` wczytują się przy pierwszym użyciu.
 - Logikę komunikatów dostarcza [@autoscore/audio](../audio/README.md).
 
 ## Testy

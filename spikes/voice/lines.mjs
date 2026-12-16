@@ -4,6 +4,7 @@
 // więc nagrania mówią to samo co odczyt tekstowy w aplikacji.
 import { en } from '../../packages/audio/src/en.ts';
 import { pl } from '../../packages/audio/src/pl.ts';
+import { requiredClip, requiredScores, requiredText } from '../../packages/audio/src/required-speech.ts';
 import { allSniperTargets, sniperTargetClip, sniperTargetText } from '../../packages/audio/src/sniper-speech.ts';
 import { spokenNumberEn } from '../../packages/audio/src/spoken-number-en.ts';
 import { spokenNumber } from '../../packages/audio/src/spoken-number.ts';
@@ -129,6 +130,12 @@ export function checkoutLinesFor(voice) {
   ];
 }
 
+// Wynik wymagany od następnego gracza: całe zdanie dla każdego wyniku, który da się zamknąć w jednej turze.
+export function requiredLinesFor(voice) {
+  const { spoken, texts } = LANGUAGES[languageOf(voice)];
+  return requiredScores().map((score) => ({ file: requiredClip(score), text: `${requiredText(score, texts, spoken)}.` }));
+}
+
 // Humor po liczbie z pierwszej wersji spike'u. Aplikacja ich nie gra, więc nie wchodzą do zestawu all; tylko po polsku.
 const comments = {
   disappointed: [
@@ -151,10 +158,17 @@ export const commentLines = Object.entries(comments).flatMap(([name, lines]) =>
 // Próbka do odsłuchu przed pełnym generowaniem: po jednej liczbie z każdego nastroju, 180 i bust.
 const SAMPLE = ['scores/7.mp3', 'scores/26.mp3', 'scores/60.mp3', 'scores/100.mp3', 'scores/140.mp3', 'scores/180.mp3', 'events/bust_1.mp3'];
 
-// Zestawy klipów jednego głosu: all to wszystko, co gra aplikacja (172 sumy, 16 zdarzeń, 66 klipów Snajpera
-// i 2 klipy treningu checkoutów), sniper to tylko klipy Snajpera, a checkouts tylko klipy treningu checkoutów.
+// Zestawy klipów jednego głosu: all to wszystko, co gra aplikacja (172 sumy, 16 zdarzeń, 66 klipów Snajpera,
+// 2 klipy treningu checkoutów i 162 klipy wymaganego wyniku), sniper to tylko klipy Snajpera, checkouts tylko klipy treningu
+// checkoutów, a required tylko klipy wymaganego wyniku.
 export function linesFor(voice, set) {
-  const all = [...scoresFor(voice), ...eventsFor(voice), ...sniperLinesFor(voice), ...checkoutLinesFor(voice)];
+  const all = [
+    ...scoresFor(voice),
+    ...eventsFor(voice),
+    ...sniperLinesFor(voice),
+    ...checkoutLinesFor(voice),
+    ...requiredLinesFor(voice),
+  ];
   switch (set) {
     case 'all':
       return all;
@@ -162,6 +176,8 @@ export function linesFor(voice, set) {
       return sniperLinesFor(voice);
     case 'checkouts':
       return checkoutLinesFor(voice);
+    case 'required':
+      return requiredLinesFor(voice);
     case 'comments':
       return languageOf(voice) === 'pl' ? commentLines : [];
     default:

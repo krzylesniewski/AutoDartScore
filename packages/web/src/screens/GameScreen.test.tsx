@@ -1651,23 +1651,27 @@ describe('voice', () => {
   const BATCH_SEQ = 5;
   const darts = [{ segment: 20, multiplier: 3 }] as const;
 
-  function sendBatch(ws: FakeWebSocket, event: LiveMessage): void {
-    ws.serverSend(event);
-    ws.serverSend({ type: 'state_updated', matchId: MATCH_ID, eventSeq: BATCH_SEQ, state: { ...initial, eventSeq: BATCH_SEQ } });
+  function sendBatch(ws: FakeWebSocket, events: LiveMessage[], state: MatchSnapshot = initial): void {
+    for (const event of events) {
+      ws.serverSend(event);
+    }
+    ws.serverSend({ type: 'state_updated', matchId: MATCH_ID, eventSeq: BATCH_SEQ, state: { ...state, eventSeq: BATCH_SEQ } });
   }
 
   function sendTurn(ws: FakeWebSocket): void {
-    sendBatch(ws, {
-      type: 'turn_completed',
-      matchId: MATCH_ID,
-      eventSeq: BATCH_SEQ,
-      playerId: 'p2',
-      legIndex: 0,
-      turnIndex: 1,
-      darts: [...darts],
-      total: 100,
-      remaining: 337,
-    });
+    sendBatch(ws, [
+      {
+        type: 'turn_completed',
+        matchId: MATCH_ID,
+        eventSeq: BATCH_SEQ,
+        playerId: 'p2',
+        legIndex: 0,
+        turnIndex: 1,
+        darts: [...darts],
+        total: 100,
+        remaining: 337,
+      },
+    ]);
   }
 
   function toggle(): HTMLElement {
@@ -1689,17 +1693,19 @@ describe('voice', () => {
 
   function sendZeroTurn(ws: FakeWebSocket): void {
     const miss = { segment: 0, multiplier: 0 } as const;
-    sendBatch(ws, {
-      type: 'turn_completed',
-      matchId: MATCH_ID,
-      eventSeq: BATCH_SEQ,
-      playerId: 'p2',
-      legIndex: 0,
-      turnIndex: 1,
-      darts: [miss, miss, miss],
-      total: 0,
-      remaining: 437,
-    });
+    sendBatch(ws, [
+      {
+        type: 'turn_completed',
+        matchId: MATCH_ID,
+        eventSeq: BATCH_SEQ,
+        playerId: 'p2',
+        legIndex: 0,
+        turnIndex: 1,
+        darts: [miss, miss, miss],
+        total: 0,
+        remaining: 437,
+      },
+    ]);
   }
 
   it('says only zero after a 0-point turn by default', async () => {
@@ -1724,6 +1730,55 @@ describe('voice', () => {
     expect(speak).not.toHaveBeenCalled();
   });
 
+  const requiredDuel: MatchSnapshot = {
+    ...initial,
+    currentPlayerId: 'p1',
+    players: [player('p1', 'Anna', { remaining: 24, legsWon: 0 }), player('p2', 'Bartek', { remaining: 337, legsWon: 0 })],
+  };
+  const requiredSolo = snapshot({
+    id: MATCH_ID,
+    type: 'practice',
+    practiceMode: 'solo_501',
+    legsToWin: null,
+    eventSeq: 4,
+    currentPlayerId: 'p1',
+    players: [player('p1', 'Anna', { remaining: 24 })],
+  });
+
+  it.each<[string, MatchSnapshot, string]>([
+    ['a 1v1 match', requiredDuel, 'p2'],
+    ['a tournament match', { ...requiredDuel, tournament: { id: 't1', name: 'Liga', fixtureId: 'g-1', label: 'Kolejka 1' } }, 'p2'],
+    ['Solo 501', requiredSolo, 'p1'],
+  ])('plays the required score after the total in %s', async (_name, state, throwerId) => {
+    const ws = connect(state);
+    sendBatch(
+      ws,
+      [
+        {
+          type: 'turn_completed',
+          matchId: MATCH_ID,
+          eventSeq: BATCH_SEQ,
+          playerId: throwerId,
+          legIndex: 0,
+          turnIndex: 1,
+          darts: [...darts],
+          total: 100,
+          remaining: throwerId === 'p1' ? 24 : 337,
+        },
+        { type: 'turn_started', matchId: MATCH_ID, eventSeq: BATCH_SEQ, playerId: 'p1', remaining: 24 },
+      ],
+      state,
+    );
+    const expected = ['/audio/pl/scores/100.mp3', '/audio/pl/events/required_prefix.mp3', '/audio/pl/scores/24.mp3'];
+    for (const [index, src] of expected.entries()) {
+      expect(FakeAudio.played).toEqual(expected.slice(0, index + 1));
+      FakeAudio.end(src);
+    }
+    await flush();
+    expect(FakeAudio.played).toEqual(expected);
+    expect(speak).not.toHaveBeenCalled();
+  });
+
   it('stays silent after the toggle is off', async () => {
     const ws = connect();
     fireEvent.click(toggle());
@@ -1736,18 +1791,20 @@ describe('voice', () => {
 
   it('plays a bust clip and a winner clip', () => {
     const ws = connect();
-    sendBatch(ws, {
-      type: 'bust',
-      matchId: MATCH_ID,
-      eventSeq: BATCH_SEQ,
-      playerId: 'p2',
-      legIndex: 0,
-      turnIndex: 1,
-      darts: [...darts],
-      remaining: 40,
-    });
+    sendBatch(ws, [
+      {
+        type: 'bust',
+        matchId: MATCH_ID,
+        eventSeq: BATCH_SEQ,
+        playerId: 'p2',
+        legIndex: 0,
+        turnIndex: 1,
+        darts: [...darts],
+        remaining: 40,
+      },
+    ]);
     expect(FakeAudio.played).toEqual([expect.stringMatching(/^\/audio\/pl\/events\/bust_[123]\.mp3$/)]);
-    sendBatch(ws, { type: 'match_won', matchId: MATCH_ID, eventSeq: BATCH_SEQ, playerId: 'p2', legsWon: { p1: 0, p2: 2 } });
+    sendBatch(ws, [{ type: 'match_won', matchId: MATCH_ID, eventSeq: BATCH_SEQ, playerId: 'p2', legsWon: { p1: 0, p2: 2 } }]);
     expect(FakeAudio.played).toEqual([
       expect.stringMatching(/bust_[123]\.mp3$/),
       expect.stringMatching(/^\/audio\/pl\/events\/winner_[12]\.mp3$/),
@@ -1756,7 +1813,9 @@ describe('voice', () => {
 
   it('plays Game shot on a leg win that does not end the match', () => {
     const ws = connect();
-    sendBatch(ws, { type: 'leg_won', matchId: MATCH_ID, eventSeq: BATCH_SEQ, playerId: 'p2', legIndex: 0, checkout: 40, dartsThrown: 15 });
+    sendBatch(ws, [
+      { type: 'leg_won', matchId: MATCH_ID, eventSeq: BATCH_SEQ, playerId: 'p2', legIndex: 0, checkout: 40, dartsThrown: 15 },
+    ]);
     expect(FakeAudio.played).toEqual(['/audio/pl/events/game_shot.mp3']);
   });
 
@@ -1768,7 +1827,7 @@ describe('voice', () => {
     await vi.waitFor(() => expect(spokenTexts()).toEqual(['sto']));
   });
 
-  it('loads the 16 event clips on mount', () => {
+  it('loads the 16 event clips and the required intro on mount', () => {
     connect();
     expect(FakeAudio.loaded).toEqual([
       '/audio/pl/events/bust_1.mp3',
@@ -1787,6 +1846,7 @@ describe('voice', () => {
       '/audio/pl/events/achievement_checkout_record.mp3',
       '/audio/pl/events/achievement_shortest_leg.mp3',
       '/audio/pl/events/achievement_longest_leg.mp3',
+      '/audio/pl/events/required_prefix.mp3',
     ]);
     expect(FakeAudio.played).toEqual([]);
   });
