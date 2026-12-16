@@ -2,7 +2,7 @@ import type { Hit } from '@autoscore/schema';
 import type { ApplyResult } from './apply-result.js';
 import { EngineError } from './errors.js';
 import { replaySteps } from './replay-steps.js';
-import { applyX01Dart } from './x01-turn.js';
+import { applyX01Dart, turnStarted } from './x01-turn.js';
 
 // Trening Solo 501: jeden gracz schodzi z 501 do zera na zasadach X01 (double-out, straight-in, bust).
 // Bez przeciwnika, więc koniec to leg_won bez match_won.
@@ -74,7 +74,7 @@ export function applySolo501Throw(state: Solo501State, input: Hit): ApplyResult<
       return { state: { ...state, remaining: result.remaining, currentDarts: result.darts, dartsThrown }, events: [] };
     case 'turn_completed':
     case 'bust':
-      return { state: nextTurn(state, result.remaining, dartsThrown), events: [result.event] };
+      return { state: nextTurn(state, result.remaining, dartsThrown), events: [result.event, turnStarted(playerId, result.remaining)] };
     case 'checkout':
       return {
         state: { ...state, remaining: 0, currentDarts: [], dartsThrown, finished: true },

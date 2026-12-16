@@ -20,7 +20,10 @@ describe('concurrent commands for one match', () => {
     expect((await logEntries(t.db, id)).map((entry) => entry.seq)).toEqual([1, 2, 3]);
 
     const events = responses.flatMap((response) => response.json<ThrowResult>().events);
-    expect(events).toEqual([expect.objectContaining({ type: 'turn_completed', playerId: anna, total: 171, remaining: 130 })]);
+    expect(events).toEqual([
+      expect.objectContaining({ type: 'turn_completed', playerId: anna, total: 171, remaining: 130 }),
+      { type: 'turn_started', playerId: bartek, remaining: 301 },
+    ]);
   });
 
   it('stores one throw when the same HitEvent arrives twice at once', async () => {

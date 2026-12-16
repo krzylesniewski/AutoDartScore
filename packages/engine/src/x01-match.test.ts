@@ -89,10 +89,17 @@ describe('scoring a turn', () => {
     expect(events).toEqual([]);
   });
 
+  it('emits nothing for the first two darts of a turn', () => {
+    const { state, events } = throwAll(createX01Match(config), [T(20), T(20)]);
+    expect(state.currentDarts).toEqual([T(20), T(20)]);
+    expect(events).toEqual([]);
+  });
+
   it('completes the turn after three darts and passes the throw to the opponent', () => {
     const { state, events } = throwAll(createX01Match(config), [T(20), T(20), T(20)]);
     expect(events).toEqual([
       { type: 'turn_completed', playerId: 'anna', legIndex: 0, turnIndex: 0, darts: [T(20), T(20), T(20)], total: 180, remaining: 321 },
+      { type: 'turn_started', playerId: 'bartek', remaining: 501 },
     ]);
     expect(currentPlayerId(state)).toBe('bartek');
     expect(state.turnIndex).toBe(1);
@@ -104,13 +111,14 @@ describe('scoring a turn', () => {
     expect(state.remaining).toEqual([498, 496]);
     expect(currentPlayerId(state)).toBe('bartek');
     expect(state.currentDarts).toEqual([S(5)]);
-    expect(events).toHaveLength(1);
+    expect(events.map((event) => event.type)).toEqual(['turn_completed', 'turn_started']);
   });
 
   it('counts a miss as a thrown dart worth zero', () => {
     const { state, events } = throwAll(createX01Match(config), [MISS, MISS, MISS]);
     expect(events).toEqual([
       { type: 'turn_completed', playerId: 'anna', legIndex: 0, turnIndex: 0, darts: [MISS, MISS, MISS], total: 0, remaining: 501 },
+      { type: 'turn_started', playerId: 'bartek', remaining: 501 },
     ]);
     expect(state.dartsThrownInLeg).toEqual([3, 0]);
   });
@@ -134,7 +142,10 @@ describe('bust', () => {
     ['leaving 1 after a single', 2, [S(1)]],
   ] as const)('busts when %s', (_name, score, hits) => {
     const { state, events } = throwAll(atScore(score), hits);
-    expect(events).toEqual([{ type: 'bust', playerId: 'anna', legIndex: 0, turnIndex: 0, darts: [...hits], remaining: score }]);
+    expect(events).toEqual([
+      { type: 'bust', playerId: 'anna', legIndex: 0, turnIndex: 0, darts: [...hits], remaining: score },
+      { type: 'turn_started', playerId: 'bartek', remaining: 501 },
+    ]);
     expect(state.remaining[0]).toBe(score);
     expect(currentPlayerId(state)).toBe('bartek');
   });
@@ -159,6 +170,7 @@ describe('checkout', () => {
     expect(events).toEqual([
       { type: 'turn_completed', playerId: 'anna', legIndex: 0, turnIndex: 0, darts: [D(20)], total: 40, remaining: 0 },
       { type: 'leg_won', playerId: 'anna', legIndex: 0, checkout: 40, dartsThrown: 1 },
+      { type: 'turn_started', playerId: 'bartek', remaining: 501 },
     ]);
   });
 
@@ -172,13 +184,17 @@ describe('checkout', () => {
     expect(events).toEqual([
       { type: 'turn_completed', playerId: 'anna', legIndex: 0, turnIndex: 0, darts: [S(20), D(20)], total: 60, remaining: 0 },
       { type: 'leg_won', playerId: 'anna', legIndex: 0, checkout: 60, dartsThrown: 2 },
+      { type: 'turn_started', playerId: 'bartek', remaining: 501 },
     ]);
   });
 
   it('records a nine-dart leg', () => {
     const hits = [T(20), T(20), T(20), MISS, MISS, MISS, T(20), T(20), T(20), MISS, MISS, MISS, T(20), T(19), D(12)];
     const { events } = replayX01Match(config, hits);
-    expect(events.at(-1)).toEqual({ type: 'leg_won', playerId: 'anna', legIndex: 0, checkout: 141, dartsThrown: 9 });
+    expect(events.slice(-2)).toEqual([
+      { type: 'leg_won', playerId: 'anna', legIndex: 0, checkout: 141, dartsThrown: 9 },
+      { type: 'turn_started', playerId: 'bartek', remaining: 501 },
+    ]);
   });
 });
 
@@ -193,7 +209,16 @@ describe('legs and match', () => {
 
   it('starts the next leg from scratch with the other player throwing first', () => {
     const { state, events } = replayX01Match(short, quickLeg(true));
-    expect(events.map((e) => e.type)).toEqual(['turn_completed', 'turn_completed', 'turn_completed', 'leg_won']);
+    expect(events.map((e) => e.type)).toEqual([
+      'turn_completed',
+      'turn_started',
+      'turn_completed',
+      'turn_started',
+      'turn_completed',
+      'leg_won',
+      'turn_started',
+    ]);
+    expect(events.at(-1)).toEqual({ type: 'turn_started', playerId: 'bartek', remaining: 301 });
     expect(state.legIndex).toBe(1);
     expect(state.legsWon).toEqual([1, 0]);
     expect(state.remaining).toEqual([301, 301]);
@@ -216,6 +241,15 @@ describe('legs and match', () => {
     expect(events.at(-1)).toEqual({ type: 'match_won', playerId: 'anna', legsWon: { anna: 2, bartek: 0 } });
     expect(state.winnerIndex).toBe(0);
     expect(state.legsWon).toEqual([2, 0]);
+  });
+
+  it('starts no turn after the dart that wins the match', () => {
+    const { events } = applyThrow(atScore(40, { ...createX01Match(config), legsWon: [1, 0] }), D(20));
+    expect(events).toEqual([
+      { type: 'turn_completed', playerId: 'anna', legIndex: 0, turnIndex: 0, darts: [D(20)], total: 40, remaining: 0 },
+      { type: 'leg_won', playerId: 'anna', legIndex: 0, checkout: 40, dartsThrown: 1 },
+      { type: 'match_won', playerId: 'anna', legsWon: { anna: 2, bartek: 0 } },
+    ]);
   });
 
   it('goes to a deciding leg at 1:1', () => {

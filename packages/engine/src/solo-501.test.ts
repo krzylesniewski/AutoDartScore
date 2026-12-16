@@ -69,6 +69,7 @@ describe('turns', () => {
     const { state, events } = throwAll(createSolo501(config), [S(1), S(1), S(1), S(5)]);
     expect(events).toEqual([
       { type: 'turn_completed', playerId: 'anna', legIndex: 0, turnIndex: 0, darts: [S(1), S(1), S(1)], total: 3, remaining: 498 },
+      { type: 'turn_started', playerId: 'anna', remaining: 498 },
     ]);
     expect(state.turnIndex).toBe(1);
     expect(state.turnStartRemaining).toBe(498);
@@ -95,7 +96,10 @@ describe('bust', () => {
     ['reaching zero with Outer Bull', 25, [OUTER_BULL]],
   ] as const)('busts when %s and keeps the same player', (_name, score, hits) => {
     const { state, events } = throwAll(atScore(score), hits);
-    expect(events).toEqual([{ type: 'bust', playerId: 'anna', legIndex: 0, turnIndex: 0, darts: [...hits], remaining: score }]);
+    expect(events).toEqual([
+      { type: 'bust', playerId: 'anna', legIndex: 0, turnIndex: 0, darts: [...hits], remaining: score },
+      { type: 'turn_started', playerId: 'anna', remaining: score },
+    ]);
     expect(state.remaining).toBe(score);
     expect(state.turnStartRemaining).toBe(score);
     expect(state.turnIndex).toBe(1);
@@ -107,6 +111,7 @@ describe('bust', () => {
     const { state, events } = throwAll(atScore(50), [S(20), T(20), S(10), D(20)]);
     expect(events).toEqual([
       { type: 'bust', playerId: 'anna', legIndex: 0, turnIndex: 0, darts: [S(20), T(20)], remaining: 50 },
+      { type: 'turn_started', playerId: 'anna', remaining: 50 },
       { type: 'turn_completed', playerId: 'anna', legIndex: 0, turnIndex: 1, darts: [S(10), D(20)], total: 50, remaining: 0 },
       { type: 'leg_won', playerId: 'anna', legIndex: 0, checkout: 50, dartsThrown: 4 },
     ]);
@@ -119,7 +124,9 @@ describe('checkout', () => {
     const { state, events } = replaySolo501(config, nineDarter);
     expect(events).toEqual([
       { type: 'turn_completed', playerId: 'anna', legIndex: 0, turnIndex: 0, darts: [T(20), T(20), T(20)], total: 180, remaining: 321 },
+      { type: 'turn_started', playerId: 'anna', remaining: 321 },
       { type: 'turn_completed', playerId: 'anna', legIndex: 0, turnIndex: 1, darts: [T(20), T(20), T(20)], total: 180, remaining: 141 },
+      { type: 'turn_started', playerId: 'anna', remaining: 141 },
       { type: 'turn_completed', playerId: 'anna', legIndex: 0, turnIndex: 2, darts: [T(20), T(19), D(12)], total: 141, remaining: 0 },
       { type: 'leg_won', playerId: 'anna', legIndex: 0, checkout: 141, dartsThrown: 9 },
     ]);
@@ -156,7 +163,16 @@ describe('replay', () => {
     const replayed = replaySolo501(config, hits);
     const stepwise = throwAll(createSolo501(config), hits);
     expect(replayed).toEqual(stepwise);
-    expect(replayed.events.map((event) => event.type)).toEqual(['turn_completed', 'turn_completed', 'bust', 'turn_completed', 'leg_won']);
+    expect(replayed.events.map((event) => event.type)).toEqual([
+      'turn_completed',
+      'turn_started',
+      'turn_completed',
+      'turn_started',
+      'bust',
+      'turn_started',
+      'turn_completed',
+      'leg_won',
+    ]);
     expect(replayed.events.at(-1)).toEqual({ type: 'leg_won', playerId: 'anna', legIndex: 0, checkout: 141, dartsThrown: 12 });
   });
 
