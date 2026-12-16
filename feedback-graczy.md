@@ -28,6 +28,14 @@ Uwagi z prawdziwych gier: co przeszkadza, czego brakuje, co się podoba. Plik zb
 
 ## Wpisy
 
+### 2026-12-16: „Wymagane 24” przed pierwszą rzutką, gdy da się zamknąć
+- **Zgłosił:** autor
+- **Rodzaj / obszar:** pomysł / głos
+- **Co powiedział:** „Jak gracz podchodzi do rzutu pierwszego z 3 i jego wynik jest poniżej 120, to może program by czytał: «Wymagane 24» / «Required 24». Tylko przed pierwszym rzutem.”
+- **Kontekst:** gry X01, odczyt głosowy na początku tury
+- **Status:** nowy (decyzje autora 2026-12-16: wszystkie gry X01, czyli Mecz 1v1, Zabawa i Solo 501; każdy wynik do zamknięcia w jednej turze, 2-170 bez 159, 162, 163, 165, 166, 168, 169; OG składa nagrany w ElevenLabs wstęp „Wymagane...” ze swoim nagraniem liczby)
+- **Uwagi:** dziś głos czyta tylko to, co już się stało: sumę tury, bust, wygraną (`announcementFor` w `packages/audio/src/announcement.ts`, wyzwalane zdarzeniami silnika). Zdarzenie `turn_completed` ma `remaining` gracza, który właśnie rzucał, ale nie ma informacji, kto rzuca następny i ile mu zostało, a zasada „zdarzenia audio z silnika” wymaga, żeby wiedział o tym silnik (np. nowe zdarzenie `turn_started` z `playerId` i `remaining` albo pole w istniejącym zdarzeniu). Kierunek: po odczycie sumy tury (albo busta, albo zamknięcia lega u innego gracza w Zabawie) dołożyć drugą część komunikatu „Wymagane N” dla następnego gracza, gdy jego wynik jest w zakresie. Na starcie lega komunikatu nie ma, bo wynik startowy jest powyżej 170. Do ustalenia w planie: czy po „Cofnij” komunikat ma paść ponownie; czy w Solo 501 czytać go po każdej turze (ten sam gracz). Nagrania z ElevenLabs (2026-12-16, eleven_v4, bez tagów nastroju, bo klipy liczb `scores/N.mp3` mają nastrój zależny od sumy i nie pasują): pełne zdania `required/N.mp3` dla pl-m, pl-f („Wymagane dwadzieścia cztery.”), en-m, en-f („Required twenty-four.”), po 162 na lektora, oraz trzy wersje wstępu `og/required_prefix_{1,2,3}.mp3` głosem pl-m (Adam) dla OG do wyboru; leżą w `spikes/voice/out/samples/required/` w głównej kopii roboczej (poza gitem).
+
 ### 2026-12-14: Snajper: zmiana kolejności graczy i pól w trakcie gry
 - **Zgłosił:** gracze (przekazał autor)
 - **Rodzaj / obszar:** pomysł / ekran gry
