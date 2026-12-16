@@ -1,0 +1,120 @@
+# AutoScore Dart: paczka zgłoszeń graczy z 2026-12-14 (P58-P61) jako seria PR-ów.
+# Źródło: CLAUDE.md, design/plan-p58-p61.md (decyzje autora 2026-12-15), feedback-graczy.md.
+# Opis pól: ~/.claude/skills/rollout/docs/manifest.html
+# Ten plik jest w repo; ~/.rollouts/autoscore-p58-p61/manifest.yaml to dowiązanie do niego.
+# Stan rolloutu (ledger, logi, inbox, briefy) zostaje w ~/.rollouts/autoscore-p58-p61/.
+rollout: autoscore-p58-p61
+model: opus
+claudeBin: ~/.nvm/versions/node/v24.22.2/bin/claude
+
+repo:
+  path: ~/Documents/00_Nauka/AutoScoreDart
+  github: krzylesniewski/AutoDartScore
+  # Gałąź integracyjna paczki: do main wchodzi PR-em autora po zakończeniu rolloutu (jak Snajper).
+  base: feat/feedback-p58-p61
+  public: true
+  pathPrepend: [~/.nvm/versions/node/v24.22.2/bin]
+  install: pnpm install --frozen-lockfile
+  requiredChecks: ['test', 'typecheck', 'lint', 'build', 'smoke', 'e2e'] # joby z .github/workflows/ci.yml
+  maintainers: [KrzysztofLesniewski]
+  merge: { method: squash, admin: false }
+  # Plan, decyzje, zestaw testowy, źródła wyglądu i nagrania lektorów trzyma człowiek; agenci ich nie zmieniają.
+  forbid:
+    - auto-score-dart-pomysly.md
+    - CLAUDE.md
+    - feedback-graczy.md
+    - 'rollout/**'
+    - 'fixtures/**'
+    - design/plan-p58-p61.md
+    - 'design/scena/**'
+    - 'design/mockups/**'
+    - 'packages/web/public/audio/**'
+  alwaysInScope:
+    - pnpm-lock.yaml
+  denylist: [/Users/]
+  verify:
+    common:
+      - pnpm install --frozen-lockfile
+      - pnpm test
+      - pnpm typecheck
+      - pnpm lint
+
+briefing:
+  sources:
+    - title: CLAUDE.md (zasady, stack, typy gier, front, konwencje; wiążące)
+      path: ~/Documents/00_Nauka/AutoScoreDart-feedback/CLAUDE.md
+      kind: markdown
+    - title: P58-P61, Potrójne pudło w treningu końcówek, kolejność graczy i pól w Snajperze (wiążący)
+      path: ~/Documents/00_Nauka/AutoScoreDart-feedback/design/plan-p58-p61.md
+      kind: markdown
+    - title: Snajper, zasady gry, ekrany i model danych (tło dla P59-P61; wiążące tam, gdzie plan P58-P61 nie mówi inaczej)
+      path: ~/Documents/00_Nauka/AutoScoreDart-feedback/design/plan-snajper.md
+      kind: markdown
+      tag: sniper
+    # Tylko dla PR-ów z briefTags: [web].
+    - title: RWD ekranów, wspólne zasady układu (wiążące dla zmian we froncie)
+      path: ~/Documents/00_Nauka/AutoScoreDart-feedback/design/rwd.md
+      kind: markdown
+      tag: web
+    - title: Design system „Scena”, zasady użycia tokenów i komponentów (wiążące dla wyglądu)
+      path: ~/Documents/00_Nauka/AutoScoreDart-feedback/design/scena/README.md
+      kind: markdown
+      tag: web
+
+policy:
+  concurrency: 3
+  # Jak przy Snajperze: auto do gałęzi integracyjnej, do main tylko PR-em autora.
+  merge: auto
+  # Agent odpowiada na pytania z briefu tylko tym, co rozstrzyga plan; reszta trafia do autora.
+  delegate: {}
+
+# Małe kroki: plik spoza zakresu PR-a wraca do implementera przed weryfikacją.
+gates:
+  preVerify:
+    scope: true
+
+prs:
+  # Potrójne pudło w treningu „Końcówki”: krok, zdarzenie, log, przycisk, skrót T i głos (sekcja P58).
+  - id: P58
+    branch: feat/checkout-triple-miss
+    title: 'feat: Potrójne pudło button in the checkout practice, counted as a miss and announced by the voice'
+    brief: briefs/P58.md
+    priority: 80
+    effort: { brief: high, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/schema/**', 'packages/engine/**', 'packages/server/**', 'packages/audio/**', 'packages/web/**', 'e2e/**', 'spikes/voice/lines.mjs', 'spikes/voice/generate.mjs', 'README.md', 'packages/*/README.md']
+    briefTags: [web]
+
+  # Snajper: zmiana kolejności graczy i pól w silniku i na serwerze, tylko niezaczęte (sekcja P59).
+  - id: P59
+    branch: feat/sniper-reorder-server
+    title: 'feat: change the Snajper player and field order during the game, only what has not started'
+    brief: briefs/P59.md
+    priority: 80
+    effort: { brief: high, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/schema/**', 'packages/engine/**', 'packages/server/**', 'packages/web/src/test/**', 'packages/web/src/**/*.test.tsx', 'README.md', 'packages/*/README.md']
+    briefTags: [sniper]
+
+  # Snajper: tryb „Zmień kolejność” ze strzałkami na ekranie gry (sekcja P60).
+  - id: P60
+    branch: feat/sniper-reorder-screen
+    title: 'feat(web): reorder players and fields on the Snajper game screen with arrows'
+    brief: briefs/P60.md
+    deps: [P59]
+    priority: 70
+    effort: { brief: high, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/web/**', 'e2e/**', 'README.md', 'packages/*/README.md']
+    briefTags: [web, sniper]
+
+  # Snajper: strzałki przy wybranych polach i graczach w kreatorze (sekcja P61).
+  - id: P61
+    branch: feat/sniper-wizard-reorder
+    title: 'feat(web): reorder the chosen fields and players in the Snajper wizard'
+    brief: briefs/P61.md
+    priority: 60
+    effort: { brief: medium, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/web/**', 'e2e/**', 'README.md', 'packages/*/README.md']
+    briefTags: [web, sniper]
