@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { readVoiceEnabled } from '../audio/use-announcer';
 import { pl } from '../i18n/pl';
 import { AppMark } from './AppMark';
+import { HomeLink } from './HomeLink';
 
 export type AppPage = 'new-game' | 'tournament' | 'stats' | 'history' | 'spectator' | 'settings';
 
@@ -28,10 +29,12 @@ export function AppNav({ current, voiceEnabled: shownVoice }: AppNavProps) {
 
   return (
     <header className="sc-appbar shrink-0 flex-wrap border-b border-(--color-border) pt-[env(safe-area-inset-top)] max-lg:gap-x-2.5 max-lg:gap-y-0 max-lg:px-4 lg:h-17 lg:flex-nowrap">
-      <AppMark className="size-[26px] lg:size-8" />
-      <span className="flex h-12 items-center font-display text-[20px] font-extrabold tracking-[0.08em] whitespace-nowrap uppercase lg:mr-4.5 lg:h-auto lg:text-[24px]">
-        {pl.appName}
-      </span>
+      <HomeLink className="flex shrink-0 items-center gap-2.5 lg:mr-4.5 lg:min-h-11 lg:gap-(--space-5)">
+        <AppMark className="size-[26px] lg:size-8" />
+        <span className="flex h-12 items-center font-display text-[20px] font-extrabold tracking-[0.08em] whitespace-nowrap uppercase lg:h-auto lg:text-[24px]">
+          {pl.appName}
+        </span>
+      </HomeLink>
       <nav
         aria-label={pl.mainNav}
         className="sc-nav flex-wrap font-display max-lg:order-last max-lg:-mx-2.5 max-lg:h-11 max-lg:w-[calc(100%+20px)] max-lg:justify-between max-lg:gap-0"

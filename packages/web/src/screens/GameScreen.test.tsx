@@ -840,7 +840,8 @@ describe('abandon and resume', () => {
     expect(screen.getByText('Porzucony')).toBeTruthy();
     expect(screen.getByText('Mecz porzucony. Tylko do odczytu.')).toBeTruthy();
     // Link w nagłówku i link obok komunikatu.
-    expect(screen.getAllByRole('link', { name: 'Ekran startowy' }).map((link) => link.getAttribute('href'))).toEqual(['#/', '#/']);
+    expect(screen.getByRole('link', { name: 'Strona główna' }).getAttribute('href')).toBe('#/');
+    expect(screen.getByRole('link', { name: 'Ekran startowy' }).getAttribute('href')).toBe('#/');
     expect(screen.getByRole<HTMLButtonElement>('button', { name: '20' }).disabled).toBe(true);
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Miss' }).disabled).toBe(true);
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Cofnij' }).disabled).toBe(true);
@@ -856,7 +857,8 @@ describe('abandon and resume', () => {
   it('keeps the abandoned game notice on the start screen when opened from the history', () => {
     openedFromHistory();
     connect(abandonedState);
-    expect(linkTargets('Ekran startowy')).toEqual(['#/', '#/']);
+    expect(linkTargets('Strona główna')).toEqual(['#/']);
+    expect(linkTargets('Ekran startowy')).toEqual(['#/']);
     expect(screen.queryByRole('link', { name: 'Zamknij' })).toBeNull();
   });
 
@@ -1217,7 +1219,8 @@ describe('end practice', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(await screen.findByText('Trening zakończony. Tylko do odczytu.')).toBeTruthy();
     expect(screen.getByText('Zakończony')).toBeTruthy();
-    expect(screen.getAllByRole('link', { name: 'Ekran startowy' }).map((link) => link.getAttribute('href'))).toEqual(['#/', '#/']);
+    expect(screen.getByRole('link', { name: 'Strona główna' }).getAttribute('href')).toBe('#/');
+    expect(screen.getByRole('link', { name: 'Ekran startowy' }).getAttribute('href')).toBe('#/');
     expect(screen.getByRole<HTMLButtonElement>('button', { name: '20' }).disabled).toBe(true);
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Miss' }).disabled).toBe(true);
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Cofnij' }).disabled).toBe(true);
@@ -1241,8 +1244,9 @@ describe('end practice', () => {
     openedFromHistory();
     connect(endedState);
     expect(linkTargets('Zamknij')).toEqual(['#/history']);
-    // Zostaje tylko logo w nagłówku.
-    expect(linkTargets('Ekran startowy')).toEqual(['#/']);
+    // Na stronę główną prowadzi tylko logo w nagłówku.
+    expect(linkTargets('Strona główna')).toEqual(['#/']);
+    expect(screen.queryByRole('link', { name: 'Ekran startowy' })).toBeNull();
   });
 
   it('closes the dialog when another device ends the session', () => {

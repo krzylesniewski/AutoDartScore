@@ -164,6 +164,11 @@ describe('PublicTournamentScreen: header and tabs', () => {
     expect(screen.queryByRole('navigation')).toBeNull();
   });
 
+  it('does not link the mark to the home page', async () => {
+    await renderScreen();
+    expect(screen.queryByRole('link', { name: 'Strona główna' })).toBeNull();
+  });
+
   it('uses the league and the cup tabs and the running status', async () => {
     await renderScreen(runningLeague());
     expect(screen.getByText('W toku · Liga · 4 gracze · 501')).toBeTruthy();
