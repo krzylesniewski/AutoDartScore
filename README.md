@@ -329,7 +329,7 @@ Adres bezpośredni: `ws://localhost:3000/matches/:id/live`. Przez proxy frontu: 
 - Nieznana gra: serwer zamyka połączenie z kodem 4404.
 - Telefon łączy się z tokenem kamery w wiadomości `auth`. Z ustawionym hasłem działa to tylko na kanale aktywnej gry kamery. Inna gra, kanał turnieju, nieznany i odłączony token zamykają połączenie z kodem 4401 bez żadnej wiadomości (szczegóły w README serwera).
 
-Zdarzenia domenowe: `turn_completed`, `bust`, `leg_won`, `match_won`, `player_finished`, `casual_finished`. Pełna unia wiadomości to `LiveMessage`.
+Zdarzenia domenowe: `turn_completed`, `bust`, `turn_started`, `leg_won`, `match_won`, `player_finished`, `casual_finished`. `turn_started` (kto teraz rzuca i ile mu zostało) jest ostatnim zdarzeniem domenowym paczki, która w grze X01 otwiera nową turę. Cofnięcie, oznaczenie rzutki i połączenie nigdy go nie wysyłają. Pełna unia wiadomości to `LiveMessage`.
 
 Turniej ma osobny kanał: `ws://localhost:3000/tournaments/:id/live` (przez proxy frontu `/api/tournaments/:id/live`), z tymi samymi zasadami połączenia i hasła co kanał gry. Jedyna wiadomość to `tournament_updated` z pełnym `TournamentView` (`TournamentLiveMessage`). Serwer wysyła ją po połączeniu, po każdej komendzie turnieju, która coś zapisała, i po każdej zmianie wygranych legów w meczu turnieju (wygrany leg, także po weryfikacji, albo cofnięcie lub oznaczenie rzutki, która go wygrała). Nieznany turniej zamyka połączenie z kodem 4404.
 

@@ -177,7 +177,7 @@ describe('pending throws', () => {
   });
 
   it('keeps the turn open for a hit with confidence 0.5 and gives no domain events until it is verified', async () => {
-    const { id, anna } = await match301();
+    const { id, anna, bartek } = await match301();
     const messages = await subscribe(id);
 
     const pending = await postPending(id, T(20));
@@ -216,7 +216,8 @@ describe('pending throws', () => {
       total: 180,
       remaining: 121,
     };
-    expect(verified.events).toEqual([turn]);
+    const nextTurn = { type: 'turn_started', playerId: bartek, remaining: 301 };
+    expect(verified.events).toEqual([turn, nextTurn]);
     expect(verified.throw).toMatchObject({
       status: 'confirmed',
       scoring: 'counted',
@@ -227,10 +228,11 @@ describe('pending throws', () => {
       eventSeq: 5,
       currentPlayerId: expect.not.stringMatching(anna) as string,
     });
-    const last = await received(messages, 3);
-    expect(last.map((message) => message.type)).toEqual(['throw_verified', 'turn_completed', 'state_updated']);
-    expect(last.map((message) => message.eventSeq)).toEqual([5, 5, 5]);
+    const last = await received(messages, 4);
+    expect(last.map((message) => message.type)).toEqual(['throw_verified', 'turn_completed', 'turn_started', 'state_updated']);
+    expect(last.map((message) => message.eventSeq)).toEqual([5, 5, 5, 5]);
     expect(last[1]).toMatchObject(turn);
+    expect(last[2]).toMatchObject(nextTurn);
     expect(last.at(-1)).toMatchObject({ state: verified.state });
   });
 
@@ -437,6 +439,24 @@ describe('POST /matches/:id/throws/:throwId/flag', () => {
     expect(await rows()).toEqual(before);
   });
 
+  it('sends only throw_flagged and state_updated for the last dart of a closed turn', async () => {
+    const { id } = await match301();
+    const [, , last] = await throwDarts(t.app, id, [S(20), S(20), S(20)]);
+    const messages = await subscribe(id);
+
+    await flag(id, last!.throw.id);
+    expect((await received(messages, 2)).map((message) => message.type)).toEqual(['throw_flagged', 'state_updated']);
+
+    // Kolejna pełna lista złapie też wiadomość, która przyszłaby po oznaczeniu z opóźnieniem.
+    await verify(id, last!.throw.id, S(20));
+    expect((await received(messages, 4)).map((message) => message.type)).toEqual([
+      'throw_verified',
+      'turn_completed',
+      'turn_started',
+      'state_updated',
+    ]);
+  });
+
   it('gives throw_already_pending for a pending throw', async () => {
     const { id } = await match301();
     const pending = await postPending(id, S(1));
@@ -449,7 +469,7 @@ describe('POST /matches/:id/throws/:throwId/flag', () => {
 describe('POST /matches/:id/throws/:throwId/verify', () => {
   it('keeps the reading and updates the value and the resolution on a correction', async () => {
     await useFakeDate('2026-10-21T20:00:00.000Z');
-    const { id } = await match301();
+    const { id, bartek } = await match301();
     const pending = await postPending(id, T(20));
     await throwDarts(t.app, id, [T(20), T(20)]);
 
@@ -462,7 +482,10 @@ describe('POST /matches/:id/throws/:throwId/verify', () => {
       scoring: 'counted',
       review: { resolved: { segment: 20, multiplier: 1, by: 'player', at: '2026-10-21T20:00:30.000Z' } },
     });
-    expect(result.events).toMatchObject([{ type: 'turn_completed', total: 140, remaining: 161 }]);
+    expect(result.events).toMatchObject([
+      { type: 'turn_completed', total: 140, remaining: 161 },
+      { type: 'turn_started', playerId: bartek, remaining: 301 },
+    ]);
     expect(result.state.legTurns).toMatchObject([{ darts: [S(20), T(20), T(20)].map(hit), points: 140 }]);
     expect(await reviewEntries(id)).toMatchObject([
       { type: 'throw_flagged', throw_id: pending.throw.id },
@@ -483,7 +506,10 @@ describe('POST /matches/:id/throws/:throwId/verify', () => {
     const pending = await postPending(id, D(10));
     await throwDarts(t.app, id, [S(5)]);
     const result = await verify(id, pending.throw.id, S(20));
-    expect(result.events).toMatchObject([{ type: 'bust', remaining: 20, darts: [hit(S(20))] }]);
+    expect(result.events).toMatchObject([
+      { type: 'bust', remaining: 20, darts: [hit(S(20))] },
+      { type: 'turn_started', playerId: bartek, remaining: 20 },
+    ]);
     expect(result.state).toMatchObject({ currentPlayerId: bartek, awaitingReview: false, currentDarts: [] });
     expect(scorings(result.state)).toEqual([
       ['confirmed', 'counted'],
@@ -508,10 +534,13 @@ describe('POST /matches/:id/throws/:throwId/verify', () => {
   });
 
   it('busts and checks out Solo 501 through a verification', async () => {
-    const { id } = await practice('solo_501');
+    const { id, anna } = await practice('solo_501');
     await throwDarts(t.app, id, [T(20), T(20), T(20), T(20), T(20), T(20), T(20), T(19)]);
     const busted = await postPending(id, S(12));
-    expect((await verify(id, busted.throw.id, T(20))).events).toMatchObject([{ type: 'bust', remaining: 141 }]);
+    expect((await verify(id, busted.throw.id, T(20))).events).toMatchObject([
+      { type: 'bust', remaining: 141 },
+      { type: 'turn_started', playerId: anna, remaining: 141 },
+    ]);
     await throwDarts(t.app, id, [T(20), T(19)]);
     const checkout = await postPending(id, S(12));
     const result = await verify(id, checkout.throw.id, D(12));

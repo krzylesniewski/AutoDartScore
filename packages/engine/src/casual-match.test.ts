@@ -93,6 +93,7 @@ describe('turns', () => {
     const { state, events } = throwAll(createCasualMatch(config), [T(20), T(20), T(20)]);
     expect(events).toEqual([
       { type: 'turn_completed', playerId: 'anna', legIndex: 0, turnIndex: 0, darts: [T(20), T(20), T(20)], total: 180, remaining: 121 },
+      { type: 'turn_started', playerId: 'bartek', remaining: 301 },
     ]);
     expect(thrower(state)).toBe('bartek');
     expect(state.turnIndex).toBe(1);
@@ -111,7 +112,7 @@ describe('turns', () => {
     expect(state.remaining).toEqual([298, 296, 301]);
     expect(thrower(state)).toBe('bartek');
     expect(state.currentDarts).toEqual([S(5)]);
-    expect(events).toHaveLength(1);
+    expect(events.map((event) => event.type)).toEqual(['turn_completed', 'turn_started']);
   });
 
   it('counts a miss as a thrown dart worth zero', () => {
@@ -133,11 +134,25 @@ describe('bust', () => {
     ['reaching zero with Outer Bull', 25, [OUTER_BULL]],
   ] as const)('busts when %s', (_name, score, hits) => {
     const { state, events } = throwAll(midGame({ remaining: [score, 301, 301], turnStartRemaining: score, currentPlayerIndex: 0 }), hits);
-    expect(events).toEqual([{ type: 'bust', playerId: 'anna', legIndex: 0, turnIndex: 0, darts: [...hits], remaining: score }]);
+    expect(events).toEqual([
+      { type: 'bust', playerId: 'anna', legIndex: 0, turnIndex: 0, darts: [...hits], remaining: score },
+      { type: 'turn_started', playerId: 'bartek', remaining: 301 },
+    ]);
     expect(state.remaining[0]).toBe(score);
     expect(state.dartsThrownInLeg[0]).toBe(hits.length);
     expect(state.currentDarts).toEqual([]);
     expect(thrower(state)).toBe('bartek');
+  });
+
+  it('starts the turn of the next active player when the player right after the busting one has finished', () => {
+    const bartekFinished = { ...createCasualMatch(fourPlayers), placements: [{ playerId: 'bartek', place: 1 }] };
+    const start = midGame({ remaining: [40, 0, 32, 100], turnStartRemaining: 40, currentPlayerIndex: 0 }, bartekFinished);
+    const { state, events } = applyCasualThrow(start, T(20));
+    expect(events).toEqual([
+      { type: 'bust', playerId: 'anna', legIndex: 0, turnIndex: 0, darts: [T(20)], remaining: 40 },
+      { type: 'turn_started', playerId: 'celina', remaining: 32 },
+    ]);
+    expect(thrower(state)).toBe('celina');
   });
 });
 
@@ -147,11 +162,21 @@ describe('checkout', () => {
     expect(events).toEqual([
       { type: 'turn_completed', playerId: 'bartek', legIndex: 0, turnIndex: 0, darts: [BULL], total: 50, remaining: 0 },
       { type: 'player_finished', playerId: 'bartek', legIndex: 0, place: 1, checkout: 50, dartsThrown: 1 },
+      { type: 'turn_started', playerId: 'celina', remaining: 301 },
     ]);
     expect(state.placements).toEqual([{ playerId: 'bartek', place: 1 }]);
     expect(state.remaining).toEqual([301, 0, 301]);
     expect(thrower(state)).toBe('celina');
     expect(state.finished).toBe(false);
+  });
+
+  it('starts the turn of the next active player after a checkout on the second dart', () => {
+    const { events } = throwAll(midGame({ remaining: [60, 121, 301], turnStartRemaining: 60, currentPlayerIndex: 0 }), [S(20), D(20)]);
+    expect(events).toEqual([
+      { type: 'turn_completed', playerId: 'anna', legIndex: 0, turnIndex: 0, darts: [S(20), D(20)], total: 60, remaining: 0 },
+      { type: 'player_finished', playerId: 'anna', legIndex: 0, place: 1, checkout: 60, dartsThrown: 2 },
+      { type: 'turn_started', playerId: 'bartek', remaining: 121 },
+    ]);
   });
 
   it('ends a two-player game at the first checkout', () => {
@@ -182,12 +207,20 @@ describe('checkout', () => {
     expect(events.map((event) => event.type)).toEqual([
       'turn_completed',
       'player_finished',
+      'turn_started',
       'turn_completed',
       'player_finished',
+      'turn_started',
       'turn_completed',
+      'turn_started',
       'turn_completed',
       'player_finished',
       'casual_finished',
+    ]);
+    expect(events.filter((event) => event.type === 'turn_started')).toEqual([
+      { type: 'turn_started', playerId: 'celina', remaining: 32 },
+      { type: 'turn_started', playerId: 'daria', remaining: 100 },
+      { type: 'turn_started', playerId: 'anna', remaining: 40 },
     ]);
     expect(events.filter((event) => event.type === 'player_finished').map((event) => [event.playerId, event.place])).toEqual([
       ['bartek', 1],
@@ -226,12 +259,14 @@ describe('reference game: three players, two checkouts', () => {
     expect(annaTurn.events).toEqual([
       { type: 'turn_completed', playerId: 'anna', legIndex: 0, turnIndex: 0, darts: [D(20)], total: 40, remaining: 0 },
       { type: 'player_finished', playerId: 'anna', legIndex: 0, place: 1, checkout: 40, dartsThrown: 1 },
+      { type: 'turn_started', playerId: 'bartek', remaining: 32 },
     ]);
     expect(thrower(annaTurn.state)).toBe('bartek');
 
     const bartekBust = throwAll(annaTurn.state, bartekBusts);
     expect(bartekBust.events).toEqual([
       { type: 'bust', playerId: 'bartek', legIndex: 0, turnIndex: 1, darts: [S(20), S(10), S(1)], remaining: 32 },
+      { type: 'turn_started', playerId: 'celina', remaining: 100 },
     ]);
     expect(bartekBust.state.remaining).toEqual([0, 32, 100]);
     expect(thrower(bartekBust.state)).toBe('celina');
@@ -239,6 +274,7 @@ describe('reference game: three players, two checkouts', () => {
     const celinaTurn = throwAll(bartekBust.state, celinaMisses);
     expect(celinaTurn.events).toEqual([
       { type: 'turn_completed', playerId: 'celina', legIndex: 0, turnIndex: 2, darts: [MISS, MISS, MISS], total: 0, remaining: 100 },
+      { type: 'turn_started', playerId: 'bartek', remaining: 32 },
     ]);
     expect(thrower(celinaTurn.state)).toBe('bartek');
 
