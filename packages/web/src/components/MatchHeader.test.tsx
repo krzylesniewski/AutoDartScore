@@ -111,9 +111,11 @@ describe('MatchHeader', () => {
     expect(onEffectsChange).toHaveBeenCalledWith(false);
   });
 
-  it('links the app name to the home screen', () => {
+  it('links the mark and the app name to the home page', () => {
     render(<MatchHeader state={null} voiceEnabled={false} onVoiceChange={vi.fn()} effectsEnabled={true} onEffectsChange={vi.fn()} />);
-    expect(screen.getByRole('link', { name: 'Ekran startowy' }).getAttribute('href')).toBe('#/');
+    const home = screen.getByRole('link', { name: 'Strona główna' });
+    expect(home.getAttribute('href')).toBe('#/');
+    expect(home.querySelector('svg')).not.toBeNull();
   });
 
   it('offers Porzuć mecz in a 1v1 from the start, before the first leg is completed', () => {

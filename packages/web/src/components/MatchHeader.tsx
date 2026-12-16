@@ -6,6 +6,7 @@ import { matchLengthLabel } from '../game/match-length-label';
 import { pl } from '../i18n/pl';
 import { AppMark } from './AppMark';
 import { EffectsToggle } from './EffectsToggle';
+import { HomeLink } from './HomeLink';
 import { FlagIcon, MoreIcon, PauseIcon, StopIcon } from './icons';
 import { LegClock } from './LegClock';
 import { VoiceToggle } from './VoiceToggle';
@@ -107,12 +108,13 @@ export function MatchHeader({
   // Akcja menu zamyka menu w tym samym kliknięciu, w którym otwiera okno dialogowe.
   return (
     <header className={`sc-appbar relative ${open ? 'z-30' : 'z-10'} shrink-0 max-lg:h-12 max-lg:gap-2.5 max-lg:px-4 lg:h-17`}>
-      <a href="#/" aria-label={pl.home} className="flex shrink-0 items-center gap-(--space-5) text-(--color-text)">
+      {/* Poniżej lg link ma 44 px, a ujemny margines zostawia mu w układzie 26 px znaku. Z prawej jest węższy, żeby pierścień fokusu nie dotykał tekstu. */}
+      <HomeLink className="flex shrink-0 items-center gap-(--space-5) text-(--color-text) max-lg:-my-[9px] max-lg:-mr-[6px] max-lg:-ml-[12px] max-lg:py-[9px] max-lg:pr-[6px] max-lg:pl-[12px] lg:min-h-11">
         <AppMark className="size-[26px] lg:size-8" />
         <span className="font-display text-[24px] font-extrabold tracking-[0.08em] whitespace-nowrap uppercase max-lg:sr-only">
           {pl.appName}
         </span>
-      </a>
+      </HomeLink>
       <span aria-hidden="true" className="mx-2 h-6 w-px shrink-0 bg-(--color-border) max-lg:hidden" />
       <div className="flex min-w-0 grow flex-col gap-1 lg:contents">
         {state && (

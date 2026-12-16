@@ -337,6 +337,7 @@ export const pl = {
   lastLeg: (result: string) => `Ostatni leg: ${result}`,
   legSummary: (leg: number, result: string) => `Leg ${leg}: ${result}`,
   home: 'Ekran startowy',
+  homePage: 'Strona główna',
   mainNav: 'Główna nawigacja',
   settings: 'Ustawienia',
   cameraNone: 'Kamera: brak',

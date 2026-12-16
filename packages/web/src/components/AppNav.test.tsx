@@ -7,6 +7,15 @@ describe('AppNav', () => {
     localStorage.clear();
   });
 
+  it('links the mark and the app name to the home page outside the navigation', () => {
+    render(<AppNav current="stats" />);
+    const home = screen.getByRole('link', { name: 'Strona główna' });
+    expect(home.getAttribute('href')).toBe('#/');
+    expect(home.querySelector('svg')).not.toBeNull();
+    expect(within(home).getByText('AUTO Score')).toBeTruthy();
+    expect(screen.getByRole('navigation').contains(home)).toBe(false);
+  });
+
   it('links to the settings', () => {
     render(<AppNav current="stats" />);
     const nav = screen.getByRole('navigation');

@@ -35,6 +35,11 @@ describe('LoginScreen', () => {
     expect(document.activeElement).toBe(screen.getByLabelText('Hasło'));
   });
 
+  it('does not link the mark to the home page', () => {
+    render(<LoginScreen onLoggedIn={onLoggedIn} />);
+    expect(screen.queryByRole('link', { name: 'Strona główna' })).toBeNull();
+  });
+
   it('disables the button while the field is empty', () => {
     render(<LoginScreen onLoggedIn={onLoggedIn} />);
     const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Zaloguj' });
