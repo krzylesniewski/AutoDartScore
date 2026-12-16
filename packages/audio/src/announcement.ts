@@ -1,6 +1,7 @@
 import type { AchievementKind, DomainEvent } from '@autoscore/schema';
 import { announcerTexts, DEFAULT_ANNOUNCER_LANGUAGE, spokenTotal, type AnnouncerLanguage } from './language.js';
 import type { AnnouncerTexts } from './pl.js';
+import { isRequiredScore, REQUIRED_PREFIX_CLIP, requiredClip, requiredText } from './required-speech.js';
 import { SNIPER_GAME_OVER_CLIP, SNIPER_HIT_CLIP, SNIPER_MISS_CLIPS, sniperTargetClip, sniperTargetText } from './sniper-speech.js';
 
 export interface AnnouncementPart {
@@ -12,7 +13,16 @@ export interface AnnouncementPart {
 export interface Announcement {
   // Rodzaj głównego odczytu, czyli pierwszej części.
   readonly kind:
-    'score' | 'bust' | 'winner' | 'game_shot' | 'sniper_target' | 'sniper_miss' | 'sniper_hit' | 'sniper_finished' | 'checkout_triple_miss';
+    | 'score'
+    | 'bust'
+    | 'winner'
+    | 'game_shot'
+    | 'sniper_target'
+    | 'sniper_miss'
+    | 'sniper_hit'
+    | 'sniper_finished'
+    | 'checkout_triple_miss'
+    | 'required';
   readonly parts: readonly [AnnouncementPart, ...AnnouncementPart[]];
 }
 
@@ -112,6 +122,9 @@ export interface AnnouncementOptions {
   // false oznacza głos bez nagrań, które mają tylko głosy ElevenLabs: Snajpera i potrójnego pudła w treningu checkoutów.
   // Wtedy te komunikaty, z liczbą rzutek w Snajperze, czyta syntezator. Domyślnie true.
   readonly sniperClips?: boolean;
+  // true oznacza głos z nagraniami całych zdań „Wymagane N”. false oznacza głos, który łączy wstęp z nagraniem liczby.
+  // Domyślnie true.
+  readonly requiredSentenceClips?: boolean;
 }
 
 type SniperKind = Extract<Announcement['kind'], `sniper_${string}`>;
@@ -176,9 +189,27 @@ function sniperAnnouncement(events: readonly DomainEvent[], language: AnnouncerL
   return kind && first ? { kind, parts: [first, ...rest] } : null;
 }
 
+// Wynik następnego gracza, gdy da się go zamknąć w jednej turze. Pusta lista oznacza, że nie ma czego zapowiadać.
+function requiredParts(events: readonly DomainEvent[], language: AnnouncerLanguage, sentenceClips: boolean): AnnouncementPart[] {
+  const started = events.find((event) => event.type === 'turn_started');
+  if (!started || !isRequiredScore(started.remaining)) {
+    return [];
+  }
+  const { remaining } = started;
+  const texts = announcerTexts(language);
+  if (sentenceClips) {
+    return [{ text: requiredText(remaining, texts, (value) => spokenTotal(value, language)), clip: requiredClip(remaining) }];
+  }
+  return [
+    { text: texts.required, clip: REQUIRED_PREFIX_CLIP },
+    { text: spokenTotal(remaining, language), clip: scoreClip(remaining) },
+  ];
+}
+
 // Jedna rzutka daje najwyżej jeden komunikat. Zwycięzca i game shot zastępują sumę tury, którą zamknęli.
 // Po głównym odczycie idzie komentarz do zerowej tury, tylko z opcją zeroComments, a potem po jednej części na rodzaj osiągnięcia.
 // Nagrania osiągnięć nie mają imienia, więc dwa longest_leg z jednego lega dają jedną część.
+// Na samym końcu idzie wynik wymagany od następnego gracza. Bez głównego odczytu jest jedyną treścią komunikatu.
 // random zwraca liczbę z [0, 1) i wybiera wariant nagrania.
 // Paczka ze zdarzeniem Snajpera daje komunikat tylko ze zdarzeń Snajpera, bez komentarzy i osiągnięć.
 // Potrójne pudło w treningu checkoutów to jedna część z wylosowanym nagraniem.
@@ -198,8 +229,10 @@ export function announcementFor(
     return { kind: 'checkout_triple_miss', parts: [{ text: texts.checkoutTripleMiss, clip }] };
   }
   const main = mainPart(events, random, language);
+  const required = requiredParts(events, language, options.requiredSentenceClips ?? true);
   if (!main) {
-    return null;
+    const [first, ...rest] = required;
+    return first ? { kind: 'required', parts: [first, ...rest] } : null;
   }
   const parts: [AnnouncementPart, ...AnnouncementPart[]] = [main.part];
   if (
@@ -214,5 +247,6 @@ export function announcementFor(
       parts.push({ text: texts[ACHIEVEMENT_TEXT_KEYS[kind]], clip: ACHIEVEMENT_CLIPS[kind] });
     }
   }
+  parts.push(...required);
   return { kind: main.kind, parts };
 }

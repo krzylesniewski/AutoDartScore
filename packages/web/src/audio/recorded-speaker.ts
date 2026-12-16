@@ -1,4 +1,4 @@
-import { EVENT_CLIPS, type Announcement, type AnnouncementPart, type Speaker } from '@autoscore/audio';
+import { EVENT_CLIPS, REQUIRED_PREFIX_CLIP, type Announcement, type AnnouncementPart, type Speaker } from '@autoscore/audio';
 import { DEFAULT_ANNOUNCER_VOICE, voiceFolder, type AnnouncerVoice } from './announcer-voice';
 import type { TextSpeaker } from './web-speech-speaker';
 
@@ -145,7 +145,9 @@ export function createRecordedSpeaker(
   }
 
   function preloadEvents(): void {
-    for (const clip of EVENT_CLIPS) {
+    // Wstęp „Wymagane” ma tylko oryginalny głos. Pozostałe grają całe zdania, wczytywane przy pierwszym użyciu.
+    const clips = voice === 'og' ? [...EVENT_CLIPS, REQUIRED_PREFIX_CLIP] : EVENT_CLIPS;
+    for (const clip of clips) {
       const src = clipUrl(voice, clip);
       if (elements.has(src)) {
         continue;

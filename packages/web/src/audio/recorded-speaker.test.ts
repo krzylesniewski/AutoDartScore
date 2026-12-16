@@ -74,6 +74,8 @@ const EVENT_URLS = [
   '/audio/pl/events/achievement_shortest_leg.mp3',
   '/audio/pl/events/achievement_longest_leg.mp3',
 ];
+// Wstęp wymaganego wyniku wczytuje tylko oryginalny głos.
+const OG_URLS = [...EVENT_URLS, '/audio/pl/events/required_prefix.mp3'];
 
 let created: FakeAudio[];
 let playResult: () => unknown;
@@ -258,16 +260,16 @@ describe('createRecordedSpeaker', () => {
     expect(fallback.cancel).toHaveBeenCalledTimes(1);
   });
 
-  it('preloads exactly the 16 event clips once', () => {
+  it('preloads exactly the 16 event clips and the required intro once', () => {
     speaker.preload();
-    expect(created.map((audio) => audio.src)).toEqual(EVENT_URLS);
+    expect(created.map((audio) => audio.src)).toEqual(OG_URLS);
     for (const audio of created) {
       expect(audio.preload).toBe('auto');
       expect(audio.calls).toEqual(['load']);
     }
     speaker.preload();
-    expect(created).toHaveLength(16);
-    expect(created.flatMap((audio) => audio.calls)).toEqual(Array(16).fill('load'));
+    expect(created).toHaveLength(17);
+    expect(created.flatMap((audio) => audio.calls)).toEqual(Array(17).fill('load'));
   });
 
   it('reuses one element for the same URL', () => {
@@ -279,7 +281,7 @@ describe('createRecordedSpeaker', () => {
   it('plays a preloaded event clip without a new element', () => {
     speaker.preload();
     speaker.speak(bust);
-    expect(created).toHaveLength(16);
+    expect(created).toHaveLength(17);
     expect(created[0]?.calls).toEqual(['load', 'play']);
   });
 
@@ -328,6 +330,41 @@ describe('createRecordedSpeaker', () => {
       '/audio/pl/events/achievement_turn_record.mp3',
     ]);
     expect(fallback.speak).not.toHaveBeenCalled();
+  });
+
+  it('plays the same clip twice in one announcement', () => {
+    const FORTY = { text: 'czterdzieści', clip: 'scores/40.mp3' };
+    speaker.speak({ kind: 'score', parts: [FORTY, { text: 'Wymagane', clip: 'events/required_prefix.mp3' }, FORTY] });
+    expect(played()).toEqual(['/audio/pl/scores/40.mp3']);
+    const forty = audioFor('/audio/pl/scores/40.mp3');
+    forty.end();
+    const intro = audioFor('/audio/pl/events/required_prefix.mp3');
+    expect([forty.calls, intro.calls]).toEqual([['play'], ['play']]);
+    intro.end();
+    expect([forty.calls, intro.calls]).toEqual([['play', 'play'], ['play']]);
+    forty.end();
+    expect([forty.calls, intro.calls]).toEqual([['play', 'play'], ['play']]);
+    expect(created).toHaveLength(2);
+    expect(fallback.speak).not.toHaveBeenCalled();
+  });
+
+  it('reads the intro when its preload failed, then plays the number', async () => {
+    speaker.preload();
+    audioFor('/audio/pl/events/required_prefix.mp3').fail();
+    expect(fallback.speak).not.toHaveBeenCalled();
+    playResult = () => Promise.reject(new DOMException('not found', 'NotSupportedError'));
+    speaker.speak({
+      kind: 'required',
+      parts: [
+        { text: 'Wymagane', clip: 'events/required_prefix.mp3' },
+        { text: 'dwadzieścia cztery', clip: 'scores/24.mp3' },
+      ],
+    });
+    await flush();
+    expect(spokenTexts()).toEqual(['Wymagane']);
+    playResult = () => Promise.resolve();
+    finishSpeech(0);
+    expect(played()).toEqual(['/audio/pl/events/required_prefix.mp3', '/audio/pl/scores/24.mp3']);
   });
 
   it('reads a middle part without a clip, then plays the next clip', () => {
@@ -474,6 +511,14 @@ describe('createRecordedSpeaker voices', () => {
     for (const audio of fresh) {
       expect(audio.preload).toBe('auto');
     }
+  });
+
+  it('preloads the required intro after a switch back to the original voice', () => {
+    const recorded = createRecordedSpeaker(fallback, createAudio, 'pl-m');
+    recorded.preload();
+    expect(created).toHaveLength(16);
+    recorded.setVoice('og');
+    expect(created.slice(16).map((audio) => audio.src)).toEqual(OG_URLS);
   });
 
   it('does not preload a new voice when nothing was preloaded', () => {

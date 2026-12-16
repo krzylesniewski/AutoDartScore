@@ -112,7 +112,13 @@ export function useAnnouncer(): UseAnnouncer {
       },
       Math.random,
       // Oryginalny głos nie ma nagrań Snajpera ani potrójnego pudła, więc te komunikaty czyta syntezator.
-      { zeroComments: readZeroCommentsEnabled, language, sniperClips: () => announcerVoiceRef.current !== 'og' },
+      // Nie ma też nagrań całych zdań „Wymagane N”, więc łączy wstęp ze swoim nagraniem liczby.
+      {
+        zeroComments: readZeroCommentsEnabled,
+        language,
+        sniperClips: () => announcerVoiceRef.current !== 'og',
+        requiredSentenceClips: () => announcerVoiceRef.current !== 'og',
+      },
     );
     audio.current = { announcer, speech, player };
     speech.preload();

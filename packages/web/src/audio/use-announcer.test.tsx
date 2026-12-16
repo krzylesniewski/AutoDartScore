@@ -120,6 +120,31 @@ describe('useAnnouncer', () => {
       expect.objectContaining({ kind: 'sniper_miss', parts: [{ text: 'Pudło', clip: 'events/sniper_miss_1.mp3' }] }),
     );
   });
+
+  const TOTAL = { text: 'sześćdziesiąt', clip: 'scores/60.mp3' };
+  const JOINED = [TOTAL, { text: 'Wymagane', clip: 'events/required_prefix.mp3' }, { text: 'czterdzieści', clip: 'scores/40.mp3' }];
+  const SENTENCE = [TOTAL, { text: 'Wymagane czterdzieści', clip: 'required/40.mp3' }];
+
+  it('joins the intro and the number of the required score for the original voice', () => {
+    const { result } = renderHook(useAnnouncer);
+    sendBatch(result.current.onLiveMessage, requiredBatch(9));
+    expect(speech.speak).toHaveBeenCalledExactlyOnceWith({ kind: 'score', parts: JOINED });
+  });
+
+  it('plays one sentence clip of the required score for a recorded voice', () => {
+    localStorage.setItem('autoscore.announcerVoice', 'pl-m');
+    const { result } = renderHook(useAnnouncer);
+    sendBatch(result.current.onLiveMessage, requiredBatch(9));
+    expect(speech.speak).toHaveBeenCalledExactlyOnceWith({ kind: 'score', parts: SENTENCE });
+  });
+
+  it('switches the form of the required score when the stored voice changes', () => {
+    const { result } = renderHook(useAnnouncer);
+    sendBatch(result.current.onLiveMessage, requiredBatch(9));
+    localStorage.setItem('autoscore.announcerVoice', 'pl-m');
+    sendBatch(result.current.onLiveMessage, requiredBatch(10));
+    expect(speech.speak.mock.calls).toEqual([[{ kind: 'score', parts: JOINED }], [{ kind: 'score', parts: SENTENCE }]]);
+  });
 });
 
 function sniperMissBatch(eventSeq: number): LiveMessage[] {
@@ -129,7 +154,11 @@ function sniperMissBatch(eventSeq: number): LiveMessage[] {
   ];
 }
 
-function turnBatch(eventSeq: number, total: number): LiveMessage[] {
+function requiredBatch(eventSeq: number): LiveMessage[] {
+  return turnBatch(eventSeq, 60, [{ type: 'turn_started', matchId: MATCH_ID, eventSeq, playerId: 'bartek', remaining: 40 }]);
+}
+
+function turnBatch(eventSeq: number, total: number, next: LiveMessage[] = []): LiveMessage[] {
   return [
     {
       type: 'turn_completed',
@@ -142,6 +171,7 @@ function turnBatch(eventSeq: number, total: number): LiveMessage[] {
       total,
       remaining: 100,
     },
+    ...next,
     { type: 'state_updated', matchId: MATCH_ID, eventSeq, state },
   ];
 }
