@@ -85,6 +85,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  sessionStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -157,6 +158,33 @@ describe('HistoryScreen', () => {
     }
     fireEvent.click(screen.getByRole('button', { name: 'Wszystkie' }));
     await vi.waitFor(() => expect(urls.at(-1)).toBe('/api/matches'));
+  });
+
+  it('restores the chosen filter after a remount with one filtered request', async () => {
+    const { unmount } = render(<HistoryScreen />);
+    fireEvent.click(screen.getByRole('button', { name: 'Mecze 1v1' }));
+    await screen.findByText('Anna 2 : 1 Bartek');
+    unmount();
+    urls = [];
+
+    render(<HistoryScreen />);
+    expect(screen.getByRole('button', { name: 'Mecze 1v1' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Wszystkie' }).getAttribute('aria-pressed')).toBe('false');
+    await screen.findByText('Anna 2 : 1 Bartek');
+    expect(urls).toEqual(['/api/matches?type=match']);
+  });
+
+  it('starts on Wszystkie after Wszystkie was chosen last', async () => {
+    const { unmount } = render(<HistoryScreen />);
+    fireEvent.click(screen.getByRole('button', { name: 'Zabawa' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Wszystkie' }));
+    unmount();
+    urls = [];
+
+    render(<HistoryScreen />);
+    expect(screen.getByRole('button', { name: 'Wszystkie' }).getAttribute('aria-pressed')).toBe('true');
+    await screen.findByText('Anna 2 : 1 Bartek');
+    expect(urls).toEqual(['/api/matches']);
   });
 
   it('offers abandoning only for a game in progress', async () => {

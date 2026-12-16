@@ -3,7 +3,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
-// Testy .ts, które potrzebują jsdom: używają localStorage albo renderHook. Pozostałe .ts działają w node, bez kosztu jsdom.
+// Testy .ts, które potrzebują jsdom: używają localStorage, sessionStorage albo renderHook. Pozostałe .ts działają w node, bez kosztu jsdom.
 const DOM_TESTS = [
   'src/api/camera-session.test.ts',
   'src/api/session.test.ts',
@@ -19,7 +19,9 @@ const DOM_TESTS = [
   'src/api/use-match.test.ts',
   'src/components/shortcut-target.test.ts',
   'src/game/checkout-hints.test.ts',
+  'src/game/history-filter.test.ts',
   'src/game/keypad-layout.test.ts',
+  'src/game/match-return.test.ts',
   'src/game/stats-period.test.ts',
   'src/game/use-now.test.ts',
   'src/game/use-undo-window.test.ts',

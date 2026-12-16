@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { createMatch } from '../api/client';
 import { formatDecimal, NO_VALUE } from '../game/format-stat';
 import { durationSeconds, formatDuration, gameElapsedMs } from '../game/leg-clock';
+import { HOME_HREF } from '../game/match-return';
 import { sniperRematchRequest } from '../game/sniper-rematch';
 import { sniperFastest, sniperHardest, sniperTotalDarts } from '../game/sniper-view';
 import { pl } from '../i18n/pl';
@@ -10,7 +11,6 @@ import { LockIcon, TrophyIcon, UndoIcon, WarningIcon } from './icons';
 import { Notice } from './Notice';
 import { SniperResultsTable } from './SniperResultsTable';
 
-const HOME_HREF = '#/';
 const label = 'font-display text-(length:--text-label) font-semibold uppercase tracking-(--tracking-label) text-(--color-text-muted)';
 
 export interface SniperEndViewProps {
@@ -21,10 +21,11 @@ export interface SniperEndViewProps {
   undoLocked: boolean;
   undoCountdown: string | null; // pozostały czas na cofnięcie, np. 4:12
   onUndo(): void;
+  returnHref: string; // ekran, z którego otwarto grę
 }
 
 // Koniec gry Snajper i strona gry z historii. Cofnij otwiera grę z powrotem, a ekran gry wraca sam ze stanem.
-export function SniperEndView({ state, busy, connectionLost, error, undoLocked, undoCountdown, onUndo }: SniperEndViewProps) {
+export function SniperEndView({ state, busy, connectionLost, error, undoLocked, undoCountdown, onUndo, returnHref }: SniperEndViewProps) {
   const session = state.sniper;
   if (!session) {
     return null;
@@ -47,7 +48,7 @@ export function SniperEndView({ state, busy, connectionLost, error, undoLocked, 
         </section>
         <SniperTiles state={state} session={session} />
       </main>
-      <ActionBar state={state} busy={busy} undoLocked={undoLocked} undoCountdown={undoCountdown} onUndo={onUndo} />
+      <ActionBar state={state} busy={busy} undoLocked={undoLocked} undoCountdown={undoCountdown} onUndo={onUndo} returnHref={returnHref} />
     </div>
   );
 }
@@ -131,9 +132,10 @@ interface ActionBarProps {
   undoLocked: boolean;
   undoCountdown: string | null;
   onUndo(): void;
+  returnHref: string;
 }
 
-function ActionBar({ state, busy, undoLocked, undoCountdown, onUndo }: ActionBarProps) {
+function ActionBar({ state, busy, undoLocked, undoCountdown, onUndo, returnHref }: ActionBarProps) {
   const request = sniperRematchRequest(state);
   // Ref blokuje drugie kliknięcie w tym samym takcie, zanim stan zdąży wyłączyć przycisk.
   const pending = useRef(false);
@@ -173,8 +175,8 @@ function ActionBar({ state, busy, undoLocked, undoCountdown, onUndo }: ActionBar
           </p>
         )}
         <div className="flex flex-wrap gap-3">
-          <a href={HOME_HREF} className="sc-btn h-[60px] flex-1 text-[22px] font-bold shadow-(--shadow-key) lg:flex-none">
-            {pl.sniperHome}
+          <a href={returnHref} className="sc-btn h-[60px] flex-1 text-[22px] font-bold shadow-(--shadow-key) lg:flex-none">
+            {returnHref === HOME_HREF ? pl.sniperHome : pl.close}
           </a>
           {request && (
             <button

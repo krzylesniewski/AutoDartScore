@@ -164,7 +164,8 @@ Koniec gry Snajper (i strona tej gry otwarta z historii):
 - Tabela „Wyniki gry” w kolejności rankingu: „Miejsce”, „Gracz”, kolumna na każde pole i „Suma”. W każdym polu ramkę ma każde trafienie z najmniejszą liczbą rzutek. Pominięte pole to „✗ (N)”, a suma gracza z pominięciem „N ✗”. Remisujący mają to samo miejsce i zostają w kolejności rzucania. Pod tabelą jest legenda ramki i ✗. Na wąskim ekranie przewija się w poziomie tylko tabela.
 - Trzy kafelki: „Najszybciej trafione pole” (gracz, pole, rzutki), „Najtrudniejsze pole” (pole ze średnią rzutek wszystkich graczy, z pudłami przed pominięciem) i „Razem rzutek” z czasem gry („Czas gry …”), gdy jest znany.
 - Pasek na dole ma „Cofnij” z odliczaniem, np. „Cofnij (4:12)”. Cofnięcie otwiera grę z powrotem. Po `editableUntil` przycisk znika, a ekran pokazuje kłódkę i „Mecz zamknięty, nie można go już zmienić”.
-- „Na start” wraca na `#/`, a „Jeszcze raz: te same pola” zakłada nową grę z tymi samymi graczami i polami w tej samej kolejności i ją otwiera. Gdy to się nie uda, ekran pokazuje „Nie udało się utworzyć nowej gry”.
+- „Na start” wraca na `#/`. Gdy grę otwarto z innego ekranu, ten link ma tekst „Zamknij” i wraca na tamten ekran.
+- „Jeszcze raz: te same pola” zakłada nową grę z tymi samymi graczami i polami w tej samej kolejności i ją otwiera. Gdy to się nie uda, ekran pokazuje „Nie udało się utworzyć nowej gry”.
 
 #### Koniec gry
 
@@ -172,6 +173,8 @@ Koniec gry Snajper (i strona tej gry otwarta z historii):
 - Podsumowanie meczu 1v1 pokazuje przy każdym legu jego czas z ikoną zegara. Trening nie pokazuje czasu lega.
 - Podsumowanie pokazuje przy każdym gościu przycisk „Zapisz gracza”.
 - Zakończony mecz 1v1 otwiera widok podsumowania z przyciskami „Rewanż” i „Nowy mecz”. Rewanż ma tych samych graczy, punkty i liczbę legów, a kto zaczyna, losuje serwer. W meczu turnieju zamiast „Rewanż” jest link „Wróć do turnieju”, a obok tytułu etykieta meczu z ustawieniami.
+- „Zamknij”, „Zapisz i wyjdź” i link przy zakończonym treningu wracają na ostatni ekran aplikacji sprzed gry, np. na historię albo turniej. Bez takiego ekranu prowadzą na `#/`, a link przy treningu ma wtedy tekst „Ekran startowy”.
+- Ekran powrotu zapamiętuje `App` w `sessionStorage` pod kluczem `autoscore.matchReturn`, osobno w każdej karcie przeglądarki. Przejście z gry do gry, np. przez „Rewanż”, go nie zmienia.
 - Podsumowanie meczu 1v1 (pod kartami legów) i zabawy (pod tabelą) ma wykres „Leg N · zejście z wyniku”. Wykres pokazuje pozostały wynik po każdej rzutce ostatniego lega, jedną linię na gracza w kolorze avatara i z własnym wzorem. Bust jest oznaczony ikoną i tekstem „Bust”.
 - Obok wykresu (od `xl`, poniżej pod nim) stoi ta sama tabela „Historia tur” co w trakcie gry (`LegReview`). W meczu 1v1 z więcej niż jednym legiem zakładki legów nad nimi przełączają naraz wykres i tabelę; bez wyboru pokazany jest ostatni leg. Tury legów pochodzą z `GET /matches/:id/legs`, a wykres wybranego lega jest liczony z tych samych tur (`game/leg-progress.ts`). Zabawa ma jeden leg, więc nie ma zakładek.
 - Siatka wykresu ma linię co kolejkę (3 lotki) i co 50 punktów (301) albo 100 punktów (501, 701), a obie osie mają liczby. Trening nie ma wykresu.
@@ -228,6 +231,8 @@ Przycisk „Overall” za „Trening” pokazuje wszystkie gry z wybranego okres
 ### `#/history`: historia
 
 Historia wszystkich gier, od ostatnio aktywnej, z filtrem typu (trening obejmuje też Free run). Każdy wiersz ma datę, typ, graczy z wynikiem, status z ikoną i tekstem oraz link „Szczegóły” do `#/matches/:id`. Mecz turniejowy ma pod typem link do `#/tournaments/:id` z nazwą turnieju i etykietą meczu, np. „Liga jesień · Półfinał 2”. Ten sam link jest w historii gier na karcie gracza.
+
+Wybrany filtr zostaje po wyjściu z ekranu i powrocie w tej samej karcie przeglądarki. Jest w `sessionStorage` pod kluczem `autoscore.historyFilter`, a „Wszystkie” usuwa wpis.
 
 ### `#/tournaments`: turnieje
 

@@ -3,6 +3,7 @@ import { onUnauthorized } from './api/session';
 import { readPairingCode } from './camera/camera-link';
 import { LazyScreen } from './components/LazyScreen';
 import { Stage } from './components/Stage';
+import { writeMatchReturnHref } from './game/match-return';
 import { GameScreen } from './screens/GameScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { LoginScreen } from './screens/LoginScreen';
@@ -123,10 +124,37 @@ function parseRoute(hash: string): Route {
   return null;
 }
 
+// Ekran, na który wraca wyjście z zakończonej gry. null zostawia poprzedni, więc „Rewanż” wraca tam, skąd otwarto pierwszą grę.
+function matchReturnHref(route: Route, hash: string): string | null {
+  switch (route?.screen) {
+    case 'home':
+    case 'new-tournament':
+      return HOME;
+    case 'history':
+    case 'stats':
+    case 'settings':
+    case 'calibration':
+    case 'tournaments':
+    case 'tournament':
+    case 'tournament-match':
+    case 'tournament-tv':
+    case 'spectator':
+    case 'spectator-match':
+      return hash;
+    case 'game':
+    case 'camera':
+    case 'public-tournament':
+    case 'public-match':
+    case undefined:
+      return null;
+  }
+}
+
 export function App() {
   const [hash, setHash] = useState(() => window.location.hash);
   const route = parseRoute(hash);
   const unknown = route === null;
+  const returnHref = matchReturnHref(route, hash);
   const [loginRequired, setLoginRequired] = useState(false);
 
   useEffect(() => {
@@ -140,6 +168,12 @@ export function App() {
       window.location.replace(HOME);
     }
   }, [unknown]);
+
+  useEffect(() => {
+    if (returnHref !== null) {
+      writeMatchReturnHref(returnHref);
+    }
+  }, [returnHref]);
 
   useEffect(() => onUnauthorized(() => setLoginRequired(true)), []);
 
