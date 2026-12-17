@@ -15,6 +15,14 @@ function darts(count: number): string {
   return `${count} ${plural(count, 'rzutka', 'rzutki', 'rzutek')}`;
 }
 
+function attempts(count: number): string {
+  return `${count} ${plural(count, 'podejście', 'podejścia', 'podejść')}`;
+}
+
+function checkoutTargets(count: number): string {
+  return `${count} ${plural(count, 'zakończenie', 'zakończenia', 'zakończeń')}`;
+}
+
 function lotki(count: number): string {
   return `${count} ${plural(count, 'lotka', 'lotki', 'lotek')}`;
 }
@@ -233,6 +241,50 @@ export const pl = {
   sniperRematchFailed: 'Nie udało się utworzyć nowej gry',
   sniperTieBadge: 'Ex aequo',
   sniperUnfinishedDetail: (number: number, total: number, name: string) => `Pole ${number} z ${total} · rzuca ${name}`,
+  finisherAttemptFailed: 'Nie udało się zapisać podejścia',
+  finisherSkipFailed: 'Nie udało się pominąć zakończenia',
+  finisherReorderUnavailable: 'Nie ma czego przesunąć. Gracze i zakończenia, które już się zaczęły, zostają na miejscu.',
+  finisherReorderHint: '„Nie udało się” i „Udało się” są wyłączone do „Gotowe”.',
+  finisherTargets: 'Zakończenia',
+  finisherQueueTitle: (label: string) => `Zakończenie ${label} · kolejka`,
+  finisherQueueClosed: (label: string) => `zamknięte ${label}`,
+  finisherQueueThrowing: (failed: number) => `rzuca · ${attempts(failed)}, bez zamknięcia`,
+  finisherTotalsTitle: 'Suma podejść',
+  // Etykieta to sama liczba, więc bez dwukropka zlewałaby się z liczbą podejść.
+  finisherTotalLabel: (label: string) => `${label}:`,
+  finisherTargetNumber: (number: number, total: number) => `Zakończenie ${number} z ${total}`,
+  finisherUntilClosed: (label: string) => `Próbuje, aż zamknie ${label}.`,
+  finisherNextTarget: (label: string) => `Następne zakończenie: ${label}.`,
+  finisherTargetAttempts: 'Podejścia do tego zakończenia',
+  finisherAttemptRowTitle: (label: string, failed: number) =>
+    `Podejścia do zakończenia ${label} · ${failed} ${plural(failed, 'nieudane', 'nieudane', 'nieudanych')}`,
+  finisherHiddenAttempts: (count: number) =>
+    `${count} ${plural(count, 'wcześniejsze nieudane podejście', 'wcześniejsze nieudane podejścia', 'wcześniejszych nieudanych podejść')}`,
+  finisherFailedAttempt: (attempt: number) => `podejście ${attempt}: nieudane`,
+  finisherNextAttempt: (attempt: number) => `podejście ${attempt}: następne`,
+  finisherSuccess: (label: string) => `Udało się ${label}`,
+  finisherSkip: 'Pomiń zakończenie (✗)',
+  finisherSkipTitle: (label: string) => `Pominąć zakończenie ${label}?`,
+  finisherSkipText: (name: string, failed: number) =>
+    `${name} pomija to zakończenie. W tabeli dostanie ono ✗ z liczbą nieudanych podejść (${failed}).`,
+  finisherSkipConfirm: 'Pomiń zakończenie',
+  finisherEndLabel: 'Finisher · koniec gry',
+  finisherSoloTitle: (name: string, count: number) => `${name}: ${attempts(count)}`,
+  finisherAllClosedSentence: (count: number, targets: number) => `${attempts(count)} na ${checkoutTargets(targets)}.`,
+  finisherTieSentence: (count: number, targets: number) =>
+    `Po ${attempts(count)} na ${checkoutTargets(targets)}. Remis: wspólne 1. miejsce.`,
+  finisherPartlyClosedSentence: (closed: number, targets: number, count: number) =>
+    `Zamknięte ${closed} z ${targets} zakończeń · ${attempts(count)}.`,
+  finisherBestInTarget: 'najmniej podejść do zakończenia',
+  finisherLegend:
+    'Ramka = najmniej podejść do danego zakończenia. ✗ = zakończenie pominięte (w nawiasie nieudane podejścia przed pominięciem). Gracz z ✗ jest za wszystkimi z kompletem zamknięć.',
+  finisherFastest: 'Najszybciej zamknięte',
+  finisherFastestValue: (name: string, label: string, count: number) => `${name} · ${label} · ${attempts(count)}`,
+  finisherHardest: 'Najtrudniejsze zakończenie',
+  finisherHardestValue: (label: string, average: string) => `${label} · średnio ${average} podejścia`,
+  finisherTotalAttempts: 'Razem podejść',
+  finisherRematch: 'Jeszcze raz: te same zakończenia',
+  finisherUnfinishedDetail: (number: number, total: number, name: string) => `Zakończenie ${number} z ${total} · rzuca ${name}`,
   startsByDraw: 'Losowanie przy starcie',
   startGame: 'Start gry',
   startBar: 'Rozpoczęcie gry',

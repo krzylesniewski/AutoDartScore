@@ -1,7 +1,16 @@
 import type { MatchSnapshot } from '@autoscore/schema';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { casual, checkoutHistory, checkoutPractice, checkoutSession, player, snapshot, sniperPractice } from '../test/snapshots';
+import {
+  casual,
+  checkoutHistory,
+  checkoutPractice,
+  checkoutSession,
+  finisherPractice,
+  player,
+  snapshot,
+  sniperPractice,
+} from '../test/snapshots';
 import { MatchHeader } from './MatchHeader';
 
 describe('MatchHeader', () => {
@@ -765,5 +774,20 @@ describe('MatchHeader Snajper', () => {
     expect(chips).toEqual(['Snajper']);
     expect(screen.queryByText('Free run')).toBeNull();
     expect(screen.queryByText('Double-out')).toBeNull();
+  });
+});
+
+describe('MatchHeader Finisher', () => {
+  it('shows Finisher and not Free run', () => {
+    render(
+      <MatchHeader
+        state={finisherPractice()}
+        voiceEnabled={false}
+        onVoiceChange={vi.fn()}
+        effectsEnabled={true}
+        onEffectsChange={vi.fn()}
+      />,
+    );
+    expect(screen.getAllByRole('listitem').map((chip) => chip.textContent)).toEqual(['Finisher']);
   });
 });

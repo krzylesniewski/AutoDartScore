@@ -74,6 +74,8 @@ interface HistoryItemProps {
 function HistoryItem({ game, now, grouped, onAbandon, busy }: HistoryItemProps) {
   const row = historyRow(game, now);
   const abandonable = onAbandon !== undefined && canAbandon(game);
+  // Sześć awatarów po 40 px z zakładką 20 px ma dokładnie 140 px, czyli szerokość ich pola (w-35).
+  const overlap = game.players.length > 4 ? '-ml-5' : '-ml-2.5';
   const when = grouped ? formatClock(game.updatedAt) : row.date;
   const surface =
     row.status === 'in_progress' ? 'bg-linear-to-r from-(--color-surface-raised) to-(--color-surface)' : 'bg-(--color-surface-softer)';
@@ -90,7 +92,7 @@ function HistoryItem({ game, now, grouped, onAbandon, busy }: HistoryItemProps) 
       {grouped && (
         <span aria-hidden="true" className="flex w-35 shrink-0 @max-xl:hidden">
           {game.players.map((player, index) => (
-            <span key={player.id} className={`flex shrink-0 rounded-full ring-3 ring-(--color-bg-mid) ${index > 0 ? '-ml-2.5' : ''}`}>
+            <span key={player.id} className={`flex shrink-0 rounded-full ring-3 ring-(--color-bg-mid) ${index > 0 ? overlap : ''}`}>
               <Avatar name={player.name} avatar={player.avatar} color={player.color} size="medium" />
             </span>
           ))}

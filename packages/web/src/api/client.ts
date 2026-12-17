@@ -47,6 +47,9 @@ import type {
   CreatePlayerRequest,
   CorrectResultRequest,
   CreateTournamentRequest,
+  FinisherAttemptRequest,
+  FinisherOrderRequest,
+  FinisherTarget,
   Hit,
   HitEvent,
   ListPlayersQuery,
@@ -389,6 +392,27 @@ export function postSniperOrder(
 
 export function postSniperSkip(matchId: string, expectedSeq?: number): Promise<MatchSnapshot> {
   return request(`/matches/${encodeURIComponent(matchId)}/sniper/skip`, MatchSnapshot, postCommand(expectedSeq));
+}
+
+export function postFinisherAttempt(matchId: string, success: boolean, expectedSeq?: number): Promise<MatchSnapshot> {
+  const body: FinisherAttemptRequest = { success, ...withExpectedSeq(expectedSeq) };
+  return request(`/matches/${encodeURIComponent(matchId)}/finisher/attempts`, MatchSnapshot, postJson(body));
+}
+
+export function postFinisherOrder(
+  matchId: string,
+  order: { playerIds: readonly string[] } | { targets: readonly FinisherTarget[] },
+  expectedSeq?: number,
+): Promise<MatchSnapshot> {
+  const body: FinisherOrderRequest =
+    'playerIds' in order
+      ? { playerIds: [...order.playerIds], ...withExpectedSeq(expectedSeq) }
+      : { targets: [...order.targets], ...withExpectedSeq(expectedSeq) };
+  return request(`/matches/${encodeURIComponent(matchId)}/finisher/order`, MatchSnapshot, postJson(body));
+}
+
+export function postFinisherSkip(matchId: string, expectedSeq?: number): Promise<MatchSnapshot> {
+  return request(`/matches/${encodeURIComponent(matchId)}/finisher/skip`, MatchSnapshot, postCommand(expectedSeq));
 }
 
 // DELETE odpowiada 204 bez treści, a send() zamienia pustą treść na null.

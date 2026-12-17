@@ -11,6 +11,8 @@ import {
   player,
   reviewedThrow,
   snapshot,
+  finisherPractice,
+  finisherSession,
   sniperPractice,
   sniperSession,
   matchLeg,
@@ -2692,5 +2694,114 @@ describe('Snajper', () => {
     await vi.waitFor(() => expect(calls).toEqual([{ url: `/api/matches/${MATCH_ID}/undo`, body: { expectedSeq: 9 } }]));
     expect(await screen.findByRole('button', { name: 'Trafione Bull' })).toBeTruthy();
     expect(screen.queryByRole('table', { name: 'Wyniki gry' })).toBeNull();
+  });
+});
+
+describe('Finisher', () => {
+  const ATTEMPTS_URL = `/api/matches/${MATCH_ID}/finisher/attempts`;
+  const fresh = finisherPractice(finisherSession(), { id: MATCH_ID, eventSeq: 3 });
+  const failed = finisherPractice(finisherSession({ currentAttempts: 1 }), { id: MATCH_ID, eventSeq: 4 });
+  const ended = finisherPractice(
+    finisherSession({
+      targetIndex: 1,
+      players: [
+        {
+          playerId: 'p1',
+          results: [
+            { closed: true, attempts: 3 },
+            { closed: false, attempts: 4 },
+          ],
+        },
+        {
+          playerId: 'p2',
+          results: [
+            { closed: true, attempts: 2 },
+            { closed: true, attempts: 1 },
+          ],
+        },
+      ],
+      ranking: [
+        { playerId: 'p2', place: 1, targetsClosed: 2, attempts: 3 },
+        { playerId: 'p1', place: 2, targetsClosed: 1, attempts: 7 },
+      ],
+    }),
+    {
+      id: MATCH_ID,
+      eventSeq: 9,
+      finishedAt: new Date(Date.now() + 60_000).toISOString(),
+      editableUntil: new Date(Date.now() + 300_000).toISOString(),
+    },
+  );
+
+  it('renders the Finisher view without the dart keypad and extra requests', async () => {
+    connect(fresh);
+    expect(screen.getByRole('heading', { name: 'Finisher', level: 1 })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Udało się 121' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Klawiatura rzutek' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Potrójne pudło' })).toBeNull();
+    expect(screen.queryByText('Free run')).toBeNull();
+    await flush();
+    expect(frequentCalls).toEqual([]);
+    expect(summaryCalls).toEqual([]);
+  });
+
+  it('posts Space as a failed attempt and Enter as a success with the eventSeq', async () => {
+    respond = () => Promise.resolve(json(201, failed));
+    connect(fresh);
+    fireEvent.keyDown(window, { key: ' ' });
+    await vi.waitFor(() => expect(calls).toEqual([{ url: ATTEMPTS_URL, body: { success: false, expectedSeq: 3 } }]));
+    expect(await screen.findByRole('heading', { name: 'Podejścia do zakończenia 121 · 1 nieudane' })).toBeTruthy();
+    fireEvent.keyDown(window, { key: 't' });
+    fireEvent.keyDown(window, { key: 'Enter' });
+    await vi.waitFor(() =>
+      expect(calls).toEqual([
+        { url: ATTEMPTS_URL, body: { success: false, expectedSeq: 3 } },
+        { url: ATTEMPTS_URL, body: { success: true, expectedSeq: 4 } },
+      ]),
+    );
+  });
+
+  it('posts the skip only after the confirmation', async () => {
+    respond = () => Promise.resolve(json(201, { ...failed, eventSeq: 5 }));
+    connect(failed);
+    tap('Pomiń zakończenie (✗)');
+    fireEvent.keyDown(window, { key: ' ' });
+    fireEvent.keyDown(window, { key: 'Enter' });
+    await flush();
+    expect(calls).toEqual([]);
+    tap('Pomiń zakończenie');
+    await vi.waitFor(() => expect(calls).toEqual([{ url: `/api/matches/${MATCH_ID}/finisher/skip`, body: { expectedSeq: 4 } }]));
+  });
+
+  it('posts only the new checkout order in the edit mode', async () => {
+    const movable = finisherPractice(finisherSession({ movableTargets: [true, true] }), { id: MATCH_ID, eventSeq: 3 });
+    respond = () => Promise.resolve(json(201, { ...movable, eventSeq: 4 }));
+    connect(movable);
+    tap('Zmień kolejność');
+    fireEvent.keyDown(window, { key: ' ' });
+    fireEvent.keyDown(window, { key: 'Enter' });
+    tap('Przesuń 121 w prawo');
+    await vi.waitFor(() =>
+      expect(calls).toEqual([{ url: `/api/matches/${MATCH_ID}/finisher/order`, body: { targets: [40, 121], expectedSeq: 3 } }]),
+    );
+  });
+
+  it('renders the end table of a finished game without a summary request', async () => {
+    connect(ended);
+    expect(screen.getByRole('heading', { name: 'Bartek wygrywa' })).toBeTruthy();
+    expect(screen.getByText('✗ (4)')).toBeTruthy();
+    expect(screen.getByText('7 ✗')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Nie udało się' })).toBeNull();
+    await flush();
+    expect(summaryCalls).toEqual([]);
+  });
+
+  it('undoes the last attempt of a finished game', async () => {
+    const reopened = finisherPractice(finisherSession({ targetIndex: 1 }), { id: MATCH_ID, eventSeq: 10, currentPlayerId: 'p2' });
+    respond = () => Promise.resolve(json(200, { undoneThrowId: null, state: reopened }));
+    connect(ended);
+    fireEvent.click(screen.getByRole('button', { name: /^Cofnij/ }));
+    expect(await screen.findByRole('button', { name: 'Udało się 40' })).toBeTruthy();
+    expect(calls).toEqual([{ url: `/api/matches/${MATCH_ID}/undo`, body: { expectedSeq: 9 } }]);
   });
 });

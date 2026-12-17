@@ -61,9 +61,10 @@ Po prawej (przy pozostałych typach) podsumowanie wybranych ustawień, a przy ka
 
 - Każdy wiersz ma przycisk „Dokończ”.
 - „Porzuć” pojawia się przy meczu 1v1 i zabawie w toku, od startu, także przed pierwszą rzutką. Trening nie ma „Porzuć”.
-- „Zakończ trening” (z potwierdzeniem) pojawia się w treningu po pierwszej rzutce, a w „Końcówkach” po pierwszej próbie. Snajper go nie ma.
+- „Zakończ trening” (z potwierdzeniem) pojawia się w treningu po pierwszej rzutce, a w „Końcówkach” po pierwszej próbie. Snajper i Finisher go nie mają.
 - Wiersz „Końcówek” pokazuje udane próby, wszystkie próby i skuteczność, np. „7/12” i „58%”.
 - Wiersz Snajpera („Trening: Snajper”) pokazuje bieżące pole i rzucającego, np. „Pole 2 z 4 · rzuca Ola”, a obok etykietę pola. Ma tylko „Dokończ”, bez „Porzuć” i „Zakończ trening”, więc zostaje na liście, dopóki ktoś nie dokończy gry.
+- Wiersz Finishera („Trening: Finisher”) ma tak samo tylko „Dokończ” i pokazuje np. „Zakończenie 2 z 4 · rzuca Ola”, a obok liczbę do zamknięcia.
 - Zakończony trening znika z listy.
 
 ### `#/matches/:id`: ekran gry
@@ -74,7 +75,7 @@ Ekran ma:
 - klawiaturę: 1-20 w kolejności z tarczy, osobne „25” i „Bull”, „Miss”, „Reszta Miss” i S/D/T,
 - „Cofnij”,
 - „Porzuć mecz”, z potwierdzeniem, w meczu 1v1 i zabawie w toku, od startu,
-- „Zakończ trening”, z potwierdzeniem, w treningu po pierwszej rzutce albo próbie, poza Snajperem,
+- „Zakończ trening”, z potwierdzeniem, w treningu po pierwszej rzutce albo próbie, poza Snajperem i Finisherem,
 - „Do weryfikacji”, gdy ostatnia tura ma rzutkę, którą da się oznaczyć,
 - okno niepewnej lotki dla rzutki do weryfikacji. Rzutka z telefonu z `photoId` ma w oknie kwadratowy wycinek zdjęcia lotki wokół grotu z kółkiem na grocie (`DartPhoto`, `GET /matches/:id/throws/:throwId/photo`). Bez grotu okno pokazuje całe zdjęcie. Zdjęcie, które jeszcze nie doszło (`404`), telefon pyta jeszcze 3 razy co 2 s, a potem okno zostaje bez zdjęcia. Lotka, której telefon nie odczytał, ma zdanie „Kamera zauważyła lotkę, ale nie odczytała pola. Wybierz właściwe pole.” zamiast odczytu i bez przycisku potwierdzenia. Kto pierwszy wybierze, na laptopie albo na telefonie, ten rozstrzyga. Gdy wybór padnie na innym urządzeniu, okno znika, a ekran najwyżej przez 5 s pokazuje „Lotka N: wybrano … na innym urządzeniu.”. Ten sam tekst pojawia się, gdy weryfikacja z laptopa dostanie 409 `throw_not_pending`, a świeżo pobrany stan pokazuje rzutkę rozstrzygniętą,
 - przełączniki głosu i efektów.
@@ -167,6 +168,20 @@ Koniec gry Snajper (i strona tej gry otwarta z historii):
 - Pasek na dole ma „Cofnij” z odliczaniem, np. „Cofnij (4:12)”. Cofnięcie otwiera grę z powrotem. Po `editableUntil` przycisk znika, a ekran pokazuje kłódkę i „Mecz zamknięty, nie można go już zmienić”.
 - „Na start” wraca na `#/`. Gdy grę otwarto z innego ekranu, ten link ma tekst „Zamknij” i wraca na tamten ekran.
 - „Jeszcze raz: te same pola” zakłada nową grę z tymi samymi graczami i polami w tej samej kolejności i ją otwiera. Gdy to się nie uda, ekran pokazuje „Nie udało się utworzyć nowej gry”.
+
+#### Trening „Finisher”
+
+Finisher to ten sam rodzaj gry co Snajper. Oba ekrany składają się z tych samych komponentów `TargetGame*` na modelu z `game/target-game.ts`, a teksty i rozmiar grupy kółek dostają w propsach. Różnice:
+
+- Celem jest zakończenie, czyli liczba 2-170, a próbą podejście do 3 rzutek. Aplikacja zapisuje tylko „Nie udało się” (Spacja) i „Udało się 121” (Enter), bez rzutek i pól. „Potrójne pudło” i skrót T nie istnieją.
+- Karta ma pod zdaniem „Próbuje, aż zamknie 121.” rząd z podpowiedzianą trasą („Zamknięcie w 3 rzutkach” i rzutki z `suggestCheckout`). Trasa jest zawsze, bez względu na ustawienie podpowiedzi zamknięć, tak jak w „Końcówkach”.
+- Kółko w rzędzie to całe podejście, więc długa seria nie ma trójek. Widać do 24 ostatnich kółek w dwóch rzędach po 12, a wcześniejsze zwijają się w „+N”. Nagłówek „Podejścia do zakończenia 121 · 30 nieudanych” zawsze podaje dokładną liczbę.
+- „Suma podejść” ma dwukropek po zakończeniu, np. „121: 3 · 40: ✗ 2 · 87: 1…”.
+- Komendy to `POST /matches/:id/finisher/attempts`, `/finisher/skip` i `/finisher/order`.
+- Na końcu gry tabela ma kolumnę na każde zakończenie, a kafelki to „Najszybciej zamknięte”, „Najtrudniejsze zakończenie” i „Razem podejść”. „Jeszcze raz: te same zakończenia” zakłada nową grę z tymi samymi graczami i zakończeniami w tej samej kolejności.
+- Głos w Finisherze milczy.
+
+Oba ekrany mieszczą 6 graczy i 6 celów. W „Historii” awatary 5 i 6 graczy zachodzą na siebie mocniej, więc grupa ma tę samą szerokość co przy 4 graczach.
 
 #### Koniec gry
 

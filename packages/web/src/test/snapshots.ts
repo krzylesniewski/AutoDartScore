@@ -2,6 +2,7 @@ import { computeTournament, type TournamentState } from '@autoscore/engine';
 import type {
   CheckoutAttempt,
   CheckoutSession,
+  FinisherSession,
   Fixture,
   LegProgress,
   LegTurn,
@@ -208,11 +209,12 @@ export function sniperSession(overrides: Partial<SniperSession> = {}): SniperSes
   };
 }
 
+const TARGET_GAME_NAMES = ['Anna', 'Bartek', 'Celina', 'Damian', 'Ewa', 'Filip'];
+
 // Snajper w kształcie snapshotu z serwera: bez wyniku, kolejki i legów. Gracze idą z sesji, z imionami z listy.
 export function sniperPractice(session: SniperSession = sniperSession(), overrides: Partial<MatchSnapshot> = {}): MatchSnapshot {
-  const names = ['Anna', 'Bartek', 'Celina', 'Damian'];
   const players = session.players.map((progress, index) =>
-    player(progress.playerId, names[index] ?? progress.playerId, {
+    player(progress.playerId, TARGET_GAME_NAMES[index] ?? progress.playerId, {
       remaining: null,
       place: session.ranking.find((standing) => standing.playerId === progress.playerId)?.place ?? null,
     }),
@@ -233,6 +235,54 @@ export function sniperPractice(session: SniperSession = sniperSession(), overrid
     winnerId: first.length === 1 ? (first[0]?.playerId ?? null) : null,
     placements: session.ranking.map(({ playerId, place }) => ({ playerId, place })),
     sniper: session,
+    ...overrides,
+  });
+}
+
+// Finisher dwóch graczy na 121 i 40 przed pierwszym podejściem. Flagi ruchomości jak w sniperSession().
+export function finisherSession(overrides: Partial<FinisherSession> = {}): FinisherSession {
+  const session = {
+    targets: [121, 40],
+    targetIndex: 0,
+    currentAttempts: 0,
+    players: [
+      { playerId: 'p1', results: [] },
+      { playerId: 'p2', results: [] },
+    ],
+    ranking: [],
+    ...overrides,
+  } satisfies Partial<FinisherSession>;
+  return {
+    ...session,
+    movablePlayers: session.movablePlayers ?? session.players.map(() => false),
+    movableTargets: session.movableTargets ?? session.targets.map(() => false),
+  };
+}
+
+// Finisher w kształcie snapshotu z serwera, jak sniperPractice().
+export function finisherPractice(session: FinisherSession = finisherSession(), overrides: Partial<MatchSnapshot> = {}): MatchSnapshot {
+  const players = session.players.map((progress, index) =>
+    player(progress.playerId, TARGET_GAME_NAMES[index] ?? progress.playerId, {
+      remaining: null,
+      place: session.ranking.find((standing) => standing.playerId === progress.playerId)?.place ?? null,
+    }),
+  );
+  const finished = session.ranking.length > 0;
+  const first = session.ranking.filter((standing) => standing.place === 1);
+  return snapshot({
+    type: 'practice',
+    practiceMode: 'finisher',
+    startingScore: null,
+    legsToWin: null,
+    countsToStats: false,
+    round: null,
+    players,
+    currentPlayerId: finished ? null : (players[0]?.id ?? null),
+    finished,
+    status: finished ? 'finished' : 'in_progress',
+    winnerId: first.length === 1 ? (first[0]?.playerId ?? null) : null,
+    placements: session.ranking.map(({ playerId, place }) => ({ playerId, place })),
+    finisher: session,
     ...overrides,
   });
 }
