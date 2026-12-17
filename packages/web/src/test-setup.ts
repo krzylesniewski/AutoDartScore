@@ -14,3 +14,7 @@ if (typeof HTMLDialogElement.prototype.showModal !== 'function') {
     this.dispatchEvent(new Event('close'));
   };
 }
+
+// jsdom od 31.1 ma matchMedia i zgłasza szeroki ekran z myszą. Testy domyślnie sprawdzają układ wąski, jak w przeglądarce
+// bez matchMedia, a szeroki ekran włączają same przez vi.stubGlobal('matchMedia', ...).
+Reflect.deleteProperty(window, 'matchMedia');

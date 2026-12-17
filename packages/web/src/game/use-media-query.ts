@@ -4,7 +4,7 @@ function supported(): boolean {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function';
 }
 
-// Bez matchMedia (jsdom) zapytanie nie pasuje, więc ekran wybiera układ wąski.
+// Bez matchMedia zapytanie nie pasuje, więc ekran wybiera układ wąski.
 export function useMediaQuery(query: string): boolean {
   const subscribe = useCallback(
     (onChange: () => void) => {
