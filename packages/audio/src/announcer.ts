@@ -27,8 +27,8 @@ export interface AnnouncerOptions {
   readonly zeroComments?: () => boolean;
   // Język lektora, czytany przy każdym komunikacie jak zeroComments. Bez gettera komunikaty są po polsku.
   readonly language?: () => AnnouncerLanguage;
-  // Czy głos lektora ma nagrania, które mają tylko głosy ElevenLabs (Snajper i potrójne pudło), czytane przy każdym
-  // komunikacie jak language. Bez gettera zakładamy, że ma.
+  // Czy głos lektora ma nagrania, które mają tylko głosy ElevenLabs (Snajper, Finisher i potrójne pudło), czytane przy
+  // każdym komunikacie jak language. Bez gettera zakładamy, że ma.
   readonly sniperClips?: () => boolean;
   // Czy głos lektora ma nagrania całych zdań „Wymagane N”, czytane przy każdym komunikacie jak language.
   // Bez gettera zakładamy, że ma.

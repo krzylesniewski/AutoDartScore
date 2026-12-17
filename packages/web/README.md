@@ -188,7 +188,7 @@ Finisher to ten sam rodzaj gry co Snajper. Oba ekrany składają się z tych sam
 - „Suma podejść” ma dwukropek po zakończeniu, np. „121: 3 · 40: ✗ 2 · 87: 1…”.
 - Komendy to `POST /matches/:id/finisher/attempts`, `/finisher/skip` i `/finisher/order`.
 - Na końcu gry tabela ma kolumnę na każde zakończenie, a kafelki to „Najszybciej zamknięte”, „Najtrudniejsze zakończenie” i „Razem podejść”. „Jeszcze raz: te same zakończenia” zakłada nową grę z tymi samymi graczami i zakończeniami w tej samej kolejności.
-- Głos w Finisherze milczy.
+- Lektor mówi „Nie tym razem” po nieudanym podejściu, „Zamknięte” z liczbą podejść po udanym, wymagany wynik na początku każdego zakończenia poza pierwszym i „Koniec gry”.
 
 Oba ekrany mieszczą 6 graczy i 6 celów. W „Historii” awatary 5 i 6 graczy zachodzą na siebie mocniej, więc grupa ma tę samą szerokość co przy 4 graczach.
 
@@ -472,8 +472,9 @@ Kod ekranów statystyk, historii, ustawień i turniejów (`#/tournaments`, `#/to
   3. po jednym nagraniu na każdy rodzaj osiągnięcia meczu 1v1,
   4. na końcu w grach X01 (mecz 1v1, także turniejowy, Zabawa i Solo 501) wynik wymagany od następnego gracza („Wymagane dwadzieścia cztery”), tylko gdy da się go zamknąć w jednej turze z double-out. Głosy ElevenLabs grają nagranie całego zdania `required/N.mp3`, a `og` dwa nagrania: wstęp `events/required_prefix.mp3` i liczbę `scores/N.mp3`. Po „Cofnij” lektor tego nie powtarza.
 - W Snajperze lektor mówi „Pudło” po pudle, raz „Potrójne pudło” po potrójnym pudle, „Trafione” z liczbą rzutek po trafieniu, zapowiada następne pole po końcu poprzedniego i mówi „Koniec gry”. Pierwszego pola nie zapowiada, a pominięcie pola jest ciche. Głos `og` nie ma nagrań Snajpera, więc te komunikaty, z liczbą rzutek, czyta Web Speech API. Pozostałe głosy grają `targets/*.mp3` i `events/sniper_*.mp3` ze swojego folderu, a brakujące nagranie też czyta Web Speech API. Nagrania Snajpera wczytują się przy pierwszym użyciu.
+- W Finisherze lektor mówi „Nie tym razem” po nieudanym podejściu, „Zamknięte” z liczbą podejść po udanym, zapowiada następne zakończenie („Wymagane czterdzieści”) i mówi „Koniec gry”. Pierwszego zakończenia nie zapowiada, a samo pominięcie jest ciche. Głos `og` nie ma nagrań Finishera, więc te komunikaty, z liczbą podejść, czyta Web Speech API. Wymagany wynik `og` gra ze swoich nagrań, jak w X01. Pozostałe głosy mają przypisane `events/finisher_*.mp3`, `scores/N.mp3`, `required/N.mp3` i `events/sniper_game_over.mp3` ze swojego folderu, a brakujące nagranie też czyta Web Speech API.
 - Gdy nagrania brak albo nie da się go odtworzyć (błąd sieci, blokada autoodtwarzania), tę część czyta Web Speech API w języku lektora (`pl-PL` albo `en-GB`; płci głosu przeglądarki nie da się wybrać), a po odczycie gra następna.
-- Nagrania powstają skryptem `spikes/voice/generate.mjs` (`VOICE=pl-m|pl-f|en-m|en-f|all`, zestaw `all`, sam Snajper `sniper` albo sam wymagany wynik `required`, `--dry-run` liczy klipy i znaki bez wywołania API).
+- Nagrania powstają skryptem `spikes/voice/generate.mjs` (`VOICE=pl-m|pl-f|en-m|en-f|all`, zestaw `all`, sam Snajper `sniper`, sam wymagany wynik `required` albo sam Finisher `finisher`, `--dry-run` liczy klipy i znaki bez wywołania API).
 - Ekran gry wczytuje 16 nagrań zdarzeń (także komentarze i osiągnięcia) od razu, a dla `og` także wstęp `events/required_prefix.mp3`. Nagrania sum i zdań `required/N.mp3` wczytują się przy pierwszym użyciu.
 - Logikę komunikatów dostarcza [@autoscore/audio](../audio/README.md).
 
