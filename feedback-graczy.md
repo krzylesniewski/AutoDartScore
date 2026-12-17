@@ -28,6 +28,14 @@ Uwagi z prawdziwych gier: co przeszkadza, czego brakuje, co się podoba. Plik zb
 
 ## Wpisy
 
+### 2026-12-17: suma poza ekranem w tabeli końcowej Finishera na telefonie
+- **Zgłosił:** Claude przy wdrażaniu Finishera, wpis na prośbę autora
+- **Rodzaj / obszar:** utrudnienie / telefon
+- **Co powiedział:** bez cytatu. Przy 3 lub więcej zakończeniach tabela końcowa przewija się w bok i kolumny „Suma” nie widać bez przewinięcia.
+- **Kontekst:** telefon w pionie, koniec gry Finisher i strona tej gry otwarta z Historii
+- **Status:** nowy
+- **Uwagi:** tabela to `TargetGameResultsTable.tsx`, wspólna ze Snajperem, więc ten sam układ jest w obu grach (w Snajperze do sprawdzenia na telefonie). Kolumny idą w kolejności Miejsce, Gracz, po jednej na cel, Suma, a całość siedzi w pudełku `overflow-x-auto`. Przewijanie jest zgodne z planem (`design/plan-snajper.md`, „Telefon i inne rozmiary”), problemem jest to, że wynik, który decyduje o miejscu, stoi na końcu. Kierunek: poniżej `lg` „Suma” zaraz po graczu albo przyklejona do prawej krawędzi (`sticky right-0` z tłem z tokenów), cele dalej się przewijają; od `lg` bez zmian. Do rozstrzygnięcia: który z dwóch wariantów.
+
 ### 2026-12-17: przycisk „Potrójne pudło” w Snajperze
 - **Zgłosił:** autor
 - **Rodzaj / obszar:** pomysł / ekran gry, głos
