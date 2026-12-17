@@ -76,13 +76,24 @@ export interface CheckoutActionsProps {
   undoDisabled: boolean;
   busy: boolean;
   onResult(success: boolean): void;
+  onTripleMiss(): void;
   onSkip(): void;
   onUndo(): void;
 }
 
 // Do odpowiedzi serwera widoczny cel jest nieaktualny, więc kliknięcia w trakcie komendy przepadają zamiast czekać w kolejce.
-export function CheckoutActions({ resultsDisabled, skipDisabled, undoDisabled, busy, onResult, onSkip, onUndo }: CheckoutActionsProps) {
+export function CheckoutActions({
+  resultsDisabled,
+  skipDisabled,
+  undoDisabled,
+  busy,
+  onResult,
+  onTripleMiss,
+  onSkip,
+  onUndo,
+}: CheckoutActionsProps) {
   const failureKey = useRef<KeypadKeyHandle>(null);
+  const tripleMissKey = useRef<KeypadKeyHandle>(null);
   const successKey = useRef<KeypadKeyHandle>(null);
   const skipKey = useRef<KeypadKeyHandle>(null);
   const undoKey = useRef<KeypadKeyHandle>(null);
@@ -94,13 +105,14 @@ export function CheckoutActions({ resultsDisabled, skipDisabled, undoDisabled, b
     undoEnabled: !undoDisabled,
     onSuccess: () => successKey.current?.press(),
     onFailure: () => failureKey.current?.press(),
+    onTripleMiss: () => tripleMissKey.current?.press(),
     onSkip: () => skipKey.current?.press(),
     onUndo: () => undoKey.current?.press(),
   });
 
   return (
     <div data-shortcut-keys="" className="flex flex-col gap-3">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <KeypadKey
           ref={failureKey}
           disabled={resultsDisabled}
@@ -118,6 +130,22 @@ export function CheckoutActions({ resultsDisabled, skipDisabled, undoDisabled, b
           {pl.checkoutFailure}
         </KeypadKey>
         <KeypadKey
+          ref={tripleMissKey}
+          disabled={resultsDisabled}
+          ignorePress={busy}
+          flashOnPress
+          onPress={onTripleMiss}
+          title={pl.checkoutTripleMissShortcut}
+          shortcut={{ keys: 'T', label: 'T' }}
+          className={resultButton}
+          idleTone={failureTone}
+          pressedTone={failurePressedTone}
+          flashBorder="border-(--color-text)"
+        >
+          <BustIcon className="text-(--color-accent)" />
+          {pl.checkoutTripleMiss}
+        </KeypadKey>
+        <KeypadKey
           ref={successKey}
           disabled={resultsDisabled}
           ignorePress={busy}
@@ -125,7 +153,7 @@ export function CheckoutActions({ resultsDisabled, skipDisabled, undoDisabled, b
           onPress={() => onResult(true)}
           title={pl.checkoutSuccessShortcut}
           shortcut={{ keys: 'Enter 1', label: pl.shortcutEnterOr1 }}
-          className={resultButton}
+          className={`${resultButton} col-span-2 sm:col-span-1`}
           idleTone={successTone}
           pressedTone={successTone}
         >

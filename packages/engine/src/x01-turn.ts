@@ -1,4 +1,4 @@
-import { DARTS_PER_TURN, type Bust, type Hit, type TurnCompleted } from '@autoscore/schema';
+import { DARTS_PER_TURN, type Bust, type Hit, type TurnCompleted, type TurnStarted } from '@autoscore/schema';
 import { parseHit } from './hit-input.js';
 import { hitPoints, isBust } from './points.js';
 
@@ -19,6 +19,10 @@ export type X01DartResult =
   | { readonly outcome: 'turn_completed'; readonly remaining: number; readonly event: TurnCompleted }
   | { readonly outcome: 'bust'; readonly remaining: number; readonly event: Bust }
   | { readonly outcome: 'checkout'; readonly checkout: number; readonly event: TurnCompleted };
+
+export function turnStarted(playerId: string, remaining: number): TurnStarted {
+  return { type: 'turn_started', playerId, remaining };
+}
 
 export function applyX01Dart(turn: X01Turn, input: Hit): X01DartResult {
   // Pełna tura powinna była się już zamknąć, więc to niespójny stan, a nie zły rzut.

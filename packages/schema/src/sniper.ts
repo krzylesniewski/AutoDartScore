@@ -59,19 +59,31 @@ export const SniperPlayerProgress = z.object({
 export type SniperPlayerProgress = z.infer<typeof SniperPlayerProgress>;
 
 // Postęp gry Snajper. Po końcu gry targetIndex zostaje na ostatnim polu, a currentDarts wynosi 0.
+// movablePlayers i movableTargets mówią, co się jeszcze nie zaczęło. Element ruchomy może zamienić się miejscem
+// tylko z innym ruchomym, więc pojedynczy ruchomy element nie ma dokąd się przesunąć.
 export const SniperSession = z
   .object({
-    targets: z.array(SniperTarget).min(MIN_SNIPER_TARGETS).max(MAX_SNIPER_TARGETS),
+    targets: z.array(SniperTarget).min(MIN_SNIPER_TARGETS).max(MAX_SNIPER_TARGETS), // bieżąca kolejność, rozegrane pola w kolejności gry
     targetIndex: z
       .int()
       .min(0)
       .max(MAX_SNIPER_TARGETS - 1),
     currentDarts: z.int().min(0), // pudła bieżącego gracza w bieżącym polu
-    players: z.array(SniperPlayerProgress).min(1).max(MAX_SNIPER_PLAYERS), // w kolejności playerIds
+    players: z.array(SniperPlayerProgress).min(1).max(MAX_SNIPER_PLAYERS), // w bieżącej kolejności rzutów
     ranking: z.array(SniperStanding).max(MAX_SNIPER_PLAYERS), // puste do końca gry
+    movablePlayers: z.array(z.boolean()), // równolegle do players
+    movableTargets: z.array(z.boolean()), // równolegle do targets
   })
   .refine(({ targets, targetIndex }) => targetIndex < targets.length, {
     message: 'Target index must point at a target',
     path: ['targetIndex'],
+  })
+  .refine(({ players, movablePlayers }) => movablePlayers.length === players.length, {
+    message: 'Movable players must match the players',
+    path: ['movablePlayers'],
+  })
+  .refine(({ targets, movableTargets }) => movableTargets.length === targets.length, {
+    message: 'Movable targets must match the targets',
+    path: ['movableTargets'],
   });
 export type SniperSession = z.infer<typeof SniperSession>;

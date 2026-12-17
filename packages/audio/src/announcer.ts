@@ -27,8 +27,12 @@ export interface AnnouncerOptions {
   readonly zeroComments?: () => boolean;
   // Język lektora, czytany przy każdym komunikacie jak zeroComments. Bez gettera komunikaty są po polsku.
   readonly language?: () => AnnouncerLanguage;
-  // Czy głos lektora ma nagrania Snajpera, czytane przy każdym komunikacie jak language. Bez gettera zakładamy, że ma.
+  // Czy głos lektora ma nagrania, które mają tylko głosy ElevenLabs (Snajper i potrójne pudło), czytane przy każdym
+  // komunikacie jak language. Bez gettera zakładamy, że ma.
   readonly sniperClips?: () => boolean;
+  // Czy głos lektora ma nagrania całych zdań „Wymagane N”, czytane przy każdym komunikacie jak language.
+  // Bez gettera zakładamy, że ma.
+  readonly requiredSentenceClips?: () => boolean;
 }
 
 // Serwer wysyła jedną paczkę na rzutkę, oznaczenie albo weryfikację: throw_registered, throw_flagged albo throw_verified,
@@ -88,10 +92,12 @@ export function createAnnouncer(
     const effect = soundEffectFor(events);
     const language = options.language?.();
     const sniperClips = options.sniperClips?.();
+    const requiredSentenceClips = options.requiredSentenceClips?.();
     const announcement = announcementFor(events, kinds, random, {
       zeroComments: options.zeroComments?.() ?? false,
       ...(language ? { language } : {}),
       ...(sniperClips === undefined ? {} : { sniperClips }),
+      ...(requiredSentenceClips === undefined ? {} : { requiredSentenceClips }),
     });
     if (!effect && !announcement) {
       return;

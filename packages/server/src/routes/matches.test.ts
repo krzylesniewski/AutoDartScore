@@ -182,6 +182,7 @@ describe('POST /matches/:id/throws', () => {
         total: 66,
         remaining: 235,
       },
+      { type: 'turn_started', playerId: bartek, remaining: 301 },
     ]);
     expect(third!.state).toMatchObject({ eventSeq: 3, currentPlayerId: bartek, turnIndex: 1, currentDarts: [] });
     expect(remaining(third!.state)).toEqual([235, 301]);
@@ -192,7 +193,10 @@ describe('POST /matches/:id/throws', () => {
     await throwDarts(t.app, id, [T(20), T(20), T(20), MISS, MISS, MISS]); // anna 121
     const results = await throwDarts(t.app, id, [T(20), T(20)]); // 121 - 60 - 60 = 1, bust
     const bust = results[1];
-    expect(bust!.events).toEqual([expect.objectContaining({ type: 'bust', playerId: anna, remaining: 121 })]);
+    expect(bust!.events).toEqual([
+      expect.objectContaining({ type: 'bust', playerId: anna, remaining: 121 }),
+      { type: 'turn_started', playerId: bartek, remaining: 301 },
+    ]);
     expect(bust!.state.currentPlayerId).toBe(bartek);
     expect(remaining(bust!.state)).toEqual([121, 301]);
   });
@@ -311,7 +315,12 @@ describe('casual game', () => {
     await turn([T(20), T(20), T(20)]); // bartek 121
     await turn([MISS, MISS, MISS]); // celina 301
     const annaOut = await turn([T(20), T(17), D(5)]);
-    expect(annaOut.at(-1)!.events.map((event: { type: string }) => event.type)).toEqual(['turn_completed', 'player_finished']);
+    expect(annaOut.at(-1)!.events.map((event: { type: string }) => event.type)).toEqual([
+      'turn_completed',
+      'player_finished',
+      'turn_started',
+    ]);
+    expect(annaOut.at(-1)!.events.at(-1)).toEqual({ type: 'turn_started', playerId: bartek, remaining: 121 });
     expect(annaOut.at(-1)!.state.currentPlayerId).toBe(bartek);
 
     const bartekOut = await turn([T(20), T(17), D(5)]);

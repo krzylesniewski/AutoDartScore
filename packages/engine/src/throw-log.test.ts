@@ -188,6 +188,7 @@ describe('replayThrowLog with a pending dart', () => {
     const replay = replayThrowLog(match, [...pending('a1', T(20)), thrown('a2', T(20)), thrown('a3', T(20)), verify('a1', S(20))]);
     expect(replay.events).toEqual([
       { type: 'turn_completed', playerId: 'anna', legIndex: 0, turnIndex: 0, darts: [S(20), T(20), T(20)], total: 140, remaining: 161 },
+      { type: 'turn_started', playerId: 'bartek', remaining: 301 },
     ]);
     expect(replay.throws[0]).toEqual({ throwId: 'a1', value: S(20), scoring: 'counted', pending: false });
     expect(replay.counted).toEqual(['a1', 'a2', 'a3']);
@@ -197,7 +198,10 @@ describe('replayThrowLog with a pending dart', () => {
   it('busts when a finishing double is corrected to a single and voids the waiting darts', () => {
     const steps = [...ANNA_AT_20, ...pending('d1', D(10)), thrown('d2', S(5)), thrown('d3', S(5)), verify('d1', S(20))];
     const replay = replayThrowLog(match, steps);
-    expect(replay.events.at(-1)).toEqual({ type: 'bust', playerId: 'anna', legIndex: 0, turnIndex: 4, darts: [S(20)], remaining: 20 });
+    expect(replay.events.slice(-2)).toEqual([
+      { type: 'bust', playerId: 'anna', legIndex: 0, turnIndex: 4, darts: [S(20)], remaining: 20 },
+      { type: 'turn_started', playerId: 'bartek', remaining: 301 },
+    ]);
     expect(x01(replay)).toMatchObject({ currentPlayerIndex: 1, remaining: [20, 301], winnerIndex: null });
     expect(scoring(replay)).toMatchObject({ d1: 'counted', d2: 'void', d3: 'void' });
     expect(replay.throws.filter((entry) => entry.pending)).toEqual([]);
@@ -212,13 +216,19 @@ describe('replayThrowLog with a pending dart', () => {
 
   it('busts when the correction goes below zero', () => {
     const replay = replayThrowLog(match, [...ANNA_AT_20, ...pending('d1', S(10)), thrown('d2', S(5)), verify('d1', T(20))]);
-    expect(replay.events.at(-1)).toMatchObject({ type: 'bust', playerId: 'anna', remaining: 20 });
+    expect(replay.events.slice(-2)).toMatchObject([
+      { type: 'bust', playerId: 'anna', remaining: 20 },
+      { type: 'turn_started', playerId: 'bartek', remaining: 301 },
+    ]);
     expect(scoring(replay)).toMatchObject({ d1: 'counted', d2: 'void' });
   });
 
   it('busts when the correction leaves exactly 1', () => {
     const replay = replayThrowLog(match, [...ANNA_AT_20, ...pending('d1', S(10)), thrown('d2', S(5)), verify('d1', S(19))]);
-    expect(replay.events.at(-1)).toMatchObject({ type: 'bust', playerId: 'anna', darts: [S(19)], remaining: 20 });
+    expect(replay.events.slice(-2)).toMatchObject([
+      { type: 'bust', playerId: 'anna', darts: [S(19)], remaining: 20 },
+      { type: 'turn_started', playerId: 'bartek', remaining: 301 },
+    ]);
     expect(scoring(replay)).toMatchObject({ d1: 'counted', d2: 'void' });
     expect(x01(replay)).toMatchObject({ currentPlayerIndex: 1, remaining: [20, 301] });
   });
@@ -298,7 +308,10 @@ describe('replayThrowLog with a pending dart', () => {
     const replay = replayThrowLog(match, [...busted, flag('d1')]);
     expect(scoring(replay)).toMatchObject({ d1: 'waiting', d2: 'waiting' });
     expect(x01(replay)).toMatchObject({ currentPlayerIndex: 0, remaining: [20, 301] });
-    expect(replay.events.at(-1)).toMatchObject({ type: 'turn_completed', playerId: 'bartek' });
+    expect(replay.events.slice(-2)).toMatchObject([
+      { type: 'turn_completed', playerId: 'bartek' },
+      { type: 'turn_started', playerId: 'anna', remaining: 20 },
+    ]);
 
     const corrected = replayThrowLog(match, [...busted, flag('d1'), verify('d1', S(10))]);
     expect(scoring(corrected)).toMatchObject({ d1: 'counted', d2: 'counted' });
@@ -323,6 +336,7 @@ describe('replayThrowLog with a pending dart', () => {
     expect(both.counted).toEqual(['a1', 'a2', 'a3']);
     expect(both.events).toEqual([
       { type: 'turn_completed', playerId: 'anna', legIndex: 0, turnIndex: 0, darts: [S(3), S(2), S(1)], total: 6, remaining: 295 },
+      { type: 'turn_started', playerId: 'bartek', remaining: 301 },
     ]);
   });
 
@@ -334,7 +348,10 @@ describe('replayThrowLog with a pending dart', () => {
   it('voids a second pending dart when the first one busts after the review', () => {
     const steps = [...ANNA_AT_20, ...pending('d1', D(10)), ...pending('d2', S(5)), verify('d1', T(20))];
     const replay = replayThrowLog(match, steps);
-    expect(replay.events.at(-1)).toMatchObject({ type: 'bust', playerId: 'anna' });
+    expect(replay.events.slice(-2)).toMatchObject([
+      { type: 'bust', playerId: 'anna' },
+      { type: 'turn_started', playerId: 'bartek', remaining: 301 },
+    ]);
     expect(replay.throws.at(-1)).toEqual({ throwId: 'd2', value: S(5), scoring: 'void', pending: false });
     expect(engineError(() => replayThrowLog(match, [...steps, verify('d2', S(5))])).code).toBe('throw_not_pending');
   });
@@ -476,14 +493,10 @@ describe('replayThrowLog in casual', () => {
 
   it('lets a verification finish one player while the others keep playing', () => {
     const replay = replayThrowLog(casual, [...prefix, ...pending('a1', S(20)), thrown('a2', MISS), verify('a1', D(10))]);
-    expect(replay.events.at(-1)).toEqual({
-      type: 'player_finished',
-      playerId: 'anna',
-      legIndex: 0,
-      place: 1,
-      checkout: 20,
-      dartsThrown: 7,
-    });
+    expect(replay.events.slice(-2)).toEqual([
+      { type: 'player_finished', playerId: 'anna', legIndex: 0, place: 1, checkout: 20, dartsThrown: 7 },
+      { type: 'turn_started', playerId: 'bartek', remaining: 20 },
+    ]);
     expect(scoring(replay)).toMatchObject({ a1: 'counted', a2: 'void' });
     expect(replay.finishedAtStep).toBeNull();
     expect(casualState(replay)).toMatchObject({ finished: false, currentPlayerIndex: 1, placements: [{ playerId: 'anna', place: 1 }] });
@@ -527,7 +540,10 @@ describe('replayThrowLog in Solo 501', () => {
 
   it('busts through a verification', () => {
     const replay = replayThrowLog(solo, [...prefix, ...pending('a1', S(12)), verify('a1', T(20))]);
-    expect(replay.events.at(-1)).toMatchObject({ type: 'bust', playerId: 'anna', remaining: 141 });
+    expect(replay.events.slice(-2)).toMatchObject([
+      { type: 'bust', playerId: 'anna', remaining: 141 },
+      { type: 'turn_started', playerId: 'anna', remaining: 141 },
+    ]);
     expect(soloState(replay)).toMatchObject({ remaining: 141, finished: false, turnIndex: 3 });
   });
 

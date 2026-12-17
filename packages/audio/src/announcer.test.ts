@@ -63,6 +63,14 @@ const bust = (eventSeq: number): LiveMessage => ({
   remaining: 40,
 });
 
+const turnStarted = (eventSeq: number, remaining: number): LiveMessage => ({
+  type: 'turn_started',
+  matchId: MATCH_ID,
+  eventSeq,
+  playerId: 'bartek',
+  remaining,
+});
+
 const achievement = (eventSeq: number, kind: AchievementKind): LiveMessage => ({
   type: 'achievement',
   matchId: MATCH_ID,
@@ -224,6 +232,39 @@ describe('createAnnouncer', () => {
     expect(speaker.calls).toEqual(['cancel']);
     send(turnBatch(6, 45));
     expect(speaker.calls).toEqual(['cancel', 'cancel', 'speak:scores/45.mp3|czterdzieści pięć']);
+  });
+});
+
+describe('createAnnouncer with the required score', () => {
+  const requiredBatch = (eventSeq: number): LiveMessage[] => [
+    throwRegistered(eventSeq),
+    turnCompleted(eventSeq, 100),
+    turnStarted(eventSeq, 24),
+    stateUpdated(eventSeq),
+  ];
+  const SENTENCE = 'speak:scores/100.mp3|sto + required/24.mp3|Wymagane dwadzieścia cztery';
+  const JOINED = 'speak:scores/100.mp3|sto + events/required_prefix.mp3|Wymagane + scores/24.mp3|dwadzieścia cztery';
+
+  it('speaks the total and the required score in one announcement', () => {
+    send(requiredBatch(5));
+    expect(speaker.calls).toEqual(['cancel', SENTENCE]);
+  });
+
+  it('reads the requiredSentenceClips getter at each flush', () => {
+    let sentenceClips = false;
+    announcer = createAnnouncer(speaker, undefined, firstVariant, { requiredSentenceClips: () => sentenceClips });
+    send(requiredBatch(5));
+    sentenceClips = true;
+    send(requiredBatch(6));
+    expect(speaker.calls).toEqual(['cancel', JOINED, 'cancel', SENTENCE]);
+  });
+
+  it('does not repeat the required score on an undo and speaks it when the turn ends again', () => {
+    send(requiredBatch(5));
+    send([{ type: 'throw_undone', matchId: MATCH_ID, eventSeq: 6, throwId: 't_5' }, stateUpdated(6)]);
+    expect(speaker.calls).toEqual(['cancel', SENTENCE, 'cancel']);
+    send(requiredBatch(7));
+    expect(speaker.calls).toEqual(['cancel', SENTENCE, 'cancel', 'cancel', SENTENCE]);
   });
 });
 
@@ -487,6 +528,35 @@ describe('createAnnouncer with Snajper', () => {
     send([sniperHit(7, 3), sniperFinished(7), stateUpdated(7)]);
     expect(effects.calls.filter((call) => call.startsWith('play:'))).toEqual([]);
     expect(speaker.calls.filter((call) => call.startsWith('speak:'))).toHaveLength(3);
+  });
+});
+
+describe('createAnnouncer with checkout practice', () => {
+  const tripleMiss = (eventSeq: number): LiveMessage => ({ type: 'checkout_triple_miss', matchId: MATCH_ID, eventSeq, playerId: 'anna' });
+  let effects: FakeEffectPlayer;
+
+  beforeEach(() => {
+    effects = new FakeEffectPlayer(EFFECT_MS);
+    announcer = createAnnouncer(speaker, effects, firstVariant);
+  });
+
+  it('speaks a triple miss once, without an effect', () => {
+    send([tripleMiss(5), stateUpdated(5)]);
+    expect(speaker.calls).toEqual(['cancel', 'speak:events/checkout_triple_miss_1.mp3|Potrójne pudło']);
+    expect(effects.calls.filter((call) => call.startsWith('play:'))).toEqual([]);
+  });
+
+  it('speaks nothing for a plain attempt or an undo', () => {
+    send([stateUpdated(5)]);
+    send([tripleMiss(6), stateUpdated(6)]);
+    send([stateUpdated(7)]);
+    expect(speaker.calls.filter((call) => call.startsWith('speak:'))).toEqual(['speak:events/checkout_triple_miss_1.mp3|Potrójne pudło']);
+  });
+
+  it('reads the text without a clip when the sniperClips getter returns false', () => {
+    announcer = createAnnouncer(speaker, effects, firstVariant, { sniperClips: () => false });
+    send([tripleMiss(5), stateUpdated(5)]);
+    expect(speaker.calls).toEqual(['cancel', 'speak:|Potrójne pudło']);
   });
 });
 

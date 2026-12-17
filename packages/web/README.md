@@ -124,19 +124,20 @@ Skróty na klawiaturze komputera:
 #### Trening „Końcówki”
 
 - Zamiast slotów, sumy tury i klawiatury jest karta celu: wylosowana końcówka, podpowiedź trasy na 3 rzutki i licznik, np. „7 z 12 · 58%”.
-- Pod kartą stoją przyciski „Udało się” i „Nie udało się”, a pod nimi w jednym rzędzie „Nowa końcówka” i „Cofnij”.
-- Po „Nie udało się” końcówka zostaje do ponownej próby. Nowa losuje się po „Udało się” albo po „Nowa końcówka”.
+- Pod kartą stoją przyciski „Nie udało się”, „Potrójne pudło” i „Udało się” (od `sm` w jednym rzędzie, poniżej „Udało się” na całą szerokość pod dwoma pozostałymi), a pod nimi w jednym rzędzie „Nowa końcówka” i „Cofnij”.
+- „Potrójne pudło” to trzy rzutki obok celu. Liczy się dokładnie jak „Nie udało się” i tak samo wygląda na liście prób i w podsumowaniu. Różni się tylko głosem: lektor mówi „Potrójne pudło!”. Oryginalny głos (`og`) czyta to przez Web Speech API.
+- Po „Nie udało się” i „Potrójne pudło” końcówka zostaje do ponownej próby. Nowa losuje się po „Udało się” albo po „Nowa końcówka”.
 - „Nowa końcówka” nie jest próbą, więc nie zmienia licznika ani listy prób.
 - „Cofnij” cofa ostatnią próbę albo ostatnie pominięcie i przywraca poprzednią końcówkę.
 - Pasek wyników pokazuje „Próby”, „Udane” i „Skuteczność”, a pod nim jest lista do 5 ostatnich prób.
 - Nagłówek nie ma kolejki ani zegara.
-- Skróty: Enter albo 1 to „Udało się”, 0 to „Nie udało się”, N to „Nowa końcówka”, Backspace to „Cofnij”. Działają tylko w trwającej sesji z połączeniem z serwerem, z tymi samymi wyjątkami co na klawiaturze rzutek i bez reakcji na przytrzymany klawisz. Backspace bez prób i pominięć zostaje dla przeglądarki.
+- Skróty: Enter albo 1 to „Udało się”, 0 to „Nie udało się”, T to „Potrójne pudło”, N to „Nowa końcówka”, Backspace to „Cofnij”. Działają tylko w trwającej sesji z połączeniem z serwerem, z tymi samymi wyjątkami co na klawiaturze rzutek i bez reakcji na przytrzymany klawisz. Backspace bez prób i pominięć zostaje dla przeglądarki.
 - Zakończony trening pokazuje podsumowanie z liczbą prób, udanych, skutecznością i listą wszystkich prób.
 
 #### Trening „Snajper”
 
 - Zamiast paska wyników, slotów, sumy tury i klawiatury ekran ma własny układ, od lg w dwóch kolumnach. Stan liczy serwer, a ekran tylko go pokazuje.
-- Lewa kolumna ma tytuł „Snajper” i trzy części:
+- Lewa kolumna ma tytuł „Snajper”, pod nim przycisk „Zmień kolejność” i trzy części:
   - pasek pól w kolejności gry, z etykietą pola i stanem „zrobione” (z ikoną), „teraz” albo „następne”. Pasek zawija się zamiast przewijać,
   - kolejkę bieżącego pola („Pole D20 · kolejka”) z graczami w kolejności rzucania i stanem każdego: „trafione D20” albo „pominięte” z liczbą rzutek, „rzuca” albo np. „rzuca · 7 rzutek, bez trafienia” oraz „czeka”,
   - „Suma rzutek”: przy każdym graczu pola, które już skończył (np. „D20 2 · T19 ✗ 2”), pole w trakcie u rzucającego z wielokropkiem i suma. Miejsca w trakcie gry nie ma, bo ranking powstaje dopiero na końcu.
@@ -144,8 +145,13 @@ Skróty na klawiaturze komputera:
 - Pod kartą rząd rzutek: nagłówek „Rzutki w polu D20 · 2 pudła” zawsze z dokładną liczbą pudeł, kółko z ikoną pudła za każde pudło i obramowane kółko następnej rzutki, wszystkie z numerami. Do 9 kółek stoi w jednym rzędzie. Dłuższa seria ma mniejsze kółka w trójkach liczonych od pierwszej rzutki. Widać do 8 ostatnich trójek w dwóch rzędach, a wcześniejsze pudła zwijają się w „+N”.
 - Przyciski: duże „Pudło” i „Trafione D20” z podpisami „klawisz Spacja” i „klawisz Enter”, a pod nimi „Cofnij” i „Pomiń pole (✗)”.
   - „Pudło”, „Trafione …” i „Pomiń pole (✗)” wymagają połączenia z serwerem i trwającej gry.
-  - „Cofnij” cofa ostatni wpis (pudło, trafienie albo pominięcie), także przez granicę gracza i pola. Jest aktywne, gdy jest co cofnąć albo czeka trafienie z kamery, a w porzuconej grze nie działa.
+  - „Cofnij” cofa ostatni wpis (pudło, trafienie, pominięcie albo zmianę kolejności), także przez granicę gracza i pola. Jest aktywne, gdy gra ma jakikolwiek wpis w logu, jest pudło albo zakończone pole, albo czeka trafienie z kamery. Dzięki temu cofa też zmianę kolejności sprzed pierwszej rzutki. Gdy wszystko jest już cofnięte, zostaje aktywne, a kliknięcie pokazuje „Nie ma czego cofnąć”. W porzuconej grze nie działa.
   - „Pomiń pole (✗)” otwiera okno „Pominąć pole D20?” ze zdaniem o ✗ i liczbie oddanych rzutek oraz przyciskami „Pomiń pole” i „Anuluj”. Okno zamyka się samo, gdy inne urządzenie zmieni rzucającego albo pole.
+- „Zmień kolejność” włącza tryb zmiany kolejności, a w nim ten sam przycisk ma podpis „Gotowe” i kończy tryb. Tryb nie kończy się sam, gdy zmieni się to, co da się przesunąć.
+  - Przycisk jest nieaktywny bez połączenia i w porzuconej grze. Gdy nic nie da się przesunąć, jest nieaktywny z podpowiedzią „Nie ma czego przesunąć. Gracze i pola, które już się zaczęły, zostają na miejscu.”.
+  - W trybie gracze, którzy nie rzucali w bieżącym polu, mają w kolejce strzałki ↑ i ↓ („Przesuń w górę: Anna”), a pola, w które nikt nie rzucał, ← i → („Przesuń D20 w lewo”). Element zamienia się tylko z sąsiadem, który też jeszcze się nie zaczął, więc skrajne strzałki są nieaktywne. Rozegrane pola mają stan „rozegrane”, a zaczęte bieżące pole „zaczęte”, bez strzałek. Gdy czeka trafienie z kamery, strzałek nie ma wcale.
+  - Każda strzałka od razu wysyła całą nową kolejność (`POST /matches/:id/sniper/order`). Ekran pokazuje kolejność dopiero z odpowiedzi serwera. Po błędzie widać „Nie udało się zmienić kolejności” i kolejność z serwera. Fokus zostaje na strzałce przesuniętego elementu.
+  - W trybie pod przyciskiem stoi „Pudło i Trafione są wyłączone do „Gotowe”.”. „Pudło”, „Trafione …”, Spacja i Enter nie działają do „Gotowe”, a „Cofnij” i „Pomiń pole (✗)” działają jak zwykle.
 - Skróty: Spacja to „Pudło”, Enter to „Trafione …”. Działają tylko wtedy, gdy oba przyciski są aktywne, a nie działają w polach tekstowych, przy otwartym oknie, z wciśniętym Ctrl, Cmd albo Alt ani z fokusem na kontrolce spoza przycisków Snajpera. Przytrzymany klawisz zapisuje jedną rzutkę.
 - Trafienie z kamery, które czeka na weryfikację, pokazuje nad przyciskami „Trafienie z kamery czeka na potwierdzenie. Pudło, Trafione albo Cofnij je zastąpi.”.
 - Nagłówek nie ma „Porzuć mecz” ani „Zakończ trening”. Niedokończona gra czeka na liście „Gry do dokończenia”.
@@ -158,7 +164,8 @@ Koniec gry Snajper (i strona tej gry otwarta z historii):
 - Tabela „Wyniki gry” w kolejności rankingu: „Miejsce”, „Gracz”, kolumna na każde pole i „Suma”. W każdym polu ramkę ma każde trafienie z najmniejszą liczbą rzutek. Pominięte pole to „✗ (N)”, a suma gracza z pominięciem „N ✗”. Remisujący mają to samo miejsce i zostają w kolejności rzucania. Pod tabelą jest legenda ramki i ✗. Na wąskim ekranie przewija się w poziomie tylko tabela.
 - Trzy kafelki: „Najszybciej trafione pole” (gracz, pole, rzutki), „Najtrudniejsze pole” (pole ze średnią rzutek wszystkich graczy, z pudłami przed pominięciem) i „Razem rzutek” z czasem gry („Czas gry …”), gdy jest znany.
 - Pasek na dole ma „Cofnij” z odliczaniem, np. „Cofnij (4:12)”. Cofnięcie otwiera grę z powrotem. Po `editableUntil` przycisk znika, a ekran pokazuje kłódkę i „Mecz zamknięty, nie można go już zmienić”.
-- „Na start” wraca na `#/`, a „Jeszcze raz: te same pola” zakłada nową grę z tymi samymi graczami i polami w tej samej kolejności i ją otwiera. Gdy to się nie uda, ekran pokazuje „Nie udało się utworzyć nowej gry”.
+- „Na start” wraca na `#/`. Gdy grę otwarto z innego ekranu, ten link ma tekst „Zamknij” i wraca na tamten ekran.
+- „Jeszcze raz: te same pola” zakłada nową grę z tymi samymi graczami i polami w tej samej kolejności i ją otwiera. Gdy to się nie uda, ekran pokazuje „Nie udało się utworzyć nowej gry”.
 
 #### Koniec gry
 
@@ -166,6 +173,8 @@ Koniec gry Snajper (i strona tej gry otwarta z historii):
 - Podsumowanie meczu 1v1 pokazuje przy każdym legu jego czas z ikoną zegara. Trening nie pokazuje czasu lega.
 - Podsumowanie pokazuje przy każdym gościu przycisk „Zapisz gracza”.
 - Zakończony mecz 1v1 otwiera widok podsumowania z przyciskami „Rewanż” i „Nowy mecz”. Rewanż ma tych samych graczy, punkty i liczbę legów, a kto zaczyna, losuje serwer. W meczu turnieju zamiast „Rewanż” jest link „Wróć do turnieju”, a obok tytułu etykieta meczu z ustawieniami.
+- „Zamknij”, „Zapisz i wyjdź” i link przy zakończonym treningu wracają na ostatni ekran aplikacji sprzed gry, np. na historię albo turniej. Bez takiego ekranu prowadzą na `#/`, a link przy treningu ma wtedy tekst „Ekran startowy”.
+- Ekran powrotu zapamiętuje `App` w `sessionStorage` pod kluczem `autoscore.matchReturn`, osobno w każdej karcie przeglądarki. Przejście z gry do gry, np. przez „Rewanż”, go nie zmienia.
 - Podsumowanie meczu 1v1 (pod kartami legów) i zabawy (pod tabelą) ma wykres „Leg N · zejście z wyniku”. Wykres pokazuje pozostały wynik po każdej rzutce ostatniego lega, jedną linię na gracza w kolorze avatara i z własnym wzorem. Bust jest oznaczony ikoną i tekstem „Bust”.
 - Obok wykresu (od `xl`, poniżej pod nim) stoi ta sama tabela „Historia tur” co w trakcie gry (`LegReview`). W meczu 1v1 z więcej niż jednym legiem zakładki legów nad nimi przełączają naraz wykres i tabelę; bez wyboru pokazany jest ostatni leg. Tury legów pochodzą z `GET /matches/:id/legs`, a wykres wybranego lega jest liczony z tych samych tur (`game/leg-progress.ts`). Zabawa ma jeden leg, więc nie ma zakładek.
 - Siatka wykresu ma linię co kolejkę (3 lotki) i co 50 punktów (301) albo 100 punktów (501, 701), a obie osie mają liczby. Trening nie ma wykresu.
@@ -223,6 +232,8 @@ Przycisk „Overall” za „Trening” pokazuje wszystkie gry z wybranego okres
 
 Historia wszystkich gier, od ostatnio aktywnej, z filtrem typu (trening obejmuje też Free run). Każdy wiersz ma datę, typ, graczy z wynikiem, status z ikoną i tekstem oraz link „Szczegóły” do `#/matches/:id`. Mecz turniejowy ma pod typem link do `#/tournaments/:id` z nazwą turnieju i etykietą meczu, np. „Liga jesień · Półfinał 2”. Ten sam link jest w historii gier na karcie gracza.
 
+Wybrany filtr zostaje po wyjściu z ekranu i powrocie w tej samej karcie przeglądarki. Jest w `sessionStorage` pod kluczem `autoscore.historyFilter`, a „Wszystkie” usuwa wpis.
+
 ### `#/tournaments`: turnieje
 
 Wpis „Turniej” w nawigacji. Gdy trwa turniej, adres zmienia się na `#/tournaments/:id` przez `location.replace`, więc „Wstecz” nie wraca na listę. Bez trwającego turnieju lista zakończonych, od najnowszego: nazwa, format, data i zwycięzca, każdy z linkiem do turnieju. Link „Nowy turniej” jest zawsze.
@@ -271,11 +282,11 @@ Strona jednego meczu turnieju, tylko do odczytu: bez Cofnij, bez komend i bez li
 
 ### `#/tournaments/:id/tv`: widok TV
 
-Ekran tylko do odczytu na duży ekran przy tarczy. Wymaga logowania jak ekran turnieju. Nie ma nawigacji aplikacji, klawiatury, głosu, efektów, komunikatów ani żadnego przycisku. Jedyne wyjście to link „Wróć do turnieju” w nagłówku.
+Ekran tylko do odczytu na duży ekran przy tarczy. Wymaga logowania jak ekran turnieju. Nie ma nawigacji aplikacji, klawiatury, głosu, efektów, komunikatów ani żadnego przycisku. Wyjścia są dwa, oba w nagłówku: znak aplikacji i link „Wróć do turnieju”.
 
 - Dane: widok turnieju z `GET /tournaments/:id` i `tournament_updated` z `/tournaments/:id/live`, stan trwającego meczu z WebSocketa `/matches/:id/live` i średnie z `GET /matches/:id/summary`, pobierane przy każdym nowym `eventSeq` meczu. Legi trwających meczów w liście play-off i w drabince idą z `GET /matches/:id`.
 - Trwający mecz to `liveFixtureId` z widoku turnieju. Gdy `tournament_updated` przyniesie inny mecz, ekran sam zamyka kanał poprzedniego meczu i otwiera kanał nowego. Gdy trwającego meczu nie ma, ekran sam przechodzi do układu bez meczu. Porzucony mecz bez walkowera zostaje na ekranie z „Porzucony” zamiast „na żywo” i bez rzucającego.
-- Nagłówek: znak aplikacji, nazwa turnieju, przy meczu jego etykieta z długością („Półfinał 2 · do 3 wygranych legów”), a bez meczu stan fazy („Liga · 1 z 3 meczów”, „Turniej zakończony”). Przy trwającym meczu znacznik „na żywo” z kropką, przy porzuconym ikona pauzy i „Porzucony”. Zamknięty kanał turnieju albo meczu pokazuje pod nagłówkiem „Brak połączenia z serwerem. Łączę ponownie…”.
+- Nagłówek: znak aplikacji z linkiem do strony głównej `#/`, nazwa turnieju, przy meczu jego etykieta z długością („Półfinał 2 · do 3 wygranych legów”), a bez meczu stan fazy („Liga · 1 z 3 meczów”, „Turniej zakończony”). Przy trwającym meczu znacznik „na żywo” z kropką, przy porzuconym ikona pauzy i „Porzucony”. Zamknięty kanał turnieju albo meczu pokazuje pod nagłówkiem „Brak połączenia z serwerem. Łączę ponownie…”.
 - Układ z meczem: od lg po lewej „Trwający mecz”, a po prawej kolumna szeroka na 400 px przy oknie 1280 px i 470 px od 1600 px. Dwie karty graczy w kolejności slotów, które się nie zamieniają: avatar, imię, „Rzuca” u rzucającego, linia „średnia meczu 41,72 · ostatnia tura 85” („bust” po turze z bustem, „—” bez danych), „Legi” i pozostały wynik jako największy tekst ekranu. Karta rzucającego ma ramkę w kolorze akcentu i jaśniejszy wynik. Pod kartami „Ta tura” z trzema miejscami na rzutki i sumą oraz karta „Zamknięcie” z trasą („T19 · D12”) albo „—”. Rozmiary rosną z oknem, więc panel mieści się bez przewijania od 1280×720 do 1920×1080.
 - Prawa kolumna: w lidze i w fazie grupowej krótka tabela, a w play-off lista „Play-off” albo „Drabinka” z najwyżej 6 meczami wokół trwającego (bez niego wokół następnego), od dwóch meczów przed nim, chyba że lista dochodzi do końca. Wiersz ma etykietę, parę i legi, z „wo” przy walkowerze i „popr.” przy poprawionym wyniku. Trwający mecz ma ramkę w kolorze akcentu, ikonę i „na żywo”. Pod listą „Następny mecz”: etykieta i para („Finał: Anna – Zwycięzca tego meczu”) z długością. Gdy żaden mecz nie jest gotowy, karta pokazuje pierwszy czekający mecz w kolejności gry. Zakończony turniej ma puchar i „Turniej zakończony”.
 - Układ bez meczu: „Następny mecz” na górze, a pod nim pełna tabela (liga i faza grupowa) albo drabinka, przewijana we własnej ramce.
@@ -330,7 +341,7 @@ Strona dla kibica, skupiona na tym, kto co rzucił. Wygląd jak na makiecie tryb
 
 ### `#/camera`: telefon jako kamera
 
-Ekran telefonu przy tarczy (iPhone z Safari). Telefon nie zna hasła aplikacji, więc ekran działa bez logowania i bez nawigacji aplikacji, a `401` z innego żądania nie zasłania go ekranem logowania. Układ jest pionowy, na pełną wysokość.
+Ekran telefonu przy tarczy (iPhone z Safari). Telefon nie zna hasła aplikacji, więc ekran działa bez logowania i bez nawigacji aplikacji, a `401` z innego żądania nie zasłania go ekranem logowania. Znak z nazwą aplikacji prowadzi na stronę główną `#/`, gdzie telefon bez hasła zobaczy ekran logowania. Układ jest pionowy, na pełną wysokość.
 
 - Parowanie: link z kodu QR otwiera `#/camera?code=…`. Ekran od razu zamienia adres na `#/camera`, żeby odświeżenie nie wysłało zużytego kodu, i raz wysyła `POST /cameras/pair` bez tokenu i bez nazwy (także w `StrictMode`). Token kamery zostaje w `localStorage` pod kluczem `autoscore.cameraToken`, nigdy pod `autoscore.token`. Nowy kod paruje telefon od nowa i zastępuje stary token, a stary wpis zostaje na liście w laptopie do „Odłącz”.
 - Błędy parowania: zużyty albo wygasły kod to „Kod wygasł albo został już użyty. Na laptopie wybierz „Nowy kod” i zeskanuj go ponownie.”, `429` to „Za dużo prób, spróbuj za minutę”, a błąd sieci pokazuje komunikat z przyciskiem „Spróbuj ponownie”, który wysyła ten sam kod.
@@ -433,11 +444,12 @@ Kod ekranów statystyk, historii, ustawień i turniejów (`#/tournaments`, `#/to
 - Głos gra nagrania wybranego lektora z `public/audio/<głos>/` (na przykład `public/audio/en-f/scores/100.mp3`). Oryginalne nagrania (`og`) zostały w `public/audio/pl/`. Ścieżki `scores/` i `events/` są w każdym folderze te same. Ekran gry sprawdza wybór przy każdej wiadomości na żywo: zmiana przerywa trwający komunikat, porzuca nagrania poprzedniego głosu (także te w trakcie wczytywania) i wczytuje tylko nagrania nowego. Komunikat to lista nagrań grana po kolei:
   1. wynik tury (albo bust, game shot, zwycięzca),
   2. po turze za 0 jeden z dwóch żartobliwych komentarzy, tylko gdy przełącznik „Komentarze do zera” w „Ustawieniach” jest włączony,
-  3. na końcu po jednym nagraniu na każdy rodzaj osiągnięcia meczu 1v1.
+  3. po jednym nagraniu na każdy rodzaj osiągnięcia meczu 1v1,
+  4. na końcu w grach X01 (mecz 1v1, także turniejowy, Zabawa i Solo 501) wynik wymagany od następnego gracza („Wymagane dwadzieścia cztery”), tylko gdy da się go zamknąć w jednej turze z double-out. Głosy ElevenLabs grają nagranie całego zdania `required/N.mp3`, a `og` dwa nagrania: wstęp `events/required_prefix.mp3` i liczbę `scores/N.mp3`. Po „Cofnij” lektor tego nie powtarza.
 - W Snajperze lektor mówi „Pudło” po pudle, „Trafione” z liczbą rzutek po trafieniu, zapowiada następne pole po końcu poprzedniego i mówi „Koniec gry”. Pierwszego pola nie zapowiada, a pominięcie pola jest ciche. Głos `og` nie ma nagrań Snajpera, więc te komunikaty, z liczbą rzutek, czyta Web Speech API. Pozostałe głosy grają `targets/*.mp3` i `events/sniper_*.mp3` ze swojego folderu, a brakujące nagranie też czyta Web Speech API. Nagrania Snajpera wczytują się przy pierwszym użyciu.
 - Gdy nagrania brak albo nie da się go odtworzyć (błąd sieci, blokada autoodtwarzania), tę część czyta Web Speech API w języku lektora (`pl-PL` albo `en-GB`; płci głosu przeglądarki nie da się wybrać), a po odczycie gra następna.
-- Nagrania powstają skryptem `spikes/voice/generate.mjs` (`VOICE=pl-m|pl-f|en-m|en-f|all`, zestaw `all` albo sam Snajper `sniper`, `--dry-run` liczy klipy i znaki bez wywołania API).
-- Ekran gry wczytuje 16 nagrań zdarzeń (także komentarze i osiągnięcia) od razu, a nagrania sum przy pierwszym użyciu.
+- Nagrania powstają skryptem `spikes/voice/generate.mjs` (`VOICE=pl-m|pl-f|en-m|en-f|all`, zestaw `all`, sam Snajper `sniper` albo sam wymagany wynik `required`, `--dry-run` liczy klipy i znaki bez wywołania API).
+- Ekran gry wczytuje 16 nagrań zdarzeń (także komentarze i osiągnięcia) od razu, a dla `og` także wstęp `events/required_prefix.mp3`. Nagrania sum i zdań `required/N.mp3` wczytują się przy pierwszym użyciu.
 - Logikę komunikatów dostarcza [@autoscore/audio](../audio/README.md).
 
 ## Testy

@@ -82,7 +82,16 @@ describe('migrateToLatest', () => {
 
     await migrateToLatest(db);
     const rows = await db.selectFrom('match_events').selectAll().orderBy('seq').execute();
-    const empty = { player_id: null, reason: null, success: null, segment: null, multiplier: null, actor: null, created_at: createdAt };
+    const empty = {
+      player_id: null,
+      reason: null,
+      success: null,
+      segment: null,
+      multiplier: null,
+      actor: null,
+      sniper_order: null,
+      created_at: createdAt,
+    };
     expect(rows).toEqual([
       { match_id: 'm1', seq: 1, type: 'throw', throw_id: 't1', ...empty },
       { match_id: 'm1', seq: 2, type: 'throw', throw_id: 't2', ...empty },
@@ -1090,6 +1099,103 @@ describe('migrateToLatest', () => {
       });
       expect(await db.selectFrom('matches').select('sniper_targets').where('id', '=', id).executeTakeFirstOrThrow()).toEqual({
         sniper_targets: 'D20,Bull',
+      });
+    } finally {
+      await app.close();
+      await db.destroy();
+    }
+  });
+
+  it('adds sniper_order under 0016_sniper_order and reorders a Snajper game written under 0015_sniper', async () => {
+    const db = openDatabase(':memory:');
+    await migrateTo(db, '0015_sniper');
+    const at = '2026-12-12T18:00:00.000Z';
+    await db
+      .insertInto('players')
+      .values([
+        { id: 'p1', name: 'Anna', avatar: null, color: 1, guest: 0, created_at: at },
+        { id: 'p2', name: 'Bartek', avatar: null, color: 2, guest: 0, created_at: at },
+        { id: 'p3', name: 'Celina', avatar: null, color: 3, guest: 0, created_at: at },
+      ])
+      .execute();
+    await db
+      .insertInto('matches')
+      .values({
+        id: 's1',
+        type: 'practice',
+        practice_mode: 'sniper',
+        starting_score: null,
+        legs_to_win: null,
+        first_player_index: null,
+        counts_to_stats: 0,
+        checkout_range: null,
+        checkout_seed: null,
+        checkout_rule: null,
+        sniper_targets: 'D20,D6,Bull',
+        created_at: at,
+      })
+      .execute();
+    await db
+      .insertInto('match_players')
+      .values([
+        { match_id: 's1', player_id: 'p1', position: 0 },
+        { match_id: 's1', player_id: 'p2', position: 1 },
+        { match_id: 's1', player_id: 'p3', position: 2 },
+      ])
+      .execute();
+    // Anna pomija pole od razu, a pudło Bartka jest cofnięte, więc Bartek i Celina jeszcze nie rzucali.
+    await db
+      .insertInto('match_events')
+      .values([
+        { match_id: 's1', seq: 1, type: 'sniper_skipped', created_at: at },
+        { match_id: 's1', seq: 2, type: 'sniper_dart', success: 0, created_at: at },
+        { match_id: 's1', seq: 3, type: 'sniper_step_undone', created_at: at },
+      ])
+      .execute();
+
+    await migrateToLatest(db);
+    const tables = await db.introspection.getTables();
+    const column = tables
+      .find((table) => table.name === 'match_events')
+      ?.columns.filter((candidate) => candidate.name === 'sniper_order')
+      .map((candidate) => [candidate.name, candidate.dataType.toLowerCase(), candidate.isNullable, candidate.hasDefaultValue]);
+    expect(column).toEqual([['sniper_order', 'text', true, false]]);
+    expect(await db.selectFrom('match_events').select(['seq', 'sniper_order']).orderBy('seq').execute()).toEqual([
+      { seq: 1, sniper_order: null },
+      { seq: 2, sniper_order: null },
+      { seq: 3, sniper_order: null },
+    ]);
+
+    const app = await buildApp({ db, auth: null });
+    try {
+      const old = await app.inject({ method: 'GET', url: '/matches/s1' });
+      expect(old.statusCode).toBe(200);
+      expect(old.json<MatchSnapshot>()).toMatchObject({
+        eventSeq: 3,
+        currentPlayerId: 'p2',
+        sniper: { targetIndex: 0, currentDarts: 0, movablePlayers: [false, true, true], movableTargets: [false, true, true] },
+      });
+
+      const players = await app.inject({ method: 'POST', url: '/matches/s1/sniper/order', payload: { playerIds: ['p1', 'p3', 'p2'] } });
+      expect(players.statusCode).toBe(201);
+      expect(players.json<MatchSnapshot>()).toMatchObject({ eventSeq: 4, currentPlayerId: 'p3' });
+      const targets = await app.inject({
+        method: 'POST',
+        url: '/matches/s1/sniper/order',
+        payload: {
+          targets: [
+            { segment: 20, multiplier: 2 },
+            { segment: 25, multiplier: 2 },
+            { segment: 6, multiplier: 2 },
+          ],
+        },
+      });
+      expect(targets.statusCode).toBe(201);
+      const state = targets.json<MatchSnapshot>();
+      expect(state.players.map((player) => player.id)).toEqual(['p1', 'p3', 'p2']);
+      expect(state.sniper?.targets.map(({ segment }) => segment)).toEqual([20, 25, 6]);
+      expect(await db.selectFrom('matches').select('sniper_targets').where('id', '=', 's1').executeTakeFirstOrThrow()).toEqual({
+        sniper_targets: 'D20,D6,Bull',
       });
     } finally {
       await app.close();

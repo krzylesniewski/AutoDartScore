@@ -9,6 +9,7 @@ import {
   createPlayerByApi,
   createPracticeByApi,
   frequentHitsByApi,
+  getMatchByApi,
   loginByApi,
   postThrowsByApi,
 } from './helpers/api';
@@ -82,6 +83,17 @@ async function fontsReady(page: Page): Promise<void> {
 async function expectBoxInViewport(page: Page, control: Locator): Promise<void> {
   await expect(control).toBeVisible();
   await expectInViewport(await boxOf(control), page);
+}
+
+async function expectLogoLink(page: Page): Promise<Locator> {
+  const logo = page.getByRole('link', { name: 'Strona główna', exact: true });
+  await expect(logo).toBeVisible();
+  await fontsReady(page);
+  const box = await boxOf(logo);
+  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  await expectInViewport(box, page);
+  await expectNoHorizontalScroll(page);
+  return logo;
 }
 
 // sr-only zostawia elementowi pudełko 1×1, które Playwright uznaje za widoczne, więc liczy się też rozmiar.
@@ -230,6 +242,31 @@ for (const viewport of VIEWPORTS) {
       await expectNoHorizontalScroll(page);
     });
 
+    test('logo opens the home page from the history screen', async ({ page }) => {
+      await page.goto('/#/history');
+      await expect(page.getByText(players[0].name).first()).toBeVisible();
+      await (await expectLogoLink(page)).click();
+      await expect(page).toHaveURL(/#\/$/);
+      await expect(page.getByRole('heading', { level: 1, name: 'Nowa gra' })).toBeVisible();
+    });
+
+    test('logo leaves a running 1v1 game without a dialog and keeps it unfinished', async ({ page, request }) => {
+      const match = await createMatchByApi(request, token, [players[0].id, players[1].id]);
+      await page.goto(`/#/matches/${match.id}`);
+      await waitForKeypad(page);
+      await (await expectLogoLink(page)).click();
+      await expect(page).toHaveURL(/#\/$/);
+      await expect(page.getByRole('heading', { level: 1, name: 'Nowa gra' })).toBeVisible();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      expect((await getMatchByApi(request, token, match.id)).status).toBe('in_progress');
+    });
+
+    test('logo on the camera screen is a full-size link in view', async ({ page }) => {
+      await page.goto('/#/camera');
+      await expect(page.getByRole('heading', { level: 1, name: 'Kamera nie jest sparowana' })).toBeVisible();
+      await expectLogoLink(page);
+    });
+
     test('settings screen opens from the nav, shows the status texts and has no horizontal scroll', async ({ page }) => {
       await page.goto('/#/history');
       await page.getByRole('navigation').getByRole('link', { name: 'Ustawienia' }).click();
@@ -267,7 +304,7 @@ for (const viewport of VIEWPORTS) {
       await fontsReady(page);
 
       await expectNoHorizontalScroll(page);
-      for (const name of ['Udało się', 'Nie udało się']) {
+      for (const name of ['Udało się', 'Nie udało się', 'Potrójne pudło']) {
         const result = page.getByRole('button', { name, exact: true });
         await expectBoxInViewport(page, result);
         expect((await boxOf(result)).height).toBeGreaterThanOrEqual(56);

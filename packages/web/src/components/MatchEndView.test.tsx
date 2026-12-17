@@ -54,6 +54,7 @@ function view(overrides: Partial<MatchEndViewProps> = {}) {
     onVoiceChange: vi.fn(),
     effectsEnabled: true,
     onEffectsChange: vi.fn(),
+    returnHref: '#/',
     ...overrides,
   };
   render(<MatchEndView {...props} />);
@@ -78,6 +79,7 @@ function CountingView({ state }: { state: MatchSnapshot }) {
       onVoiceChange={vi.fn()}
       effectsEnabled
       onEffectsChange={vi.fn()}
+      returnHref="#/"
     />
   );
 }
@@ -261,6 +263,13 @@ describe('MatchEndView', () => {
     for (const name of ['Zamknij', 'Zapisz i wyjdź', 'Nowy mecz']) {
       expect(screen.getByRole('link', { name }).getAttribute('href')).toBe('#/');
     }
+  });
+
+  it('links Zamknij and Zapisz i wyjdź to the return screen and keeps Nowy mecz on the start screen', () => {
+    view({ returnHref: '#/history' });
+    expect(screen.getByRole('link', { name: 'Zamknij' }).getAttribute('href')).toBe('#/history');
+    expect(screen.getByRole('link', { name: 'Zapisz i wyjdź' }).getAttribute('href')).toBe('#/history');
+    expect(screen.getByRole('link', { name: 'Nowy mecz' }).getAttribute('href')).toBe('#/');
   });
 
   it('creates a rematch with the same players and settings and opens it', async () => {
@@ -449,6 +458,11 @@ describe('MatchEndView: tournament match', () => {
     expect(undoButton()).toBeTruthy();
   });
 
+  it('keeps Wróć do turnieju on the tournament when the game was opened from the history', () => {
+    view({ state: inTournament, returnHref: '#/history' });
+    expect(screen.getByRole('link', { name: 'Wróć do turnieju' }).getAttribute('href')).toBe('#/tournaments/t1');
+  });
+
   it('shows the fixture label with the setup next to the title', () => {
     view({ state: inTournament });
     expect(screen.getByText('Grupa, mecz 7 · 501 · Double-out · Best of 3')).toBeTruthy();
@@ -560,6 +574,12 @@ describe('MatchEndView: casual', () => {
     expect(screen.getByRole('link', { name: 'Nowa gra' }).getAttribute('href')).toBe('#/');
     fireEvent.click(screen.getByRole('button', { name: 'Cofnij' }));
     expect(props.onUndo).toHaveBeenCalledOnce();
+  });
+
+  it('links Zamknij to the return screen and keeps Nowa gra on the start screen', () => {
+    casualView({ returnHref: '#/history' });
+    expect(screen.getByRole('link', { name: 'Zamknij' }).getAttribute('href')).toBe('#/history');
+    expect(screen.getByRole('link', { name: 'Nowa gra' }).getAttribute('href')).toBe('#/');
   });
 
   it('shows the places without details while the summary is older than the state', () => {

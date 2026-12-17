@@ -104,7 +104,7 @@ const matchSummary = summary({
 
 describe('MatchSummaryPanel', () => {
   it('summarises a 1v1 match with the legs', () => {
-    render(<MatchSummaryPanel state={match} summary={matchSummary} error={false} />);
+    render(<MatchSummaryPanel state={match} summary={matchSummary} error={false} returnHref="#/" />);
     expect(screen.getByRole('heading', { name: 'Koniec meczu' })).toBeTruthy();
     expect(screen.getByText('Bartek 2:1 w legach')).toBeTruthy();
     expect(columnNames()).toEqual(['Anna', 'Bartek']);
@@ -154,7 +154,7 @@ describe('MatchSummaryPanel', () => {
         summaryPlayer('p3', { average: 50, legsWon: 1 }),
       ],
     });
-    render(<MatchSummaryPanel state={state} summary={casualSummary} error={false} />);
+    render(<MatchSummaryPanel state={state} summary={casualSummary} error={false} returnHref="#/" />);
     expect(screen.getByText('1. miejsce Celina')).toBeTruthy();
     expect(columnNames()).toEqual(['Celina', 'Anna', 'Bartek']);
     expect(row('Średnia (3 rzutki)')).toEqual(['50,00', '40,00', '30,00']);
@@ -192,7 +192,7 @@ describe('MatchSummaryPanel', () => {
         { legIndex: 0, winnerId: 'p1', checkout: 141, dartsThrown: 9, averages: [{ playerId: 'p1', average: 167 }], durationMs: 95_000 },
       ],
     });
-    render(<MatchSummaryPanel state={state} summary={soloSummary} error={false} />);
+    render(<MatchSummaryPanel state={state} summary={soloSummary} error={false} returnHref="#/" />);
     expect(columnNames()).toEqual(['Anna']);
     expect(rowLabels()).not.toContain('Wygrane legi');
     expect(row('Najwyższe zamknięcie')).toEqual(['141']);
@@ -203,17 +203,23 @@ describe('MatchSummaryPanel', () => {
     expect(screen.queryByText(/Czas lega/)).toBeNull();
   });
 
+  it.each(['#/', '#/history'])('links Zamknij to %s and Nowa gra to the start screen', (returnHref) => {
+    render(<MatchSummaryPanel state={match} summary={matchSummary} error={false} returnHref={returnHref} />);
+    expect(screen.getByRole('link', { name: 'Zamknij' }).getAttribute('href')).toBe(returnHref);
+    expect(screen.getByRole('link', { name: 'Nowa gra' }).getAttribute('href')).toBe('#/');
+  });
+
   it('shows the result and Ładowanie… until the summary of the final state arrives', () => {
-    const { rerender } = render(<MatchSummaryPanel state={match} summary={null} error={false} />);
+    const { rerender } = render(<MatchSummaryPanel state={match} summary={null} error={false} returnHref="#/" />);
     expect(screen.getByText('Bartek 2:1 w legach')).toBeTruthy();
     expect(screen.getByText('Ładowanie…')).toBeTruthy();
-    rerender(<MatchSummaryPanel state={match} summary={{ ...matchSummary, eventSeq: 29 }} error={false} />);
+    rerender(<MatchSummaryPanel state={match} summary={{ ...matchSummary, eventSeq: 29 }} error={false} returnHref="#/" />);
     expect(screen.getByText('Ładowanie…')).toBeTruthy();
     expect(screen.queryByRole('table')).toBeNull();
   });
 
   it('shows an error text when the summary fails', () => {
-    render(<MatchSummaryPanel state={match} summary={null} error />);
+    render(<MatchSummaryPanel state={match} summary={null} error returnHref="#/" />);
     expect(screen.getByText('Nie udało się pobrać podsumowania')).toBeTruthy();
   });
 });
@@ -245,7 +251,7 @@ describe('MatchSummaryPanel: game time', () => {
     ['a casual game', finishedCasual],
     ['Solo 501', finishedSolo],
   ])('shows Czas gry without the pauses in %s', (_name, state) => {
-    render(<MatchSummaryPanel state={{ ...state, ...times }} summary={null} error={false} />);
+    render(<MatchSummaryPanel state={{ ...state, ...times }} summary={null} error={false} returnHref="#/" />);
     expect(screen.getByText('Czas gry')).toBeTruthy();
     expect(screen.getByText('12:34')).toBeTruthy();
   });
@@ -257,19 +263,19 @@ describe('MatchSummaryPanel: game time', () => {
       eventSeq: finishedCasual.eventSeq,
       players: [summaryPlayer('p1'), summaryPlayer('p2')],
     });
-    render(<MatchSummaryPanel state={{ ...finishedCasual, ...times }} summary={casualSummary} error={false} />);
+    render(<MatchSummaryPanel state={{ ...finishedCasual, ...times }} summary={casualSummary} error={false} returnHref="#/" />);
     expect(screen.getByRole('table', { name: 'Podsumowanie meczu' })).toBeTruthy();
     expect(screen.getByText('Czas gry')).toBeTruthy();
     expect(screen.getByText('12:34')).toBeTruthy();
   });
 
   it('shows no Czas gry without a start time', () => {
-    render(<MatchSummaryPanel state={{ ...finishedCasual, ...times, startedAt: null }} summary={null} error={false} />);
+    render(<MatchSummaryPanel state={{ ...finishedCasual, ...times, startedAt: null }} summary={null} error={false} returnHref="#/" />);
     expect(screen.queryByText(/Czas gry/)).toBeNull();
   });
 
   it('shows no Czas gry without a finish time', () => {
-    render(<MatchSummaryPanel state={{ ...finishedCasual, ...times, finishedAt: null }} summary={null} error={false} />);
+    render(<MatchSummaryPanel state={{ ...finishedCasual, ...times, finishedAt: null }} summary={null} error={false} returnHref="#/" />);
     expect(screen.queryByText(/Czas gry/)).toBeNull();
   });
 });
@@ -305,7 +311,7 @@ describe('MatchSummaryPanel: saving a guest', () => {
   });
 
   it('saves a guest with PATCH guest false and then says Zapisano', async () => {
-    render(<MatchSummaryPanel state={withGuest} summary={matchSummary} error={false} />);
+    render(<MatchSummaryPanel state={withGuest} summary={matchSummary} error={false} returnHref="#/" />);
     expect(screen.queryByRole('button', { name: 'Zapisz gracza: Anna' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Zapisz gracza: Bartek' }));
     expect(await screen.findByText('Zapisano')).toBeTruthy();
@@ -315,14 +321,14 @@ describe('MatchSummaryPanel: saving a guest', () => {
 
   it('shows a warning when saving fails', async () => {
     status = 500;
-    render(<MatchSummaryPanel state={withGuest} summary={matchSummary} error={false} />);
+    render(<MatchSummaryPanel state={withGuest} summary={matchSummary} error={false} returnHref="#/" />);
     fireEvent.click(screen.getByRole('button', { name: 'Zapisz gracza: Bartek' }));
     expect(await screen.findByText('Nie udało się zapisać gracza')).toBeTruthy();
     expect(screen.queryByText('Zapisano')).toBeNull();
   });
 
   it('has no save button without guests', () => {
-    render(<MatchSummaryPanel state={match} summary={matchSummary} error={false} />);
+    render(<MatchSummaryPanel state={match} summary={matchSummary} error={false} returnHref="#/" />);
     expect(screen.queryByRole('button', { name: /Zapisz gracza/ })).toBeNull();
     expect(screen.queryByText('Zapisz gracza')).toBeNull();
   });
@@ -363,14 +369,16 @@ describe('MatchSummaryPanel: score progress chart', () => {
   }
 
   it('shows the chart of a finished casual game after the summary table', () => {
-    render(<MatchSummaryPanel state={finishedCasual} summary={casualSummary} error={false} />);
+    render(<MatchSummaryPanel state={finishedCasual} summary={casualSummary} error={false} returnHref="#/" />);
     const shown = chart();
     expect(shown).not.toBeNull();
     expect(table().compareDocumentPosition(shown as HTMLElement) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('shows no chart for a casual game without the progress of the last leg', () => {
-    render(<MatchSummaryPanel state={finishedCasual} summary={{ ...casualSummary, lastLegProgress: null }} error={false} />);
+    render(
+      <MatchSummaryPanel state={finishedCasual} summary={{ ...casualSummary, lastLegProgress: null }} error={false} returnHref="#/" />,
+    );
     expect(chart()).toBeNull();
   });
 
@@ -382,7 +390,7 @@ describe('MatchSummaryPanel: score progress chart', () => {
       players: [summaryPlayer('p1')],
       lastLegProgress: legProgress({ p1: [441, 381] }, { startingScore: 501 }),
     });
-    render(<MatchSummaryPanel state={solo} summary={soloSummary} error={false} />);
+    render(<MatchSummaryPanel state={solo} summary={soloSummary} error={false} returnHref="#/" />);
     expect(chart()).toBeNull();
   });
 });

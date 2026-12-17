@@ -166,12 +166,24 @@ export interface SniperControls {
 }
 
 // Jak w treningu końcówek: Pudło, Trafione i Pomiń wymagają połączenia. Cofnij działa też po końcu gry, a blokadę po czasie sprawdza widok.
+// Zmiana kolejności przed pierwszą rzutką nie zostawia śladu w sesji, więc Cofnij włącza też każdy wpis w logu.
+// Po cofnięciu wszystkiego Cofnij zostaje aktywne, a serwer odpowiada „Nie ma czego cofnąć”.
 export function sniperControls(
-  game: Pick<MatchSnapshot, 'status' | 'finished' | 'sniper' | 'awaitingReview'>,
+  game: Pick<MatchSnapshot, 'status' | 'finished' | 'sniper' | 'awaitingReview' | 'eventSeq'>,
   connected: boolean,
 ): SniperControls {
   const open = game.status === 'in_progress' && !game.finished && connected;
   const sniper = game.sniper;
   const steps = sniper !== null && (sniper.currentDarts > 0 || sniper.players.some((progress) => progress.results.length > 0));
-  return { results: open, skip: open, undo: game.status !== 'abandoned' && (steps || game.awaitingReview) };
+  return { results: open, skip: open, undo: game.status !== 'abandoned' && (steps || game.awaitingReview || game.eventSeq > 0) };
+}
+
+// Element zamienia się tylko z ruchomym sąsiadem, więc skrajne strzałki ruchomego ogona są nieaktywne.
+export function sniperCanMove(movable: readonly boolean[], index: number, offset: -1 | 1): boolean {
+  return movable[index] === true && movable[index + offset] === true;
+}
+
+export function sniperReorderAvailable(session: SniperSession): boolean {
+  const canMove = (movable: readonly boolean[]) => movable.some((_, index) => sniperCanMove(movable, index, 1));
+  return canMove(session.movablePlayers) || canMove(session.movableTargets);
 }

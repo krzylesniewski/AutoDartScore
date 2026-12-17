@@ -1,5 +1,14 @@
 import { LiveMessage } from '@autoscore/schema';
-import type { Achievement, Hit, HitEvent, LiveAuthMessage, MatchSnapshot, RestMissRequest, ReviewResult } from '@autoscore/schema';
+import type {
+  Achievement,
+  Hit,
+  HitEvent,
+  LiveAuthMessage,
+  MatchSnapshot,
+  RestMissRequest,
+  ReviewResult,
+  SniperTarget,
+} from '@autoscore/schema';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { pl } from '../i18n/pl';
 import { liveSocketUrl } from './api-url';
@@ -15,6 +24,7 @@ import {
   postCheckoutSkip,
   postRestMiss,
   postSniperDart,
+  postSniperOrder,
   postSniperSkip,
   postThrow,
   resumeMatch,
@@ -47,6 +57,7 @@ export type MatchErrorCode =
   | 'checkout_skip_failed'
   | 'sniper_dart_failed'
   | 'sniper_skip_failed'
+  | 'sniper_order_failed'
   | 'flag_failed'
   | 'verify_failed'
   | 'throw_already_resolved'
@@ -64,11 +75,15 @@ const ERROR_TEXT: Record<MatchErrorCode, string> = {
   checkout_skip_failed: pl.checkoutSkipFailed,
   sniper_dart_failed: pl.sniperDartFailed,
   sniper_skip_failed: pl.sniperSkipFailed,
+  sniper_order_failed: pl.sniperOrderFailed,
   flag_failed: pl.flagFailed,
   verify_failed: pl.verifyFailed,
   throw_already_resolved: pl.throwAlreadyResolved,
   turn_awaiting_review: pl.turnAwaitingReview,
 };
+
+// Zawsze cała nowa lista graczy albo pól.
+export type SniperOrder = { readonly playerIds: readonly string[] } | { readonly targets: readonly SniperTarget[] };
 
 export interface LastTurn {
   readonly playerId: string;
@@ -107,10 +122,11 @@ export interface UseMatch {
   sendAbandon(playerId: string, reason: string | null): void;
   sendResume(): void;
   sendEndPractice(): void;
-  sendCheckoutAttempt(success: boolean): void;
+  sendCheckoutAttempt(success: boolean, tripleMiss?: boolean): void;
   sendCheckoutSkip(): void;
   sendSniperDart(hit: boolean): void;
   sendSniperSkip(): void;
+  sendSniperOrder(order: SniperOrder): void;
   sendFlag(throwId: string): void;
   sendVerify(throwId: string, hit: Hit): void;
 }
@@ -469,11 +485,11 @@ export function useMatch(matchId: string, onLiveMessage?: (message: LiveMessage)
   }, [matchId, sendConfirmed]);
 
   const sendCheckoutAttempt = useCallback(
-    (success: boolean) => {
+    (success: boolean, tripleMiss = false) => {
       const expectedSeq = stateRef.current?.eventSeq;
       enqueue(async () => {
         try {
-          const state = await postCheckoutAttempt(matchId, success, expectedSeq);
+          const state = await postCheckoutAttempt(matchId, success, tripleMiss, expectedSeq);
           setErrorCode(null);
           acceptState(state);
         } catch (caught) {
@@ -538,6 +554,26 @@ export function useMatch(matchId: string, onLiveMessage?: (message: LiveMessage)
       }
     });
   }, [matchId, enqueue, acceptState, acceptStale]);
+
+  // Ekran pokazuje nową kolejność dopiero ze stanu serwera. Po stale_state ktoś inny mógł już ją zmienić, więc nie ponawiamy.
+  const sendSniperOrder = useCallback(
+    (order: SniperOrder) => {
+      const expectedSeq = stateRef.current?.eventSeq;
+      enqueue(async () => {
+        try {
+          const state = await postSniperOrder(matchId, order, expectedSeq);
+          setErrorCode(null);
+          acceptState(state);
+        } catch (caught) {
+          if (acceptStale(caught)) {
+            return;
+          }
+          setErrorCode('sniper_order_failed');
+        }
+      });
+    },
+    [matchId, enqueue, acceptState, acceptStale],
+  );
 
   const sendReview = useCallback(
     (send: () => Promise<ReviewResult>, failure: MatchErrorCode, known: Readonly<Partial<Record<string, MatchErrorCode>>>) => {
@@ -611,6 +647,7 @@ export function useMatch(matchId: string, onLiveMessage?: (message: LiveMessage)
     sendCheckoutSkip,
     sendSniperDart,
     sendSniperSkip,
+    sendSniperOrder,
     sendFlag,
     sendVerify,
   };

@@ -14,6 +14,7 @@ describe('DomainEvent', () => {
         remaining: 441,
       },
       { type: 'bust', playerId: 'p1', legIndex: 0, turnIndex: 5, darts: [{ segment: 20, multiplier: 1 }], remaining: 16 },
+      { type: 'turn_started', playerId: 'p1', remaining: 2 },
       { type: 'leg_won', playerId: 'p1', legIndex: 0, checkout: 40, dartsThrown: 15 },
       { type: 'match_won', playerId: 'p1', legsWon: { p1: 2, p2: 1 } },
       { type: 'player_finished', playerId: 'p1', legIndex: 0, place: 1, checkout: 40, dartsThrown: 18 },
@@ -48,6 +49,15 @@ describe('DomainEvent', () => {
         remaining: 497,
       }).success,
     ).toBe(false);
+  });
+
+  it.each([
+    ['remaining 0', { type: 'turn_started', playerId: 'p1', remaining: 0 }],
+    ['remaining 1', { type: 'turn_started', playerId: 'p1', remaining: 1 }],
+    ['a fractional remaining', { type: 'turn_started', playerId: 'p1', remaining: 2.5 }],
+    ['no playerId', { type: 'turn_started', remaining: 40 }],
+  ])('rejects turn_started with %s', (_name, event) => {
+    expect(DomainEvent.safeParse(event).success).toBe(false);
   });
 
   it.each([0, 5])('rejects player_finished with place %i', (place) => {
@@ -90,5 +100,16 @@ describe('DomainEvent', () => {
     ['an empty ranking', { type: 'sniper_finished', ranking: [] }],
   ])('rejects a Snajper event with %s', (_name, event) => {
     expect(DomainEvent.safeParse(event).success).toBe(false);
+  });
+
+  it('parses checkout_triple_miss with only the player id', () => {
+    const event = { type: 'checkout_triple_miss', playerId: 'p1' };
+    expect(DomainEvent.parse(event)).toEqual(event);
+    expect(DomainEvent.parse({ ...event, target: 40 })).toEqual(event);
+  });
+
+  it('rejects checkout_triple_miss without a player', () => {
+    expect(DomainEvent.safeParse({ type: 'checkout_triple_miss' }).success).toBe(false);
+    expect(DomainEvent.safeParse({ type: 'checkout_triple_miss', playerId: '' }).success).toBe(false);
   });
 });

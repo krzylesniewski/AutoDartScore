@@ -27,7 +27,9 @@ export function effectiveCheckoutSteps(log: MatchLog): CheckoutStep[] {
   const steps: CheckoutStep[] = [];
   for (const entry of log.entries) {
     if (entry.type === 'checkout_attempt') {
-      steps.push({ type: 'attempt', success: entry.success });
+      steps.push(
+        entry.tripleMiss ? { type: 'attempt', success: entry.success, tripleMiss: true } : { type: 'attempt', success: entry.success },
+      );
     } else if (entry.type === 'checkout_skipped') {
       steps.push({ type: 'skip' });
     } else if (entry.type === 'checkout_attempt_undone' && steps.pop()?.type !== 'attempt') {
@@ -45,7 +47,7 @@ export interface LoggedSniperStep {
 }
 
 // Kroki Snajpera, które nadal się liczą, w kolejności z logu. Jeden rodzaj cofnięcia wystarcza, bo cofnięcie zawsze
-// zdejmuje ostatni krok, rzutkę albo pominięcie.
+// zdejmuje ostatni krok: rzutkę, pominięcie albo zmianę kolejności.
 export function effectiveSniperSteps(log: MatchLog): LoggedSniperStep[] {
   const steps: LoggedSniperStep[] = [];
   for (const entry of log.entries) {
@@ -53,6 +55,10 @@ export function effectiveSniperSteps(log: MatchLog): LoggedSniperStep[] {
       steps.push({ step: { type: 'dart', hit: entry.hit }, entry });
     } else if (entry.type === 'sniper_skipped') {
       steps.push({ step: { type: 'skip' }, entry });
+    } else if (entry.type === 'sniper_players_reordered') {
+      steps.push({ step: { type: 'reorder_players', playerIds: entry.playerIds }, entry });
+    } else if (entry.type === 'sniper_targets_reordered') {
+      steps.push({ step: { type: 'reorder_targets', targets: entry.targets }, entry });
     } else if (entry.type === 'sniper_step_undone' && steps.pop() === undefined) {
       throw new Error(`Corrupt log: sniper_step_undone at seq ${entry.seq} has no step to undo`);
     }
@@ -114,9 +120,11 @@ export function gameTimes(log: MatchLog, throws: readonly ThrowRecord[], game: G
   return { startedAt, legStartedAt, pausedMs: pausedSince(pauses, startedAt), legPausedMs: pausedSince(pauses, legStartedAt) };
 }
 
-// Snajper nie ma rzutek ani legów, więc gra i jedyny leg zaczynają się od pierwszego kroku, który nadal się liczy.
+// Snajper nie ma rzutek ani legów, więc gra i jedyny leg zaczynają się od pierwszej rzutki albo pominięcia, które nadal
+// się liczą. Zmiana kolejności przed pierwszą rzutką nie uruchamia zegara.
 function sniperTimes(log: MatchLog, steps: readonly LoggedSniperStep[]): GameTimes {
-  const startedAt = steps[0]?.entry.createdAt ?? null;
+  const first = steps.find(({ step }) => step.type === 'dart' || step.type === 'skip');
+  const startedAt = first?.entry.createdAt ?? null;
   const pausedMs = pausedSince(closedPauses(log), startedAt);
   return { startedAt, legStartedAt: startedAt, pausedMs, legPausedMs: pausedMs };
 }

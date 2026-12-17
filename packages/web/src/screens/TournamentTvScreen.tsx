@@ -5,6 +5,7 @@ import { useMatchSummary } from '../api/use-match-summary';
 import { useRunningLegs } from '../api/use-running-legs';
 import { useTournament } from '../api/use-tournament';
 import { AppMark } from '../components/AppMark';
+import { HomeLink } from '../components/HomeLink';
 import { PauseIcon } from '../components/icons';
 import { Notice } from '../components/Notice';
 import { PlayoffBracket } from '../components/PlayoffBracket';
@@ -71,7 +72,10 @@ interface TvHeaderProps {
 function TvHeader({ view, meta, badge }: TvHeaderProps) {
   return (
     <header className="flex shrink-0 flex-wrap items-center gap-x-4.5 gap-y-2">
-      <AppMark className="size-[clamp(32px,min(2.5vw,4.4vh),48px)]" />
+      {/* Padding daje linkowi 44 px przy znaku 32 px, a ujemny margines nie przesuwa tytułu. */}
+      <HomeLink className="-m-1.5 flex shrink-0 p-1.5">
+        <AppMark className="size-[clamp(32px,min(2.5vw,4.4vh),48px)]" />
+      </HomeLink>
       <h1 className="min-w-0 font-display text-[length:clamp(2rem,min(2.75vw,4.9vh),3.25rem)] leading-none font-black break-words">
         {view.name}
       </h1>

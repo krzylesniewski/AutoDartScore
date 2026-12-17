@@ -139,6 +139,13 @@ function summaryRows(): [string, string][] {
     .map((term, index) => [term.textContent ?? '', values[index]?.textContent ?? '']);
 }
 
+// Imiona z listy „Kolejność rzucania” w podsumowaniu, w kolejności, wzięte z nazw strzałek.
+function throwOrder(): string[] {
+  return within(within(summary()).getByRole('list', { name: 'Kolejność rzucania' }))
+    .getAllByRole('button', { name: /^Przesuń w górę: / })
+    .map((up) => (up.getAttribute('aria-label') ?? '').replace('Przesuń w górę: ', ''));
+}
+
 function unfinished(): HTMLElement {
   return screen.getByRole('region', { name: /^Gry do dokończenia/ });
 }
@@ -476,11 +483,19 @@ describe('HomeScreen: Snajper', () => {
     await sniper();
     expect(screen.getByText('Wybierz od 1 do 4 graczy.')).toBeTruthy();
     fireEvent.click(button('Celina'));
-    expect(screen.getByText('Wybrano 1 z 4 graczy. Kolejność rzucania w każdym polu jest taka jak kolejność wyboru.')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Wybrano 1 z 4 graczy. Kolejność rzucania w każdym polu to kolejność na liście w podsumowaniu. Zmienisz ją strzałkami.',
+      ),
+    ).toBeTruthy();
     for (const name of ['Anna', 'Ela', 'Bartek']) {
       fireEvent.click(button(name));
     }
-    expect(screen.getByText('Wybrano 4 z 4 graczy. Kolejność rzucania w każdym polu jest taka jak kolejność wyboru.')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Wybrano 4 z 4 graczy. Kolejność rzucania w każdym polu to kolejność na liście w podsumowaniu. Zmienisz ją strzałkami.',
+      ),
+    ).toBeTruthy();
     expect(screen.queryByText(/losowanie/)).toBeNull();
     expect(button('Darek').disabled).toBe(true);
     expect(chipNames(true)).toEqual(['Anna', 'Bartek', 'Celina', 'Ela']);
@@ -529,7 +544,88 @@ describe('HomeScreen: Snajper', () => {
       ['Zasady', 'Do trafienia, bez limitu rzutek, pole można pominąć (✗)'],
     ]);
     expect(summary().textContent).not.toContain('Free run');
+    expect(summary().textContent).not.toContain('vs');
+    expect(throwOrder()).toEqual(['Bartek', 'Anna']);
+  });
+
+  it('lists the players in throwing order with up and down arrows', async () => {
+    await sniper();
+    expect(within(summary()).queryByRole('list', { name: 'Kolejność rzucania' })).toBeNull();
+    fireEvent.click(button('Anna'));
+    expect(throwOrder()).toEqual(['Anna']);
+    expect(button('Przesuń w górę: Anna').disabled).toBe(true);
+    expect(button('Przesuń w dół: Anna').disabled).toBe(true);
+    for (const name of ['Celina', 'Bartek']) {
+      fireEvent.click(button(name));
+    }
+    const list = within(summary()).getByRole('list', { name: 'Kolejność rzucania' });
+    expect(list.tagName).toBe('OL');
+    expect(throwOrder()).toEqual(['Anna', 'Celina', 'Bartek']);
+    expect(within(list).getAllByRole('button', { name: /^Przesuń w dół: / })).toHaveLength(3);
+    expect(button('Przesuń w górę: Anna').disabled).toBe(true);
+    expect(button('Przesuń w dół: Anna').disabled).toBe(false);
+    expect(button('Przesuń w górę: Bartek').disabled).toBe(false);
+    expect(button('Przesuń w dół: Bartek').disabled).toBe(true);
+    fireEvent.click(button('Przesuń w górę: Bartek'));
+    expect(throwOrder()).toEqual(['Anna', 'Bartek', 'Celina']);
+  });
+
+  it('keeps the focus on a player moved down', async () => {
+    await sniper();
+    for (const name of ['Anna', 'Bartek', 'Celina']) {
+      fireEvent.click(button(name));
+    }
+    const down = button('Przesuń w dół: Anna');
+    down.focus();
+    fireEvent.click(down);
+    expect(throwOrder()).toEqual(['Bartek', 'Anna', 'Celina']);
+    expect(document.activeElement).toBe(button('Przesuń w dół: Anna'));
+    fireEvent.click(button('Przesuń w dół: Anna'));
+    expect(throwOrder()).toEqual(['Bartek', 'Celina', 'Anna']);
+    expect(button('Przesuń w dół: Anna').disabled).toBe(true);
+    expect(document.activeElement).toBe(button('Przesuń w górę: Anna'));
+  });
+
+  it('posts players and fields in the order set with the arrows', async () => {
+    await sniper();
+    for (const name of ['Celina', 'Anna', 'Darek']) {
+      fireEvent.click(button(name));
+    }
+    fireEvent.click(button('Przesuń w górę: Darek'));
+    fireEvent.click(button('Przesuń w górę: Darek'));
+    expect(throwOrder()).toEqual(['Darek', 'Celina', 'Anna']);
+    pickFourFields();
+    fireEvent.click(button('Przesuń T19 w lewo'));
+    fireEvent.click(button('Przesuń D20 w prawo'));
+    expect(summaryRows()[2]).toEqual(['Pola', 'T19 · D20 · S6 · Bull']);
+    fireEvent.click(button('Start gry'));
+
+    await vi.waitFor(() => expect(window.location.hash).toBe('#/matches/m_7'));
+    const request = calls.find((call) => call.url === '/api/matches');
+    expect(request?.method).toBe('POST');
+    expect(CreateMatchRequest.safeParse(request?.body).success).toBe(true);
+    expect(request?.body).toEqual({
+      type: 'practice',
+      playerIds: ['p4', 'p3', 'p1'],
+      practiceMode: 'sniper',
+      sniperTargets: [
+        { segment: 19, multiplier: 3 },
+        { segment: 20, multiplier: 2 },
+        { segment: 6, multiplier: 1 },
+        { segment: 25, multiplier: 2 },
+      ],
+    });
+  });
+
+  it('keeps the vs preview without arrows in Mecz 1v1', async () => {
+    render(<HomeScreen />);
+    await chips();
+    fireEvent.click(button('Bartek'));
+    fireEvent.click(button('Anna'));
     expect(summary().textContent).toMatch(/Bartek.*vs.*Anna/);
+    expect(within(summary()).queryByRole('list', { name: 'Kolejność rzucania' })).toBeNull();
+    expect(within(summary()).queryAllByRole('button')).toEqual([]);
+    expect(screen.queryAllByRole('button', { name: /^Przesuń/ })).toEqual([]);
   });
 
   it('posts players and fields in pick order and opens the game', async () => {

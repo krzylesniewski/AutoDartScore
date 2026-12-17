@@ -299,7 +299,7 @@ describe('StatsScreen: ranking', () => {
   it('lists every finishing double of all players, most frequent first', async () => {
     render(<StatsScreen playerId={null} />);
     const panel = await screen.findByRole('region', { name: 'Zamknięcia na double' });
-    expect(urls).toContain('/api/stats/finishing-doubles?type=all&period=all');
+    await vi.waitFor(() => expect(urls).toContain('/api/stats/finishing-doubles?type=all&period=all'));
     expect(await within(panel).findByText('135 zamknięć')).toBeTruthy();
     expect(
       within(panel)
@@ -609,7 +609,7 @@ describe('StatsScreen: player card', () => {
     expect(await within(panel).findByText('D16')).toBeTruthy();
     expect(within(panel).getByText('3 razy')).toBeTruthy();
     expect(within(panel).getByText('3 zamknięcia')).toBeTruthy();
-    expect(urls).toContain('/api/stats/finishing-doubles?type=all&period=all&playerId=p1');
+    await vi.waitFor(() => expect(urls).toContain('/api/stats/finishing-doubles?type=all&period=all&playerId=p1'));
     fireEvent.click(screen.getByRole('button', { name: 'Mecze 1v1' }));
     await vi.waitFor(() => expect(urls).toContain('/api/stats/finishing-doubles?type=match&period=all&playerId=p1'));
   });
@@ -1026,16 +1026,20 @@ describe('StatsScreen: period', () => {
     fireEvent.click(periodButton('30 dni'));
     await screen.findByText('Ranking graczy z ostatnich 30 dni · 23 gry, 61 legów');
     expect(localStorage.getItem('autoscore.statsPeriod')).toBe('30d');
+    // Oba zapytania pierwszego montażu muszą dojść przed odcięciem, inaczej spóźnione wpadłoby do drugiej listy.
+    await vi.waitFor(() => expect(urls).toContain('/api/stats/finishing-doubles?type=all&period=30d'));
     unmount();
 
     const start = urls.length;
     render(<StatsScreen playerId={null} />);
     expect(pressed('30 dni')).toBe('true');
     expect(await screen.findByText('Ranking graczy z ostatnich 30 dni · 23 gry, 61 legów')).toBeTruthy();
-    expect(urls.slice(start).filter((url) => url.startsWith('/api/stats/'))).toEqual([
-      '/api/stats/rankings?type=all&period=30d',
-      '/api/stats/finishing-doubles?type=all&period=30d',
-    ]);
+    await vi.waitFor(() =>
+      expect(urls.slice(start).filter((url) => url.startsWith('/api/stats/'))).toEqual([
+        '/api/stats/rankings?type=all&period=30d',
+        '/api/stats/finishing-doubles?type=all&period=30d',
+      ]),
+    );
   });
 
   it('shows the empty ranking text for a period without games', async () => {

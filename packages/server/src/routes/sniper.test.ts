@@ -30,6 +30,7 @@ import {
   resume,
   setup,
   sniperDart,
+  sniperOrder,
   sniperSkip,
   throwDarts,
   undo,
@@ -191,6 +192,8 @@ describe('POST /matches with practiceMode sniper', () => {
       currentDarts: 0,
       players: playerIds.map((playerId) => ({ playerId, results: [] })),
       ranking: [],
+      movablePlayers: playerIds.map(() => true),
+      movableTargets: [true, true, true, true],
     });
     expect(state.players.map((player) => player.id)).toEqual(playerIds);
     for (const player of state.players) {
@@ -308,6 +311,8 @@ describe('a full Snajper game', () => {
         { playerId: bartek, place: 1, targetsHit: 2, darts: 3 },
         { playerId: celina, place: 3, targetsHit: 1, darts: 3 },
       ],
+      movablePlayers: [false, false, false],
+      movableTargets: [false, false],
     });
     expect(state.players.map((player) => [player.place, player.dartsThrownInLeg])).toEqual([
       [1, 0],
@@ -692,11 +697,259 @@ describe('corrupt Snajper games', () => {
   });
 });
 
+describe('POST /matches/:id/sniper/order', () => {
+  const THREE_TARGETS = [D20, D6, BULL];
+
+  async function orderOk(matchId: string, payload: object): Promise<MatchSnapshot> {
+    const response = await sniperOrder(t.app, matchId, payload);
+    expect(response.statusCode).toBe(201);
+    return MatchSnapshot.parse(response.json());
+  }
+
+  async function orderRows(matchId: string) {
+    return t.db.selectFrom('match_events').select(['seq', 'type', 'sniper_order']).where('match_id', '=', matchId).orderBy('seq').execute();
+  }
+
+  function order(state: MatchSnapshot) {
+    return {
+      players: state.players.map((player) => player.id),
+      sniper: state.sniper?.players.map((player) => player.playerId),
+      current: state.currentPlayerId,
+    };
+  }
+
+  it('reorders players mid-field and fields before the next field, then plays to the end in the new order', async () => {
+    const { id } = await sniper([anna, bartek, celina], THREE_TARGETS);
+    const first = await dartOk(id, true);
+    expect(first.sniper).toMatchObject({ movablePlayers: [false, true, true], movableTargets: [false, true, true] });
+
+    const reordered = await orderOk(id, { playerIds: [anna, celina, bartek], expectedSeq: 1 });
+    expect(order(reordered)).toEqual({ players: [anna, celina, bartek], sniper: [anna, celina, bartek], current: celina });
+    expect(reordered.sniper).toMatchObject({
+      targetIndex: 0,
+      currentDarts: 0,
+      movablePlayers: [false, true, true],
+      movableTargets: [false, true, true],
+    });
+    expect(reordered.sniper?.players.map((player) => player.results)).toEqual([[{ hit: true, darts: 1 }], [], []]);
+    expect(reordered.eventSeq).toBe(2);
+    expect(await getMatch(t.app, id)).toEqual(reordered);
+
+    const missed = await dartOk(id, false);
+    expect(missed.sniper).toMatchObject({ movablePlayers: [false, false, true], movableTargets: [false, true, true] });
+    const [, nextField] = await play(id, ['hit', 'hit']);
+    expect(nextField).toMatchObject({ currentPlayerId: anna, sniper: { targetIndex: 1 } });
+    expect(nextField?.sniper).toMatchObject({ movablePlayers: [true, true, true], movableTargets: [false, true, true] });
+
+    const fields = await orderOk(id, { targets: [D20, BULL, D6] });
+    expect(fields.sniper?.targets).toEqual([D20, BULL, D6]);
+    expect(fields.sniper).toMatchObject({ targetIndex: 1, movableTargets: [false, true, true] });
+    expect(await storedTargets(id)).toBe('D20,D6,Bull');
+
+    // Pole Bull: Anna 1, Celina 1, Bartek 2. Pole D6: wszyscy po 1. Anna ma 3 rzutki, Celina i Bartek po 4.
+    const states = await play(id, ['hit', 'hit', 'miss', 'hit', 'hit', 'hit', 'hit']);
+    expect(states[2]).toMatchObject({ currentPlayerId: bartek, sniper: { targetIndex: 1, currentDarts: 1 } });
+    const last = states.at(-1) as MatchSnapshot;
+    expect(last).toMatchObject({
+      finished: true,
+      currentPlayerId: null,
+      winnerId: anna,
+      placements: [
+        { playerId: anna, place: 1 },
+        { playerId: celina, place: 2 },
+        { playerId: bartek, place: 2 },
+      ],
+    });
+    expect(order(last)).toEqual({ players: [anna, celina, bartek], sniper: [anna, celina, bartek], current: null });
+    expect(last.sniper).toMatchObject({
+      targets: [D20, BULL, D6],
+      movablePlayers: [false, false, false],
+      movableTargets: [false, false, false],
+    });
+    expect(last.players.map((player) => player.place)).toEqual([1, 2, 2]);
+    expect(await getMatch(t.app, id)).toEqual(last);
+    const listed = MatchListItem.array().parse((await listMatches(t.app)).json());
+    expect(listed.find((item) => item.id === id)).toMatchObject({
+      players: [{ id: anna }, { id: celina }, { id: bartek }],
+      sniper: { targets: [D20, BULL, D6] },
+    });
+  });
+
+  it('only appends rows and keeps the starting fields in matches.sniper_targets', async () => {
+    const { id } = await sniper([anna, bartek], THREE_TARGETS);
+    await orderOk(id, { playerIds: [bartek, anna] });
+    await orderOk(id, { targets: [BULL, D6, D20] });
+    await undoOk(id);
+    expect(await orderRows(id)).toEqual([
+      { seq: 1, type: 'sniper_players_reordered', sniper_order: `${bartek},${anna}` },
+      { seq: 2, type: 'sniper_targets_reordered', sniper_order: 'Bull,D6,D20' },
+      { seq: 3, type: 'sniper_step_undone', sniper_order: null },
+    ]);
+    expect(await storedTargets(id)).toBe('D20,D6,Bull');
+    expect((await getMatch(t.app, id)).sniper?.targets).toEqual(THREE_TARGETS);
+  });
+
+  it('restores the previous order on undo and sends only state_updated', async () => {
+    const { id } = await sniper([anna, bartek, celina], THREE_TARGETS);
+    await play(id, ['hit', 'hit', 'hit']);
+    await orderOk(id, { playerIds: [celina, bartek, anna] });
+    await orderOk(id, { targets: [D20, BULL, D6] });
+    const messages = await subscribe(id);
+
+    const fields = await undoOk(id);
+    expect(fields.sniper?.targets).toEqual(THREE_TARGETS);
+    expect(order(fields)).toEqual({ players: [celina, bartek, anna], sniper: [celina, bartek, anna], current: celina });
+    const players = await undoOk(id);
+    expect(order(players)).toEqual({ players: [anna, bartek, celina], sniper: [anna, bartek, celina], current: anna });
+    expect(players.sniper?.players.map((player) => player.results)).toEqual([
+      [{ hit: true, darts: 1 }],
+      [{ hit: true, darts: 1 }],
+      [{ hit: true, darts: 1 }],
+    ]);
+
+    await vi.waitFor(() => expect(messages).toHaveLength(3));
+    expect(messages.slice(1).map((message) => LiveMessage.parse(message))).toEqual([
+      { type: 'state_updated', matchId: id, eventSeq: 6, state: fields },
+      { type: 'state_updated', matchId: id, eventSeq: 7, state: players },
+    ]);
+  });
+
+  it('announces a new current field before state_updated and sends only state_updated otherwise', async () => {
+    const { id } = await sniper([anna], [D20, D6, OUTER_BULL, BULL]);
+    const messages = await subscribe(id);
+    const atStart = await orderOk(id, { targets: [D6, D20, OUTER_BULL, BULL] });
+    const players = await orderOk(id, { targets: [D6, D20, BULL, OUTER_BULL] });
+    await dartOk(id, true);
+    await vi.waitFor(() => expect(messages).toHaveLength(6));
+    const current = await orderOk(id, { targets: [D6, BULL, D20, OUTER_BULL] });
+    const later = await orderOk(id, { targets: [D6, BULL, OUTER_BULL, D20] });
+    await vi.waitFor(() => expect(messages).toHaveLength(9));
+    const parsed = messages.slice(1).map((message) => LiveMessage.parse(message));
+    expect(parsed.slice(0, 2)).toEqual([
+      { type: 'state_updated', matchId: id, eventSeq: 1, state: atStart },
+      { type: 'state_updated', matchId: id, eventSeq: 2, state: players },
+    ]);
+    expect(parsed.slice(5)).toEqual([
+      { type: 'sniper_target_started', matchId: id, eventSeq: 4, targetIndex: 1, target: BULL },
+      { type: 'state_updated', matchId: id, eventSeq: 4, state: current },
+      { type: 'state_updated', matchId: id, eventSeq: 5, state: later },
+    ]);
+  });
+
+  it('sends only state_updated for a player reorder', async () => {
+    const { id } = await sniper([anna, bartek]);
+    const messages = await subscribe(id);
+    const state = await orderOk(id, { playerIds: [bartek, anna] });
+    await vi.waitFor(() => expect(messages).toHaveLength(2));
+    expect(LiveMessage.parse(messages[1])).toEqual({ type: 'state_updated', matchId: id, eventSeq: 1, state });
+  });
+
+  it('does not start the game time on a reorder', async () => {
+    await useClock();
+    const { id } = await sniper([anna, bartek]);
+    at(after(5));
+    expect(await orderOk(id, { playerIds: [bartek, anna] })).toMatchObject({ startedAt: null, legStartedAt: null });
+    at(after(10));
+    expect(await dartOk(id, true)).toMatchObject({ startedAt: after(10), legStartedAt: after(10) });
+  });
+
+  describe('errors', () => {
+    it('answers 404 for an unknown game', async () => {
+      expectError(await sniperOrder(t.app, 'nope', { playerIds: [anna] }), 404, 'not_found');
+    });
+
+    it('answers 409 not_sniper in a 1v1 match and a checkout practice', async () => {
+      const match = await createGame(t.app, { type: 'match', playerIds: [anna, bartek] });
+      const checkouts = await createGame(t.app, { type: 'practice', practiceMode: 'checkouts', playerIds: [anna], checkoutRange: '2-50' });
+      for (const { id } of [match, checkouts]) {
+        expectError(await sniperOrder(t.app, id, { playerIds: [bartek, anna] }), 409, 'not_sniper');
+        expectError(await sniperOrder(t.app, id, { targets: [BULL, D20] }), 409, 'not_sniper');
+        expect(await logRows(id)).toEqual([]);
+      }
+    });
+
+    it('answers 409 stale_state with an old expectedSeq and stores nothing', async () => {
+      const { id } = await sniper([anna, bartek]);
+      await dartOk(id, false);
+      expectError(await sniperOrder(t.app, id, { playerIds: [anna, bartek], expectedSeq: 0 }), 409, 'stale_state');
+      expect(await logRows(id)).toHaveLength(1);
+    });
+
+    it('answers 409 match_abandoned while abandoned', async () => {
+      const { id } = await sniper([anna, bartek]);
+      expect((await abandon(t.app, id, { playerId: anna })).statusCode).toBe(200);
+      expectError(await sniperOrder(t.app, id, { playerIds: [bartek, anna] }), 409, 'match_abandoned');
+      expect((await resume(t.app, id)).statusCode).toBe(200);
+      expect(order(await orderOk(id, { playerIds: [bartek, anna] })).current).toBe(bartek);
+    });
+
+    it('answers 409 match_finished after the end and stores nothing', async () => {
+      const { id } = await sniper([anna, bartek]);
+      await play(id, ['hit', 'hit', 'hit', 'hit']);
+      expectError(await sniperOrder(t.app, id, { playerIds: [bartek, anna] }), 409, 'match_finished');
+      expectError(await sniperOrder(t.app, id, { targets: [BULL, D20] }), 409, 'match_finished');
+      expect(await logRows(id)).toHaveLength(4);
+    });
+
+    it.each<[string, (ids: { anna: string; bartek: string; celina: string; darek: string }) => object]>([
+      ['a started player', (p) => ({ playerIds: [p.bartek, p.anna, p.celina] })],
+      ['the current field after a dart', () => ({ targets: [D6, D20, BULL] })],
+      ['an unchanged order', (p) => ({ playerIds: [p.anna, p.bartek, p.celina] })],
+      ['an unknown player', (p) => ({ playerIds: [p.anna, p.celina, p.darek] })],
+      ['a missing player', (p) => ({ playerIds: [p.anna, p.celina] })],
+      ['an unknown field', () => ({ targets: [D20, BULL, OUTER_BULL] })],
+    ])('answers 409 invalid_order for %s and stores nothing', async (_name, payload) => {
+      const { id } = await sniper([anna, bartek, celina], [D20, D6, BULL]);
+      await dartOk(id, false);
+      expectError(await sniperOrder(t.app, id, payload({ anna, bartek, celina, darek })), 409, 'invalid_order');
+      expect(await logRows(id)).toHaveLength(1);
+    });
+
+    it('answers 409 invalid_order for a played field', async () => {
+      const { id } = await sniper([anna], [D20, D6, BULL]);
+      await dartOk(id, true);
+      expectError(await sniperOrder(t.app, id, { targets: [D6, D20, BULL] }), 409, 'invalid_order');
+      expect((await orderOk(id, { targets: [D20, BULL, D6] })).sniper?.targets).toEqual([D20, BULL, D6]);
+    });
+
+    it.each([
+      ['both lists', () => ({ playerIds: [bartek, anna], targets: [BULL, D20] })],
+      ['neither list', () => ({})],
+      ['only expectedSeq', () => ({ expectedSeq: 0 })],
+      ['duplicate players', () => ({ playerIds: [anna, anna] })],
+      ['duplicate fields', () => ({ targets: [D20, D20] })],
+      ['a treble Bull', () => ({ targets: [D20, { segment: 25, multiplier: 3 }] })],
+      ['a negative expectedSeq', () => ({ playerIds: [bartek, anna], expectedSeq: -1 })],
+    ])('rejects %s with 400', async (_name, payload) => {
+      const { id } = await sniper([anna, bartek]);
+      expectError(await sniperOrder(t.app, id, payload()), 400, 'invalid_request');
+      expect(await logRows(id)).toEqual([]);
+    });
+  });
+});
+
 describe('effectiveSniperSteps', () => {
   const createdAt = '2026-12-10T20:00:00.000Z';
   function log(entries: readonly LogEntry[]) {
     return { entries, throws: new Map() };
   }
+
+  it('maps both reorder entries and pops them on undo', () => {
+    const entries: LogEntry[] = [
+      { seq: 1, type: 'sniper_players_reordered', playerIds: ['p2', 'p1'], createdAt },
+      { seq: 2, type: 'sniper_dart', hit: true, throwId: null, createdAt },
+      { seq: 3, type: 'sniper_targets_reordered', targets: [D20, BULL, D6], createdAt },
+      { seq: 4, type: 'sniper_step_undone', createdAt },
+      { seq: 5, type: 'sniper_targets_reordered', targets: [D20, D6, BULL], createdAt },
+    ];
+    const steps = effectiveSniperSteps(log(entries));
+    expect(steps.map(({ step }) => step)).toEqual([
+      { type: 'reorder_players', playerIds: ['p2', 'p1'] },
+      { type: 'dart', hit: true },
+      { type: 'reorder_targets', targets: [D20, D6, BULL] },
+    ]);
+    expect(steps.map(({ entry }) => entry.seq)).toEqual([1, 2, 5]);
+  });
 
   it('keeps darts and skips in log order and pops the last one on undo', () => {
     const entries: LogEntry[] = [

@@ -187,6 +187,7 @@ describe('POST /matches/:id/resume', () => {
         ],
         total: 6,
       },
+      { type: 'turn_started', playerId: anna, remaining: 121 },
     ]);
     expect(next!.state).toMatchObject({ currentPlayerId: anna, currentDarts: [] });
     expect(remaining(next!.state)).toEqual([121, 295]);

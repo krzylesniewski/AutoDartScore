@@ -16,6 +16,7 @@ function actions(overrides: Partial<CheckoutActionsProps> = {}) {
     undoDisabled: false,
     busy: false,
     onResult: vi.fn(),
+    onTripleMiss: vi.fn(),
     onSkip: vi.fn(),
     onUndo: vi.fn(),
     ...overrides,
@@ -24,11 +25,13 @@ function actions(overrides: Partial<CheckoutActionsProps> = {}) {
   return { ...props, rerender: (next: Partial<CheckoutActionsProps>) => rerender(<CheckoutActions {...props} {...next} />) };
 }
 
-const BUTTONS = ['Udało się', 'Nie udało się', 'Nowa końcówka', 'Cofnij'];
+const BUTTONS = ['Udało się', 'Nie udało się', 'Potrójne pudło', 'Nowa końcówka', 'Cofnij'];
 const SHORTCUTS = [
   { key: 'Enter', name: 'Udało się' },
   { key: '1', name: 'Udało się' },
   { key: '0', name: 'Nie udało się' },
+  { key: 't', name: 'Potrójne pudło' },
+  { key: 'T', name: 'Potrójne pudło' },
   { key: 'n', name: 'Nowa końcówka' },
   { key: 'Backspace', name: 'Cofnij' },
 ];
@@ -82,7 +85,7 @@ describe('CheckoutTargetCard', () => {
 describe('CheckoutActions', () => {
   it('names each result and Nowa końcówka with an icon and text', () => {
     actions();
-    for (const name of ['Udało się', 'Nie udało się', 'Nowa końcówka']) {
+    for (const name of ['Udało się', 'Nie udało się', 'Potrójne pudło', 'Nowa końcówka']) {
       expect(button(name).querySelector('svg')).toBeTruthy();
       expect(button(name).textContent).toContain(name);
     }
@@ -102,19 +105,83 @@ describe('CheckoutActions', () => {
     expect(button('Udało się').getAttribute('aria-keyshortcuts')).toBe('Enter 1');
     expect(button('Nie udało się').title).toBe('Skrót: 0');
     expect(button('Nie udało się').getAttribute('aria-keyshortcuts')).toBe('0');
+    expect(button('Potrójne pudło').title).toBe('Skrót: T');
+    expect(button('Potrójne pudło').getAttribute('aria-keyshortcuts')).toBe('T');
     expect(button('Nowa końcówka').title).toBe('Skrót: N');
     expect(button('Nowa końcówka').getAttribute('aria-keyshortcuts')).toBe('N');
     expect(button('Cofnij').title).toBe('Skrót: Backspace');
     expect(button('Cofnij').getAttribute('aria-keyshortcuts')).toBe('Backspace');
   });
 
-  it('puts Nowa końcówka and Cofnij after the results in the reading order', () => {
+  it('puts Potrójne pudło between the results and Nowa końcówka and Cofnij after them in the reading order', () => {
     actions();
-    const names = ['Nie udało się', 'Udało się', 'Nowa końcówka', 'Cofnij'];
+    const names = ['Nie udało się', 'Potrójne pudło', 'Udało się', 'Nowa końcówka', 'Cofnij'];
     for (let index = 1; index < names.length; index += 1) {
       const previous = button(names[index - 1] as string);
       expect(previous.compareDocumentPosition(button(names[index] as string)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
+  });
+
+  it('shows the T badge on Potrójne pudło', () => {
+    actions();
+    const badge = button('Potrójne pudło').querySelector('[aria-hidden="true"]:not(svg)');
+    expect(badge?.textContent).toBe('T');
+  });
+
+  it('reports a triple miss once on a click and once on T, without a result', () => {
+    const props = actions();
+    fireEvent.click(button('Potrójne pudło'));
+    expect(props.onTripleMiss).toHaveBeenCalledOnce();
+    pressKey('T');
+    expect(props.onTripleMiss).toHaveBeenCalledTimes(2);
+    expect(props.onResult).not.toHaveBeenCalled();
+    expect(props.onSkip).not.toHaveBeenCalled();
+    expect(props.onUndo).not.toHaveBeenCalled();
+  });
+
+  it('ignores a held T', () => {
+    const props = actions();
+    fireEvent.keyDown(window, { key: 't', repeat: true });
+    expect(props.onTripleMiss).not.toHaveBeenCalled();
+  });
+
+  it('disables Potrójne pudło with the results and leaves T to the browser', () => {
+    const props = actions({ resultsDisabled: true });
+    expect(button('Potrójne pudło').disabled).toBe(true);
+    fireEvent.click(button('Potrójne pudło'));
+    expect(fireEvent.keyDown(window, { key: 't' })).toBe(true);
+    expect(props.onTripleMiss).not.toHaveBeenCalled();
+  });
+
+  it('ignores T while a command is in flight', () => {
+    const props = actions({ busy: true });
+    fireEvent.click(button('Potrójne pudło'));
+    pressKey('t');
+    expect(props.onTripleMiss).not.toHaveBeenCalled();
+  });
+
+  it('leaves T to a text field', () => {
+    const props = actions();
+    const { unmount } = render(<input aria-label="Pole" />);
+    const field = screen.getByRole('textbox', { name: 'Pole' });
+    field.focus();
+    expect(fireEvent.keyDown(field, { key: 't' })).toBe(true);
+    expect(props.onTripleMiss).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  it('ignores T under an open dialog', () => {
+    const props = actions();
+    const { unmount } = render(
+      <dialog open>
+        <p>Okno</p>
+      </dialog>,
+    );
+    expect(fireEvent.keyDown(window, { key: 't' })).toBe(true);
+    expect(props.onTripleMiss).not.toHaveBeenCalled();
+    unmount();
+    pressKey('t');
+    expect(props.onTripleMiss).toHaveBeenCalledOnce();
   });
 
   it('reports a skip once on a click and once on N', () => {
@@ -146,9 +213,11 @@ describe('CheckoutActions', () => {
     const props = actions({ busy: true });
     fireEvent.click(button('Udało się'));
     fireEvent.click(button('Nie udało się'));
+    fireEvent.click(button('Potrójne pudło'));
     fireEvent.click(button('Nowa końcówka'));
     fireEvent.click(button('Cofnij'));
     expect(props.onResult).not.toHaveBeenCalled();
+    expect(props.onTripleMiss).not.toHaveBeenCalled();
     expect(props.onSkip).not.toHaveBeenCalled();
     expect(props.onUndo).not.toHaveBeenCalled();
   });
@@ -157,6 +226,7 @@ describe('CheckoutActions', () => {
     actions({ resultsDisabled: true, undoDisabled: false });
     expect(button('Udało się').disabled).toBe(true);
     expect(button('Nie udało się').disabled).toBe(true);
+    expect(button('Potrójne pudło').disabled).toBe(true);
     expect(button('Cofnij').disabled).toBe(false);
   });
 
@@ -202,8 +272,14 @@ describe('CheckoutActions', () => {
         expect(props.onSkip).toHaveBeenCalledOnce();
         expect(props.onResult).not.toHaveBeenCalled();
         expect(props.onUndo).not.toHaveBeenCalled();
+      } else if (name === 'Potrójne pudło') {
+        expect(props.onTripleMiss).toHaveBeenCalledOnce();
+        expect(props.onResult).not.toHaveBeenCalled();
+        expect(props.onSkip).not.toHaveBeenCalled();
+        expect(props.onUndo).not.toHaveBeenCalled();
       } else {
         expect(props.onResult).toHaveBeenCalledExactlyOnceWith(name === 'Udało się');
+        expect(props.onTripleMiss).not.toHaveBeenCalled();
         expect(props.onSkip).not.toHaveBeenCalled();
         expect(props.onUndo).not.toHaveBeenCalled();
       }
@@ -221,6 +297,7 @@ describe('CheckoutActions', () => {
         expectNoFeedback(button(name));
       }
       expect(props.onResult).not.toHaveBeenCalled();
+      expect(props.onTripleMiss).not.toHaveBeenCalled();
       expect(props.onSkip).not.toHaveBeenCalled();
       expect(props.onUndo).not.toHaveBeenCalled();
     });
@@ -238,6 +315,7 @@ describe('CheckoutActions', () => {
         expectNoFeedback(button(name));
       }
       expect(props.onResult).not.toHaveBeenCalled();
+      expect(props.onTripleMiss).not.toHaveBeenCalled();
       expect(props.onSkip).not.toHaveBeenCalled();
       expect(props.onUndo).not.toHaveBeenCalled();
     });

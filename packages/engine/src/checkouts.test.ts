@@ -70,6 +70,7 @@ function stepAll(state: CheckoutsState, steps: readonly CheckoutStep[]) {
 const SKIP: CheckoutStep = { type: 'skip' };
 const HIT: CheckoutStep = { type: 'attempt', success: true };
 const MISS: CheckoutStep = { type: 'attempt', success: false };
+const TRIPLE_MISS: CheckoutStep = { type: 'attempt', success: false, tripleMiss: true };
 
 describe('checkoutTarget', () => {
   it.each(RANGES)('gives the same targets for the same seed in %s', (range) => {
@@ -242,6 +243,54 @@ describe('applyCheckoutAttempt', () => {
   });
 });
 
+describe('applyCheckoutAttempt with a triple miss', () => {
+  it.each(RULES)('changes the state exactly like a plain failure under %s', (rule) => {
+    const start = applyCheckoutAttempt(createCheckouts({ ...config, rule }), true).state;
+    const plain = applyCheckoutAttempt(start, false);
+    const triple = applyCheckoutAttempt(start, false, true);
+    expect(triple.state).toEqual(plain.state);
+    expect(triple.state.attempts.at(-1)).toEqual({ target: start.target, success: false });
+    expect(triple.state.skips).toBe(start.skips);
+  });
+
+  it('keeps the target under repeat_on_miss', () => {
+    const start = createCheckouts(repeatConfig);
+    const { state } = applyCheckoutAttempt(start, false, true);
+    expect(state.target).toBe(start.target);
+    expect(state.draws).toBe(0);
+  });
+
+  it('draws a new target under new_each_attempt', () => {
+    const start = createCheckouts(config);
+    const { state } = applyCheckoutAttempt(start, false, true);
+    expect(state.draws).toBe(1);
+    expect(state.target).toBe(checkoutTarget(config.seed, config.range, 1));
+  });
+
+  it.each(RULES)('returns one checkout_triple_miss with the player id under %s', (rule) => {
+    const { events } = applyCheckoutAttempt(createCheckouts({ ...config, rule }), false, true);
+    expect(events).toEqual([{ type: 'checkout_triple_miss', playerId: 'anna' }]);
+  });
+
+  it.each(RULES)('returns no events for a plain success or failure under %s', (rule) => {
+    const start = createCheckouts({ ...config, rule });
+    expect(applyCheckoutAttempt(start, true).events).toEqual([]);
+    expect(applyCheckoutAttempt(start, false).events).toEqual([]);
+    expect(applyCheckoutAttempt(start, false, false).events).toEqual([]);
+  });
+
+  it.each(RULES)('rejects a successful triple miss with invalid_hit under %s', (rule) => {
+    expectEngineError(() => applyCheckoutAttempt(createCheckouts({ ...config, rule }), true, true), 'invalid_hit');
+  });
+
+  it('does not mutate the previous state', () => {
+    const start = createCheckouts(repeatConfig);
+    const snapshot = structuredClone(start);
+    applyCheckoutAttempt(start, false, true);
+    expect(start).toEqual(snapshot);
+  });
+});
+
 describe('applyCheckoutSkip', () => {
   it.each(RULES)('draws a new target without an attempt under %s', (rule) => {
     const start = applyCheckoutAttempt(createCheckouts({ ...config, rule }), false).state;
@@ -285,6 +334,29 @@ describe('replayCheckouts', () => {
     expect(state.draws).toBe(3);
     expect(state.target).toBe(checkoutTarget(config.seed, config.range, 3));
     expect(state.attempts.map((attempt) => attempt.target)).toEqual([0, 1, 1, 2].map((n) => checkoutTarget(config.seed, config.range, n)));
+  });
+
+  it.each(RULES)('replays a triple miss like a plain failure and returns its event under %s', (rule) => {
+    const ruled = { ...config, rule };
+    const withTriple = replayCheckouts(ruled, [HIT, TRIPLE_MISS, SKIP, TRIPLE_MISS, MISS]);
+    const plain = replayCheckouts(ruled, [HIT, MISS, SKIP, MISS, MISS]);
+    expect(withTriple.state).toEqual(plain.state);
+    expect(plain.events).toEqual([]);
+    expect(withTriple.events).toEqual([
+      { type: 'checkout_triple_miss', playerId: 'anna' },
+      { type: 'checkout_triple_miss', playerId: 'anna' },
+    ]);
+  });
+
+  it.each(RULES)('gives the earlier state without the last triple miss, like an undo, under %s', (rule) => {
+    const ruled = { ...config, rule };
+    const before = replayCheckouts(ruled, [MISS, HIT]);
+    expect(replayCheckouts(ruled, [MISS, HIT, TRIPLE_MISS]).state).not.toEqual(before.state);
+    expect(replayCheckouts(ruled, [MISS, HIT, TRIPLE_MISS].slice(0, -1))).toEqual(before);
+  });
+
+  it('rejects a replayed successful triple miss', () => {
+    expectEngineError(() => replayCheckouts(config, [{ type: 'attempt', success: true, tripleMiss: true }]), 'invalid_hit');
   });
 
   it('gives the starting state for no steps', () => {

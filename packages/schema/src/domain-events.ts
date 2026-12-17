@@ -29,6 +29,14 @@ export const Bust = z.object({
 });
 export type Bust = z.infer<typeof Bust>;
 
+// X01: kto teraz rzuca i ile mu zostało. Tylko dla odczytu głosowego, stan i statystyki z tego nie korzystają.
+export const TurnStarted = z.object({
+  type: z.literal('turn_started'),
+  playerId: PlayerId,
+  remaining: z.int().min(2),
+});
+export type TurnStarted = z.infer<typeof TurnStarted>;
+
 export const LegWon = z.object({
   type: z.literal('leg_won'),
   ...base,
@@ -104,9 +112,17 @@ export const SniperFinished = z.object({
 });
 export type SniperFinished = z.infer<typeof SniperFinished>;
 
+// Trening checkoutów: trzy rzutki obok celu. Tylko dla odczytu głosowego, stan liczy to jak zwykłe pudło.
+export const CheckoutTripleMiss = z.object({
+  type: z.literal('checkout_triple_miss'),
+  playerId: PlayerId,
+});
+export type CheckoutTripleMiss = z.infer<typeof CheckoutTripleMiss>;
+
 export const DomainEvent = z.discriminatedUnion('type', [
   TurnCompleted,
   Bust,
+  TurnStarted,
   LegWon,
   MatchWon,
   PlayerFinished,
@@ -116,5 +132,6 @@ export const DomainEvent = z.discriminatedUnion('type', [
   SniperHit,
   SniperSkipped,
   SniperFinished,
+  CheckoutTripleMiss,
 ]);
 export type DomainEvent = z.infer<typeof DomainEvent>;

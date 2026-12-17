@@ -1,9 +1,13 @@
 import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { LiveMessage, RestMissResult, type ThrowResult } from '@autoscore/schema';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
   D,
   LEG_301,
+  MISS,
   S,
   createGame,
   createPlayers,
@@ -70,6 +74,15 @@ async function match301(bestOf: number) {
   return createGame(t.app, { type: 'match', playerIds: [anna, bartek], startingScore: 301, bestOf });
 }
 
+async function expectOnlyStateOnConnect(matchId: string): Promise<void> {
+  const subscriber = await subscribe(matchId);
+  await received(subscriber, 1);
+  // Cofnięcie domyka listę, więc złapie też wiadomość, która przyszłaby po połączeniu z opóźnieniem.
+  expect((await undo(t.app, matchId)).statusCode).toBe(200);
+  const messages = await received(subscriber, 3);
+  expect(messages.map((message) => message.type)).toEqual(['state_updated', 'throw_undone', 'state_updated']);
+}
+
 describe('GET /matches/:id/live', () => {
   it('sends the current state on connect', async () => {
     const { id } = await match301(3);
@@ -107,7 +120,7 @@ describe('GET /matches/:id/live', () => {
 
     const response = await postThrow(t.app, id, hitEvent(id, S(20)));
     expect(response.statusCode).toBe(201);
-    const last = (await received(subscriber, 4)).at(-1);
+    const last = (await received(subscriber, 5)).at(-1);
     if (last?.type !== 'state_updated') {
       throw new Error(`Expected state_updated, got ${last?.type}`);
     }
@@ -129,7 +142,7 @@ describe('GET /matches/:id/live', () => {
     ]);
   });
 
-  it('sends one throw_registered per Miss, then turn_completed and state_updated with the last seq after a rest-miss', async () => {
+  it('sends one throw_registered per Miss, then turn_completed, turn_started and state_updated with the last seq after a rest-miss', async () => {
     const { id } = await match301(3);
     await throwDarts(t.app, id, [S(20)]);
     const subscriber = await subscribe(id);
@@ -138,14 +151,75 @@ describe('GET /matches/:id/live', () => {
     const response = await restMiss(t.app, id, { eventId: randomUUID() });
     expect(response.statusCode).toBe(201);
     const result = RestMissResult.parse(response.json());
-    const messages = (await received(subscriber, 5)).slice(1);
-    expect(messages.map((message) => message.type)).toEqual(['throw_registered', 'throw_registered', 'turn_completed', 'state_updated']);
-    expect(messages.map((message) => message.eventSeq)).toEqual([2, 3, 3, 3]);
+    const messages = (await received(subscriber, 6)).slice(1);
+    expect(messages.map((message) => message.type)).toEqual([
+      'throw_registered',
+      'throw_registered',
+      'turn_completed',
+      'turn_started',
+      'state_updated',
+    ]);
+    expect(messages.map((message) => message.eventSeq)).toEqual([2, 3, 3, 3, 3]);
     expect(messages.slice(0, 2)).toEqual(
       result.throws.map((record, index) => ({ type: 'throw_registered', matchId: id, eventSeq: 2 + index, throw: record })),
     );
     expect(messages[2]).toEqual({ ...result.events[0], matchId: id, eventSeq: 3 });
-    expect(messages[3]).toEqual({ type: 'state_updated', matchId: id, eventSeq: 3, state: result.state });
+    expect(messages[3]).toEqual({ ...result.events[1], matchId: id, eventSeq: 3 });
+    expect(messages[4]).toEqual({ type: 'state_updated', matchId: id, eventSeq: 3, state: result.state });
+  });
+
+  it('sends turn_started with the next player and their score between turn_completed and state_updated', async () => {
+    const { id, players } = await match301(3);
+    await throwDarts(t.app, id, [S(20), S(20), S(20), MISS, MISS]);
+    const subscriber = await subscribe(id);
+    await received(subscriber, 1);
+
+    await throwDarts(t.app, id, [MISS]);
+    const messages = (await received(subscriber, 5)).slice(1);
+    expect(messages.map((message) => message.type)).toEqual(['throw_registered', 'turn_completed', 'turn_started', 'state_updated']);
+    expect(messages.map((message) => message.eventSeq)).toEqual([6, 6, 6, 6]);
+    expect(messages[2]).toEqual({ type: 'turn_started', matchId: id, eventSeq: 6, playerId: players[0]!.id, remaining: 241 });
+  });
+
+  it('sends no turn_started after an undo and sends it again when the turn closes again', async () => {
+    const { id, players } = await match301(3);
+    await throwDarts(t.app, id, [S(20), S(20), S(20)]);
+    const subscriber = await subscribe(id);
+    await received(subscriber, 1);
+
+    expect((await undo(t.app, id)).statusCode).toBe(200);
+    await received(subscriber, 3);
+    await throwDarts(t.app, id, [S(1)]);
+    const messages = (await received(subscriber, 7)).slice(1);
+    expect(messages.map((message) => message.type)).toEqual([
+      'throw_undone',
+      'state_updated',
+      'throw_registered',
+      'turn_completed',
+      'turn_started',
+      'state_updated',
+    ]);
+    expect(messages[4]).toMatchObject({ playerId: players[1]!.id, remaining: 301 });
+  });
+
+  it('sends only state_updated on connect after a closed turn', async () => {
+    const { id } = await match301(3);
+    await throwDarts(t.app, id, [S(20), S(20), S(20)]);
+    await expectOnlyStateOnConnect(id);
+  });
+
+  it('sends only state_updated on connect after a closed turn and a restart', async () => {
+    await t.close();
+    const dir = await mkdtemp(join(tmpdir(), 'autoscore-'));
+    onTestFinished(() => rm(dir, { recursive: true, force: true }));
+    const path = join(dir, 'games.sqlite');
+    t = await setup({ path });
+    const { id } = await match301(3);
+    await throwDarts(t.app, id, [S(20), S(20), S(20)]);
+    await t.close();
+
+    t = await setup({ path });
+    await expectOnlyStateOnConnect(id);
   });
 
   it('sends nothing for a stale command or a repeated rest-miss', async () => {

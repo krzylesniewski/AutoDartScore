@@ -8,6 +8,7 @@ export interface CheckoutShortcutOptions {
   undoEnabled: boolean;
   onSuccess(): void;
   onFailure(): void;
+  onTripleMiss(): void;
   onSkip(): void;
   onUndo(): void;
 }
@@ -52,6 +53,9 @@ export function useCheckoutShortcuts(options: CheckoutShortcutOptions): void {
           return;
         case 'failure':
           current.onFailure();
+          return;
+        case 'triple_miss':
+          current.onTripleMiss();
           return;
         case 'skip':
           current.onSkip();

@@ -28,6 +28,46 @@ Uwagi z prawdziwych gier: co przeszkadza, czego brakuje, co się podoba. Plik zb
 
 ## Wpisy
 
+### 2026-12-16: „Zamknij” w szczegółach gry z Historii wraca na stronę główną
+- **Zgłosił:** autor
+- **Rodzaj / obszar:** utrudnienie / historia
+- **Co powiedział:** „Jak wejdę Historia → Szczegóły i tam kliknę Zamknij, to wraca mnie na home page, a powinno na Historia.”
+- **Kontekst:** Historia, link „Szczegóły” przy zakończonej grze
+- **Status:** zrobiony (#205 w #208, wdrożony 2026-12-17; P65 w `design/plan-p62-p65.md`; decyzje autora 2026-12-16: „Zamknij” wraca na ekran, z którego otwarto grę, Historia z tym samym filtrem; bez ekranu źródłowego na stronę główną jak dziś)
+- **Uwagi:** `MatchHistoryList.tsx` linkuje do `#/matches/:id`, a widoki końca gry (`MatchEndView.tsx` i podobne) mają na sztywno `HOME_HREF = '#/'`. Filtr typu w `HistoryScreen.tsx` jest stanem Reacta, więc ginie przy przejściu.
+
+### 2026-12-16: logo zawsze klikalne, prowadzi na stronę główną
+- **Zgłosił:** autor
+- **Rodzaj / obszar:** utrudnienie / inne
+- **Co powiedział:** „Logo zawsze powinno być klikalne i kierować na homePage.”
+- **Kontekst:** każdy ekran z logo
+- **Status:** zrobiony (#206 w #208, wdrożony 2026-12-17; P64 w `design/plan-p62-p65.md`; decyzje autora 2026-12-16: wszędzie w aplikacji, czyli menu, ekran gry, telefon jako kamera i TV turnieju; bez publicznych stron dla widzów i ekranu logowania)
+- **Uwagi:** znak `AppMark.tsx` to samo SVG bez linku, używane w `AppNav`, `MatchHeader`, `CameraScreen`, `TournamentTvScreen`, `LoginScreen` i `PublicBrand`.
+
+### 2026-12-16: „Wymagane 24” przed pierwszą rzutką, gdy da się zamknąć
+- **Zgłosił:** autor
+- **Rodzaj / obszar:** pomysł / głos
+- **Co powiedział:** „Jak gracz podchodzi do rzutu pierwszego z 3 i jego wynik jest poniżej 120, to może program by czytał: «Wymagane 24» / «Required 24». Tylko przed pierwszym rzutem.”
+- **Kontekst:** gry X01, odczyt głosowy na początku tury
+- **Status:** zrobiony (#204, #207 w #208, wdrożony 2026-12-17; P62-P63 w `design/plan-p62-p65.md`; decyzje autora 2026-12-16: wszystkie gry X01, czyli Mecz 1v1, Zabawa i Solo 501; każdy wynik do zamknięcia w jednej turze, 2-170 bez 159, 162, 163, 165, 166, 168, 169; komunikat po każdej turze, po „Cofnij” bez powtórki; OG składa nagrany w ElevenLabs wstęp „Wymagane...” (wersja 3) ze swoim nagraniem liczby)
+- **Uwagi:** dziś głos czyta tylko to, co już się stało: sumę tury, bust, wygraną (`announcementFor` w `packages/audio/src/announcement.ts`, wyzwalane zdarzeniami silnika). Zdarzenie `turn_completed` ma `remaining` gracza, który właśnie rzucał, ale nie ma informacji, kto rzuca następny i ile mu zostało, a zasada „zdarzenia audio z silnika” wymaga, żeby wiedział o tym silnik (np. nowe zdarzenie `turn_started` z `playerId` i `remaining` albo pole w istniejącym zdarzeniu). Kierunek: po odczycie sumy tury (albo busta, albo zamknięcia lega u innego gracza w Zabawie) dołożyć drugą część komunikatu „Wymagane N” dla następnego gracza, gdy jego wynik jest w zakresie. Na starcie lega komunikatu nie ma, bo wynik startowy jest powyżej 170. Do ustalenia w planie: czy po „Cofnij” komunikat ma paść ponownie; czy w Solo 501 czytać go po każdej turze (ten sam gracz). Nagrania z ElevenLabs (2026-12-16, eleven_v4, bez tagów nastroju, bo klipy liczb `scores/N.mp3` mają nastrój zależny od sumy i nie pasują): pełne zdania `required/N.mp3` dla pl-m, pl-f („Wymagane dwadzieścia cztery.”), en-m, en-f („Required twenty-four.”), po 162 na lektora, oraz trzy wersje wstępu `og/required_prefix_{1,2,3}.mp3` głosem pl-m (Adam) dla OG do wyboru; leżą w `spikes/voice/out/samples/required/` w głównej kopii roboczej (poza gitem).
+
+### 2026-12-14: Snajper: zmiana kolejności graczy i pól w trakcie gry
+- **Zgłosił:** gracze (przekazał autor)
+- **Rodzaj / obszar:** pomysł / ekran gry
+- **Co powiedział:** „dobrze by było, żeby można było ręcznie sobie zmieniać kolejność graczy z menu po lewej stronie pod napisem Snajper. I graczy i co celujemy.”
+- **Kontekst:** ekran gry Snajpera od `lg`, lewa kolumna pod nagłówkiem „Snajper”: pasek pól (`SniperFieldBar.tsx`) i kolejka pola (`SniperQueue.tsx`)
+- **Status:** zrobiony (#200, #201, #198 w #202, wdrożony 2026-12-16; P59-P61 w `design/plan-p58-p61.md`; decyzje autora 2026-12-15: tylko niezaczęci gracze i pola, nowa kolejność graczy do końca gry, strzałki ↑↓, także w kreatorze)
+- **Uwagi:** dziś obie kolejności ustala kreator i nie da się ich zmienić w trakcie: gracze rzucają w kolejności wyboru, pola w kolejności wyboru (`SniperConfig` w `packages/engine/src/sniper.ts`: `playerIds` i `targets`; serwer zapisuje pola w `matches.sniper_targets`). Silnik przechodzi po stałych indeksach (`playerIndex`, `targetIndex`), a stan wynika z odtworzenia kroków `dart`/`skip`. Kierunek: przeciąganie albo strzałki góra/dół w kolejce graczy i na pasku pól, zapisane jako nowe zdarzenie w logu (np. `sniper_reordered` z nową kolejnością graczy albo pól), które silnik uwzględnia przy odtwarzaniu, z obsługą Cofnij; na telefonie te same listy są pod przyciskami. Do rozstrzygnięcia: czy zmieniać można tylko graczy, którzy jeszcze nie rzucali w bieżącym polu, i tylko pola jeszcze nie zaczęte (rozegranych nie ruszamy); czy zmiana kolejności graczy dotyczy też kolejnych pól, czy tylko bieżącego; czy pozwolić na to tylko przed pierwszą rzutką gry (wtedy prościej: ekran startowy zamiast zdarzeń w trakcie); czy podobnie w kreatorze dać przestawianie wybranych pól i graczy bez odznaczania.
+
+### 2026-12-14: przycisk „Potrójne pudło” w treningu końcówek
+- **Zgłosił:** gracze (przekazał autor)
+- **Rodzaj / obszar:** pomysł / ekran gry, głos
+- **Co powiedział:** „do treningu końcówek potrzebujemy dodać jeden guzik, triple pudło. […] Potrójne pudło! Coś w tym stylu.”
+- **Kontekst:** trening „Końcówki” (`practiceMode: 'checkouts'`), ekran gry z przyciskami „Nie udało się” (0), „Udało się” (Enter albo 1) i „Nowa końcówka” (N)
+- **Status:** zrobiony (#199 w #202, wdrożony 2026-12-16; P58 w `design/plan-p58-p61.md`; decyzje autora 2026-12-15: liczy się jak „Nie udało się”, na ekranie bez śladu, tylko głos z dwoma nagraniami na zmianę, bez efektu, skrót T)
+- **Uwagi:** przyciski są w `CheckoutPracticePanel.tsx` (siatka 2 kolumn: „Nie udało się” i „Udało się”, pod nią „Nowa końcówka” i „Cofnij”). Próba to krok silnika `{ type: 'attempt', success }` w `packages/engine/src/checkouts.ts`, w logu `checkout_attempt` (`packages/server/src/db/database.ts`); ostatnie próby i podsumowanie (`CheckoutPracticeSummary.tsx`) znają tylko udane i nieudane. Trening końcówek nie ma dziś żadnego głosu. Kierunek: trzeci przycisk „Potrójne pudło” (żadna z 3 lotek nie trafiła w cel), zapisany jako nieudana próba z oznaczeniem potrójnego pudła (np. `tripleMiss: true` w kroku i w logu), z własnym skrótem klawiszowym i odczytem lektora „Potrójne pudło!”. Próbne nagrania ElevenLabs zrobione 2026-12-14 (po 2 warianty na lektora: pl „[excited]/[laughs] Potrójne pudło!”, en „Triple miss!”) leżą w `spikes/voice/out/samples/triple-miss/` w głównej kopii roboczej (poza gitem); docelowo klip `events/checkout_triple_miss_N.mp3` dla pl-m, pl-f, en-m, en-f, a OG przez syntezator (`clip: null`), jak w Snajperze. Do rozstrzygnięcia: co dokładnie znaczy „potrójne pudło” (3 lotki poza celem końcówki czy 3 lotki poza tarczą); czy liczy się jako zwykła nieudana próba w skuteczności; czy pokazać liczbę potrójnych pudeł w podsumowaniu i na liście ostatnich prób; skrót klawiszowy (np. T albo 3); czy dorzucić efekt dźwiękowy.
+
 ### 2026-11-27: przebieg meczu w tabeli tur na podsumowaniu
 - **Zgłosił:** autor
 - **Rodzaj / obszar:** pomysł / podsumowanie meczu

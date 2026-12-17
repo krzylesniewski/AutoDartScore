@@ -90,6 +90,7 @@ describe('LiveMessage', () => {
     { type: 'throw_verified', ...meta, throw: reviewedThrow },
     { type: 'turn_completed', ...meta, playerId: 'p1', legIndex: 0, turnIndex: 0, darts, total: 20, remaining: 281 },
     { type: 'bust', ...meta, playerId: 'p1', legIndex: 0, turnIndex: 4, darts, remaining: 16 },
+    { type: 'turn_started', ...meta, playerId: 'p2', remaining: 301 },
     { type: 'leg_won', ...meta, playerId: 'p1', legIndex: 0, checkout: 40, dartsThrown: 15 },
     { type: 'match_won', ...meta, playerId: 'p1', legsWon: { p1: 2, p2: 1 } },
     { type: 'player_finished', ...meta, playerId: 'p1', legIndex: 0, place: 1, checkout: 40, dartsThrown: 18 },
@@ -113,9 +114,14 @@ describe('LiveMessage', () => {
         { playerId: 'p2', place: 2, targetsHit: 1, darts: 6 },
       ],
     },
+    { type: 'checkout_triple_miss', ...meta, playerId: 'p1' },
     { type: 'achievement', ...meta, playerId: 'p1', kind: 'turn_record', value: 140, previous: 100 },
   ])('round-trips $type', (message) => {
     expect(LiveMessage.parse(message)).toEqual(message);
+  });
+
+  it.each([0, 1])('rejects turn_started with remaining %i', (remaining) => {
+    expect(LiveMessage.safeParse({ type: 'turn_started', ...meta, playerId: 'p2', remaining }).success).toBe(false);
   });
 
   it('rejects a message without matchId', () => {
@@ -124,6 +130,10 @@ describe('LiveMessage', () => {
 
   it('rejects a negative eventSeq', () => {
     expect(LiveMessage.safeParse({ type: 'throw_undone', matchId: 'm1', eventSeq: -1, throwId: 't1' }).success).toBe(false);
+  });
+
+  it('rejects checkout_triple_miss without eventSeq', () => {
+    expect(LiveMessage.safeParse({ type: 'checkout_triple_miss', matchId: 'm1', playerId: 'p1' }).success).toBe(false);
   });
 
   it('rejects a domain event without eventSeq', () => {

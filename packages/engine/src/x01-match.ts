@@ -2,7 +2,7 @@ import { LegsToWin, STARTING_SCORES, type DomainEvent, type Hit, type StartingSc
 import type { ApplyResult } from './apply-result.js';
 import { EngineError } from './errors.js';
 import { replaySteps } from './replay-steps.js';
-import { applyX01Dart } from './x01-turn.js';
+import { applyX01Dart, turnStarted } from './x01-turn.js';
 
 // X01, mecz 1v1: double-out, straight-in, do N wygranych legów.
 // Czysta logika: bez I/O i bez losowości. Kto zaczyna pierwszy leg (losowanie) decyduje wywołujący.
@@ -120,8 +120,10 @@ export function applyThrow(state: X01MatchState, input: Hit): ApplyResult<X01Mat
         events: [],
       };
     case 'turn_completed':
-    case 'bust':
-      return { state: nextTurn(state, withIndex(state.remaining, player, result.remaining), dartsThrown), events: [result.event] };
+    case 'bust': {
+      const next = nextTurn(state, withIndex(state.remaining, player, result.remaining), dartsThrown);
+      return { state: next, events: [result.event, turnStarted(currentPlayerId(next), next.turnStartRemaining)] };
+    }
     case 'checkout': {
       const events: DomainEvent[] = [
         result.event,
@@ -147,7 +149,9 @@ export function applyThrow(state: X01MatchState, input: Hit): ApplyResult<X01Mat
         };
       }
       // Kolejne legi rozpoczynają gracze na przemian.
-      return { state: startLeg(config, legIndex + 1, other(state.legStarterIndex), legsWon), events };
+      const next = startLeg(config, legIndex + 1, other(state.legStarterIndex), legsWon);
+      events.push(turnStarted(currentPlayerId(next), next.turnStartRemaining));
+      return { state: next, events };
     }
   }
 }
