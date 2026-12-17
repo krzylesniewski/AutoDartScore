@@ -38,6 +38,7 @@ const state = {
   freeRun: null,
   checkouts: null,
   sniper: null,
+  finisher: null,
   tournament: null,
   lastTurnThrows: [],
   awaitingReview: false,
@@ -112,6 +113,18 @@ describe('LiveMessage', () => {
       ranking: [
         { playerId: 'p1', place: 1, targetsHit: 2, darts: 5 },
         { playerId: 'p2', place: 2, targetsHit: 1, darts: 6 },
+      ],
+    },
+    { type: 'finisher_target_started', ...meta, targetIndex: 1, target: 121 },
+    { type: 'finisher_failed', ...meta, playerId: 'p1', targetIndex: 1, attempts: 2 },
+    { type: 'finisher_closed', ...meta, playerId: 'p1', targetIndex: 1, attempts: 3 },
+    { type: 'finisher_skipped', ...meta, playerId: 'p2', targetIndex: 1, attempts: 0 },
+    {
+      type: 'finisher_finished',
+      ...meta,
+      ranking: [
+        { playerId: 'p1', place: 1, targetsClosed: 2, attempts: 5 },
+        { playerId: 'p2', place: 2, targetsClosed: 1, attempts: 6 },
       ],
     },
     { type: 'checkout_triple_miss', ...meta, playerId: 'p1' },

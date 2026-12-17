@@ -1,5 +1,6 @@
 import {
   dartsInCurrentLeg,
+  EngineError,
   isGameFinished,
   replayGame,
   replayThrowLog,
@@ -211,6 +212,8 @@ export function gameConfig(match: MatchSetup): GameConfig {
             playerIds,
             targets: parseSniperTargets(required(match.sniperTargets, 'sniper_targets', match.id), match.id),
           };
+        case 'finisher':
+          throw new EngineError('invalid_config', 'Finisher practice is not supported by the server yet');
       }
     }
   }

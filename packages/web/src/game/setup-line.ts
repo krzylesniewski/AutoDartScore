@@ -21,6 +21,8 @@ function practiceParts(setup: GameSetup): string[] {
       return [pl.freeRun, pl.rulesFreeRun];
     case 'sniper':
       return sniperParts(setup);
+    case 'finisher':
+      return [pl.finisher];
   }
 }
 

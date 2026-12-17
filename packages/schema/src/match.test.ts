@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CasualPlacement,
   CheckoutAttempt,
   CheckoutRange,
   CheckoutRule,
@@ -22,7 +23,7 @@ describe('MatchType', () => {
 });
 
 describe('PracticeMode', () => {
-  it.each(['free_run', 'solo_501', 'checkouts', 'sniper'])('accepts %s', (value) => {
+  it.each(['free_run', 'solo_501', 'checkouts', 'sniper', 'finisher'])('accepts %s', (value) => {
     expect(PracticeMode.parse(value)).toBe(value);
   });
 
@@ -58,18 +59,26 @@ describe('CheckoutAttempt', () => {
 });
 
 describe('Placement', () => {
-  it('accepts places 1 to 4', () => {
-    for (const place of [1, 2, 3, 4]) {
+  it('accepts places 1 to 6', () => {
+    for (const place of [1, 2, 3, 4, 5, 6]) {
       expect(Placement.safeParse({ playerId: 'p1', place }).success).toBe(true);
     }
   });
 
   it.each([
     ['place 0', { playerId: 'p1', place: 0 }],
-    ['place 5', { playerId: 'p1', place: 5 }],
+    ['place 7', { playerId: 'p1', place: 7 }],
     ['an empty playerId', { playerId: '', place: 1 }],
   ])('rejects %s', (_name, value) => {
     expect(Placement.safeParse(value).success).toBe(false);
+  });
+});
+
+describe('CasualPlacement', () => {
+  it('accepts places 1 to 4 and rejects 0 and 5', () => {
+    const accepted = [0, 1, 2, 3, 4, 5].filter((place) => CasualPlacement.safeParse({ playerId: 'p1', place }).success);
+    expect(accepted).toEqual([1, 2, 3, 4]);
+    expect(CasualPlacement.safeParse({ playerId: '', place: 1 }).success).toBe(false);
   });
 });
 

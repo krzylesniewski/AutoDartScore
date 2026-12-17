@@ -100,8 +100,8 @@ describe('SniperStanding', () => {
 });
 
 describe('limits', () => {
-  it('allows 2-6 targets and up to 4 players', () => {
-    expect([MIN_SNIPER_TARGETS, MAX_SNIPER_TARGETS, MAX_SNIPER_PLAYERS]).toEqual([2, 6, 4]);
+  it('allows 2-6 targets and up to 6 players', () => {
+    expect([MIN_SNIPER_TARGETS, MAX_SNIPER_TARGETS, MAX_SNIPER_PLAYERS]).toEqual([2, 6, 6]);
   });
 });
 
@@ -208,13 +208,13 @@ describe('SniperSession', () => {
     expect(SniperSession.safeParse({ ...session, targets: seven }).success).toBe(false);
   });
 
-  it('rejects no players and 5 players', () => {
+  it('rejects no players and 7 players', () => {
     expect(SniperSession.safeParse({ ...session, players: [] }).success).toBe(false);
-    const five = Array.from({ length: MAX_SNIPER_PLAYERS + 1 }, (_, index) => ({ playerId: `p${index + 1}`, results: [] }));
-    expect(SniperSession.safeParse({ ...session, players: five }).success).toBe(false);
+    const seven = Array.from({ length: MAX_SNIPER_PLAYERS + 1 }, (_, index) => ({ playerId: `p${index + 1}`, results: [] }));
+    expect(SniperSession.safeParse({ ...session, players: seven }).success).toBe(false);
   });
 
-  it('rejects negative current darts and a ranking of 5 players', () => {
+  it('rejects negative current darts and a ranking of 7 players', () => {
     expect(SniperSession.safeParse({ ...session, currentDarts: -1 }).success).toBe(false);
     const ranking = Array.from({ length: MAX_SNIPER_PLAYERS + 1 }, (_, index) => ({
       playerId: `p${index + 1}`,

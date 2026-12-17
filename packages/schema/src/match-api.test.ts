@@ -168,8 +168,13 @@ describe('CreateMatchRequest', () => {
       expect(CreateMatchRequest.parse(request)).toEqual(request);
     });
 
-    it('rejects 5 players', () => {
-      expect(issuePaths(sniper(['p1', 'p2', 'p3', 'p4', 'p5'], [D20, D6]))).toEqual([['playerIds']]);
+    it('rejects 7 players', () => {
+      expect(issuePaths(sniper(['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7'], [D20, D6]))).toEqual([['playerIds']]);
+    });
+
+    it('accepts 6 players', () => {
+      const request = sniper(['p1', 'p2', 'p3', 'p4', 'p5', 'p6'], [D20, D6]);
+      expect(CreateMatchRequest.parse(request)).toEqual(request);
     });
 
     it('rejects a duplicate player', () => {
@@ -200,6 +205,81 @@ describe('CreateMatchRequest', () => {
       expect(issuePaths({ type: 'practice', practiceMode, playerIds: ['p1'], sniperTargets: [D20, D6], ...extra })).toEqual([
         ['sniperTargets'],
       ]);
+    });
+  });
+
+  describe('Finisher', () => {
+    const SIX = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'];
+    const finisher = (playerIds: string[], finisherTargets?: number[]) => ({
+      type: 'practice',
+      practiceMode: 'finisher',
+      playerIds,
+      finisherTargets,
+    });
+
+    function issuePaths(value: unknown) {
+      const result = CreateMatchRequest.safeParse(value);
+      expect(result.success).toBe(false);
+      return result.error?.issues.map((issue) => issue.path);
+    }
+
+    it.each([
+      ['1 player and 2 targets', ['p1'], [40, 170]],
+      ['6 players and 6 targets', SIX, [2, 40, 81, 100, 121, 170]],
+    ])('accepts %s', (_name, playerIds, targets) => {
+      const request = finisher(playerIds, targets);
+      expect(CreateMatchRequest.parse(request)).toEqual(request);
+    });
+
+    it('rejects no players, 7 players and a duplicate player', () => {
+      expect(issuePaths(finisher([], [40, 170]))).toEqual([['playerIds']]);
+      expect(issuePaths(finisher([...SIX, 'p7'], [40, 170]))).toEqual([['playerIds']]);
+      expect(issuePaths(finisher(['p1', 'p1'], [40, 170]))?.map((path) => path[0])).toEqual(['playerIds']);
+    });
+
+    it.each([
+      ['1 target', [40]],
+      ['7 targets', [2, 3, 4, 5, 6, 7, 8]],
+      ['a duplicate target', [40, 170, 40]],
+    ])('rejects %s', (_name, targets) => {
+      expect(issuePaths(finisher(['p1'], targets))).toEqual([['finisherTargets']]);
+    });
+
+    it('rejects an impossible target', () => {
+      expect(issuePaths(finisher(['p1'], [40, 169]))).toEqual([['finisherTargets', 1]]);
+    });
+
+    it('rejects a game without targets', () => {
+      expect(issuePaths(finisher(['p1', 'p2']))).toEqual([['finisherTargets']]);
+    });
+
+    it.each([
+      ['free_run', {}],
+      ['solo_501', {}],
+      ['checkouts', { checkoutRange: '2-50' }],
+      [
+        'sniper',
+        {
+          sniperTargets: [
+            { segment: 20, multiplier: 2 },
+            { segment: 6, multiplier: 2 },
+          ],
+        },
+      ],
+    ])('rejects Finisher targets in practice %s', (practiceMode, extra) => {
+      expect(issuePaths({ type: 'practice', practiceMode, playerIds: ['p1'], finisherTargets: [40, 170], ...extra })).toEqual([
+        ['finisherTargets'],
+      ]);
+    });
+
+    it('rejects Snajper targets and a checkout range', () => {
+      const request = finisher(['p1'], [40, 170]);
+      const sniperTargets = [
+        { segment: 20, multiplier: 2 },
+        { segment: 6, multiplier: 2 },
+      ];
+      expect(issuePaths({ ...request, sniperTargets })).toEqual([['sniperTargets']]);
+      expect(issuePaths({ ...request, checkoutRange: '2-50' })).toEqual([['checkoutRange']]);
     });
   });
 
@@ -263,6 +343,7 @@ const snapshot = {
   freeRun: null,
   checkouts: null,
   sniper: null,
+  finisher: null,
   tournament: null,
   lastTurnThrows: [],
   awaitingReview: false,
@@ -407,7 +488,7 @@ describe('SniperOrderRequest', () => {
     ['duplicate targets', { targets: [targets[0], targets[0]] }],
     ['25 x 3', { targets: [targets[0], { segment: 25, multiplier: 3 }] }],
     ['no players', { playerIds: [] }],
-    ['5 players', { playerIds: ['p1', 'p2', 'p3', 'p4', 'p5'] }],
+    ['7 players', { playerIds: ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7'] }],
     ['1 target', { targets: [targets[0]] }],
     ['7 targets', { targets: [1, 2, 3, 4, 5, 6, 7].map((segment) => ({ segment, multiplier: 1 })) }],
     ['a negative expectedSeq', { playerIds: ['p2', 'p1'], expectedSeq: -1 }],
@@ -615,6 +696,39 @@ describe('MatchSnapshot', () => {
     expect(MatchSnapshot.safeParse({ ...snapshot, sniper: undefined }).success).toBe(false);
   });
 
+  it('accepts a Finisher snapshot and requires the finisher key', () => {
+    const finisher = {
+      ...snapshot,
+      type: 'practice',
+      practiceMode: 'finisher',
+      startingScore: null,
+      legsToWin: null,
+      countsToStats: false,
+      round: null,
+      currentDarts: [],
+      finisher: {
+        targets: [40, 121],
+        targetIndex: 0,
+        currentAttempts: 1,
+        players: [
+          { playerId: 'p1', results: [] },
+          { playerId: 'p2', results: [] },
+        ],
+        ranking: [],
+        movablePlayers: [false, true],
+        movableTargets: [false, true],
+      },
+    };
+    expect(MatchSnapshot.parse(finisher)).toEqual(finisher);
+    expect(MatchSnapshot.safeParse({ ...snapshot, finisher: undefined }).success).toBe(false);
+  });
+
+  it('accepts 6 players and rejects 7', () => {
+    const players = (count: number) => Array.from({ length: count }, (_, index) => ({ ...snapshot.players[0], id: `p${index + 1}` }));
+    expect(MatchSnapshot.safeParse({ ...snapshot, players: players(6) }).success).toBe(true);
+    expect(MatchSnapshot.safeParse({ ...snapshot, players: players(7) }).success).toBe(false);
+  });
+
   it('rejects a negative eventSeq', () => {
     expect(MatchSnapshot.safeParse({ ...snapshot, eventSeq: -1 }).success).toBe(false);
   });
@@ -776,6 +890,7 @@ describe('MatchListItem and MatchListQuery', () => {
       freeRun,
       checkouts,
       sniper,
+      finisher,
       winnerId,
       placements,
       endedAt,
@@ -796,6 +911,7 @@ describe('MatchListItem and MatchListQuery', () => {
       freeRun,
       checkouts,
       sniper,
+      finisher,
       winnerId,
       placements,
       endedAt,
@@ -825,6 +941,7 @@ describe('MatchListItem and MatchListQuery', () => {
       freeRun: null,
       checkouts: checkoutSession,
       sniper: null,
+      finisher: null,
       winnerId,
       placements,
       endedAt,
@@ -834,6 +951,7 @@ describe('MatchListItem and MatchListQuery', () => {
     expect(MatchListItem.parse(item)).toEqual(item);
     expect(MatchListItem.safeParse({ ...item, checkouts: undefined }).success).toBe(false);
     expect(MatchListItem.safeParse({ ...item, sniper: undefined }).success).toBe(false);
+    expect(MatchListItem.safeParse({ ...item, finisher: undefined }).success).toBe(false);
   });
 
   it('requires the result fields', () => {
@@ -852,6 +970,7 @@ describe('MatchListItem and MatchListQuery', () => {
       freeRun,
       checkouts,
       sniper,
+      finisher,
       winnerId,
       placements,
       endedAt,
@@ -872,6 +991,7 @@ describe('MatchListItem and MatchListQuery', () => {
       freeRun,
       checkouts,
       sniper,
+      finisher,
       winnerId,
       placements,
       endedAt,
@@ -886,7 +1006,7 @@ describe('MatchListItem and MatchListQuery', () => {
 
   it('keeps the tournament of a list item', () => {
     const { id, type, practiceMode, startingScore, legsToWin, createdAt, status, abandonment } = snapshot;
-    const { currentPlayerId, legIndex, players, freeRun, checkouts, sniper, winnerId, placements, endedAt } = snapshot;
+    const { currentPlayerId, legIndex, players, freeRun, checkouts, sniper, finisher, winnerId, placements, endedAt } = snapshot;
     const tournament = { id: 't1', name: 'Puchar', fixtureId: 'c-f', label: 'Finał' };
     const item = {
       id,
@@ -903,6 +1023,7 @@ describe('MatchListItem and MatchListQuery', () => {
       freeRun,
       checkouts,
       sniper,
+      finisher,
       winnerId,
       placements,
       endedAt,

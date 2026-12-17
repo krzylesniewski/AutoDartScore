@@ -1,6 +1,6 @@
 # @autoscore/engine
 
-Silnik gry. Czysta logika X01, zabawy, treningu i turniejów, bez I/O, UI i czasu systemowego. Dostaje stan i trafienie, zwraca nowy stan i zdarzenia domenowe (`turn_completed`, `bust`, `turn_started`, `leg_won`, `match_won`, `player_finished`, `casual_finished`, w Snajperze `sniper_target_started`, `sniper_missed`, `sniper_hit`, `sniper_skipped` i `sniper_finished`, w treningu checkoutów `checkout_triple_miss`). Stan da się zawsze odtworzyć z listy trafień albo logu rzutek z oznaczeniami i weryfikacjami (w treningu checkoutów z listy prób i pominięć, w Snajperze z rzutek trafionych albo nie, pominięć pól i zmian kolejności), więc serwer nie przechowuje go osobno.
+Silnik gry. Czysta logika X01, zabawy, treningu i turniejów, bez I/O, UI i czasu systemowego. Dostaje stan i trafienie, zwraca nowy stan i zdarzenia domenowe (`turn_completed`, `bust`, `turn_started`, `leg_won`, `match_won`, `player_finished`, `casual_finished`, w Snajperze `sniper_target_started`, `sniper_missed`, `sniper_hit`, `sniper_skipped` i `sniper_finished`, w Finisherze `finisher_target_started`, `finisher_failed`, `finisher_closed`, `finisher_skipped` i `finisher_finished`, w treningu checkoutów `checkout_triple_miss`). Stan da się zawsze odtworzyć z listy trafień albo logu rzutek z oznaczeniami i weryfikacjami (w treningu checkoutów z listy prób i pominięć, w Snajperze z rzutek trafionych albo nie, pominięć pól i zmian kolejności, w Finisherze z prób, pominięć i zmian kolejności), więc serwer nie przechowuje go osobno.
 
 Losowania też tu nie ma. Kto zaczyna, podaje wywołujący w konfiguracji (`firstPlayerIndex`). Ziarno celów treningu checkoutów (`seed`) i kolejność losowania turnieju (`order`) też podaje wywołujący.
 
@@ -14,18 +14,21 @@ W tych trzech trybach rzutka, która zamyka turę, kończy swoje zdarzenia `turn
 
 Jedno wejście dla wszystkich typów gry (`game.ts`):
 
-- `createGame(config)`, `applyGameThrow(game, hit)`, `replayGame(config, hits, checkoutSteps = [], sniperSteps = [])` dla `GameConfig` i `GameState` z polem `type` (`match`, `casual`, `practice`) i `practiceMode`,
+- `createGame(config)`, `applyGameThrow(game, hit)`, `replayGame(config, hits, checkoutSteps = [], sniperSteps = [], finisherSteps = [])` dla `GameConfig` i `GameState` z polem `type` (`match`, `casual`, `practice`) i `practiceMode`,
 - `applyGameCheckoutAttempt(game, success, tripleMiss = false)`: próba w treningu checkoutów, `tripleMiss` to potrójne pudło,
 - `applyGameCheckoutSkip(game)`: pominięcie celu w treningu checkoutów,
 - `applyGameSniperDart(game, hit, tripleMiss = false)`: rzutka w Snajperze, `hit` to trafienie albo pudło, a `tripleMiss` to potrójne pudło,
 - `applyGameSniperSkip(game)`: pominięcie pola w Snajperze,
 - `applyGameSniperReorderPlayers(game, playerIds)` i `applyGameSniperReorderTargets(game, targets)`: zmiana kolejności graczy albo pól w Snajperze,
-- `replayGame` odtwarza trening checkoutów tylko z `checkoutSteps`, Snajpera tylko z `sniperSteps`, a każdy inny tryb tylko z `hits`. Kroki innego rodzaju to `wrong_mode`,
-- `isGameFinished(game)`: trening checkoutów i Free run nigdy się nie kończą. Snajper kończy się po ostatnim graczu w ostatnim polu,
-- `currentRound(game)`: kolejka rzucającego w bieżącym legu, liczona od 1. Bust też jest turą. `null` po końcu gry, w Free run, w treningu checkoutów i w Snajperze,
-- `dartsInCurrentLeg(game)`: liczone rzutki bieżącego lega, `0` zaraz po wygranym legu i zawsze w treningu checkoutów i w Snajperze,
-- `countsToStats(config)`: `true` tylko dla meczu 1v1, zabawy i Solo 501, więc `false` dla Free run, treningu checkoutów i Snajpera,
-- `openTurnDarts(game)`: rzutki otwartej tury, `[]` w treningu checkoutów i w Snajperze.
+- `applyGameFinisherAttempt(game, success)`: próba w Finisherze, czyli jedno podejście do 3 rzutek,
+- `applyGameFinisherSkip(game)`: pominięcie checkoutu w Finisherze,
+- `applyGameFinisherReorderPlayers(game, playerIds)` i `applyGameFinisherReorderTargets(game, targets)`: zmiana kolejności graczy albo checkoutów w Finisherze,
+- `replayGame` odtwarza trening checkoutów tylko z `checkoutSteps`, Snajpera tylko z `sniperSteps`, Finishera tylko z `finisherSteps`, a każdy inny tryb tylko z `hits`. Kroki innego rodzaju to `wrong_mode`,
+- `isGameFinished(game)`: trening checkoutów i Free run nigdy się nie kończą. Snajper kończy się po ostatnim graczu w ostatnim polu, a Finisher po ostatnim graczu w ostatnim checkoucie,
+- `currentRound(game)`: kolejka rzucającego w bieżącym legu, liczona od 1. Bust też jest turą. `null` po końcu gry, w Free run, w treningu checkoutów, w Snajperze i w Finisherze,
+- `dartsInCurrentLeg(game)`: liczone rzutki bieżącego lega, `0` zaraz po wygranym legu i zawsze w treningu checkoutów, w Snajperze i w Finisherze,
+- `countsToStats(config)`: `true` tylko dla meczu 1v1, zabawy i Solo 501, więc `false` dla Free run, treningu checkoutów, Snajpera i Finishera,
+- `openTurnDarts(game)`: rzutki otwartej tury, `[]` w treningu checkoutów, w Snajperze i w Finisherze.
 
 Log rzutek z weryfikacją (`throw-log.ts`): `replayThrowLog(config, steps)` odtwarza kroki `ThrowLogStep` w kolejności z logu. Krok to `throw` (`throwId`, `hit`), `flag` (`throwId`), `verify` (`throwId`, `hit`) albo `undo` (`throwId`). Wynik (`ThrowLogReplay`) ma `state`, `events`, `throws` (niecofnięte rzutki w kolejności z logu, każda z `value`, `scoring` i `pending`), `counted` (id w kolejności liczenia), `lastTurn` (id rzutek tury ostatniej niecofniętej rzutki), `turnFull` i `finishedAtStep` (indeks kroku, po którym gra jest zakończona, albo `null`). Bez kroków `flag` i `verify` stan i zdarzenia są takie same jak z `replayGame`. Zasady:
 
@@ -35,7 +38,7 @@ Log rzutek z weryfikacją (`throw-log.ts`): `replayThrowLog(config, steps)` odtw
 - `flag` działa tylko na nieunieważnioną rzutkę ostatniej tury, czyli tury ostatniej niecofniętej rzutki. Inna rzutka, także nieznana albo cofnięta, to `throw_not_flaggable`, a rzutka już czekająca to `throw_already_pending`. Oznaczenie liczonej rzutki przenosi ją i późniejsze rzutki jej tury (także unieważnione) z powrotem do czekających i przelicza stan od zera. Może więc otworzyć zamkniętą turę, wygrany leg albo zakończoną grę. Zweryfikowaną rzutkę da się oznaczyć ponownie.
 - `verify` rzutki, która nie czeka, także nieznanej albo cofniętej, to `throw_not_pending`. Zła wartość to `invalid_hit`.
 - `undo` zdejmuje ostatnią niecofniętą rzutkę z logu, bez względu na jej `scoring`. Inne `undo` i powtórzony `throwId` w krokach `throw` to uszkodzony log (zwykły `Error`).
-- Rzutka w treningu checkoutów i w Snajperze to dalej `wrong_mode`, a rzutka po końcu gry `match_finished`.
+- Rzutka w treningu checkoutów, w Snajperze i w Finisherze to dalej `wrong_mode`, a rzutka po końcu gry `match_finished`.
 
 Mecz 1v1 do N wygranych legów, N od 1 do 9 (`x01-match.ts`):
 
@@ -69,7 +72,7 @@ Trening checkoutów, bez rzutek (`checkouts.ts`). Jedyne zdarzenie domenowe to `
 
 Trening Snajper, tylko trafienie albo pudło, bez segmentów (`sniper.ts`):
 
-- `SniperConfig` ma `playerIds` (1-4, startowa kolejność rzutów) i `targets` (2-6 różnych `SniperTarget` z `@autoscore/schema`, w startowej kolejności gry). `createSniper` odrzuca złą liczbę graczy, pusty albo powtórzony identyfikator, złą liczbę pól, złe pole (np. 25×3) i powtórzone pole błędem `invalid_config`,
+- `SniperConfig` ma `playerIds` (1-6, startowa kolejność rzutów) i `targets` (2-6 różnych `SniperTarget` z `@autoscore/schema`, w startowej kolejności gry). `createSniper` odrzuca złą liczbę graczy, pusty albo powtórzony identyfikator, złą liczbę pól, złe pole (np. 25×3) i powtórzone pole błędem `invalid_config`,
 - pola gra się po kolei, w bieżącej kolejności `targets` ze stanu. W każdym polu gracze rzucają w bieżącej kolejności `playerIds` ze stanu, każdy aż do trafienia, bez limitu rzutek. Gdy wszyscy skończą pole, gra przechodzi do następnego,
 - `SniperState` ma `config` (kolejność startowa, bez zmian), `playerIds` i `targets` (bieżąca kolejność), `targetIndex`, `playerIndex`, `currentDarts` (pudła bieżącego gracza w bieżącym polu), `results[i][pole]` dla gracza `playerIds[i]` (`{ hit, darts }`, tylko zakończone pola), `finished` i `ranking` (pusty do końca gry). Bieżący gracz i pole zawsze pochodzą z `playerIds` i `targets`. Po końcu gry `targetIndex` i `playerIndex` zostają na ostatnim polu i graczu,
 - `applySniperDart(state, hit, tripleMiss = false)`: pudło daje `sniper_missed` z liczbą rzutek w polu. Potrójne pudło dodaje trzy rzutki w jednym kroku i daje jedno `sniper_missed` z `tripleMiss: true`, a z trafieniem to `invalid_hit`. Trafienie zamyka pole gracza z wynikiem równym liczbie rzutek do trafienia włącznie (`sniper_hit`),
@@ -80,6 +83,21 @@ Trening Snajper, tylko trafienie albo pudło, bez segmentów (`sniper.ts`):
 - `SniperStep`: `{ type: 'dart', hit, tripleMiss? }`, `{ type: 'skip' }`, `{ type: 'reorder_players', playerIds }` albo `{ type: 'reorder_targets', targets }`,
 - `replaySniper(config, steps)`: stan z kroków w kolejności z logu. Zdarzenia zaczynają się od `sniper_target_started` pierwszego pola z kolejności startowej, także dla pustej listy kroków,
 - `sniperRanking(playerIds, results)`: więcej trafionych pól, potem mniej rzutek (także z pominiętych pól). Gracz ze wszystkimi trafionymi polami jest więc zawsze nad graczem z pominięciem. Równe wyniki dzielą miejsce, a następne miejsce przepada (1, 1, 3). Remisujący gracze zostają w bieżącej kolejności `playerIds`.
+
+Trening Finisher, tylko udana albo nieudana próba, bez rzutek i segmentów (`finisher.ts`). Próba to jedno podejście do 3 rzutek:
+
+- `FinisherConfig` ma `playerIds` (1-6, startowa kolejność rzutów) i `targets` (2-6 różnych `FinisherTarget` z `@autoscore/schema`, w startowej kolejności gry). `createFinisher` odrzuca złą liczbę graczy, pusty albo powtórzony identyfikator, złą liczbę checkoutów, checkout, którego nie da się zamknąć trzema rzutkami, i powtórzony checkout błędem `invalid_config`,
+- w każdym checkoucie gracze grają w bieżącej kolejności, każdy aż do zamknięcia albo pominięcia. Limitu prób nie ma,
+- `FinisherState` ma te same pola co `SniperState`, ale `currentAttempts` (nieudane próby bieżącego gracza w bieżącym checkoucie) zamiast `currentDarts`, a `results` to `{ closed, attempts }`,
+- `applyFinisherAttempt(state, success)`: nieudana próba daje `finisher_failed` z liczbą nieudanych prób w checkoucie. Udana zamyka checkout gracza z wynikiem równym liczbie prób z udaną włącznie (`finisher_closed`),
+- `applyFinisherSkip(state)`: kończy checkout gracza bez zamknięcia, z liczbą nieudanych prób przed pominięciem (`finisher_skipped`, `0` przy pominięciu od razu),
+- po ostatnim graczu dochodzi `finisher_target_started` następnego checkoutu, a w ostatnim checkoucie `finisher_finished` z rankingiem. Każdy krok po końcu gry to `match_finished`,
+- `applyFinisherReorderPlayers(state, playerIds)`, `applyFinisherReorderTargets(state, targets)`, `finisherMovablePlayers(state)` i `finisherMovableTargets(state)` mają te same zasady co w Snajperze. Próba i pominięcie (także z 0 prób) zaczynają gracza i checkout,
+- `FinisherStep`: `{ type: 'attempt', success }`, `{ type: 'skip' }`, `{ type: 'reorder_players', playerIds }` albo `{ type: 'reorder_targets', targets }`,
+- `replayFinisher(config, steps)`: stan z kroków w kolejności z logu. Zdarzenia zaczynają się od `finisher_target_started` pierwszego checkoutu z kolejności startowej, także dla pustej listy kroków,
+- `finisherRanking(playerIds, results)`: więcej zamkniętych checkoutów, potem mniej prób (także z pominiętych). Remisy działają jak w Snajperze.
+
+Wspólne zasady Snajpera i Finishera (kolejka, przejście dalej, pominięcie, zmiana kolejności, ranking) są w `target-practice.ts`. To moduł wewnętrzny, bez eksportu z pakietu.
 
 Turniej (`tournament/tournament.ts`, drabinki w `tournament/bracket.ts`, miejsca w `tournament/placements.ts`). Trzy formaty: liga (`league`, każdy z każdym), puchar (`cup`, drabinka z losowania) i grupa z play-off (`group_playoff`, jedna grupa, potem drabinka):
 
@@ -145,10 +163,11 @@ Punkty (`points.ts`):
 
 Błędy (`errors.ts`): `EngineError` i `TournamentError`, obie z polem `code`. `EngineError` ma kody:
 
-- `invalid_config`: zła konfiguracja gry, na przykład zła liczba graczy, ziarno checkoutów spoza `0..MAX_CHECKOUT_SEED` albo złe lub powtórzone pole Snajpera. `createX01Match` odrzuca też `firstPlayerIndex` inny niż 0 lub 1 i `legsToWin` spoza 1-9 (`LegsToWin` z `@autoscore/schema`). `computeTournament` odrzuca liczbę graczy spoza `TOURNAMENT_PLAYER_LIMITS` formatu (liga i grupa z play-off 3-10, puchar 3-16), w grupie z play-off brak `advance`, `advance` inne niż 2, 4 i 8 albo większe od liczby graczy, kolejność losowania, która nie jest permutacją graczy, fakt z nieznanym albo powtórzonym `fixtureId`, fakt dla meczu, w którym nie ma graczy w obu slotach (`waiting` albo `bye`), pusty albo powtórzony `matchId`, legi spoza 0..`legsToWin` tego meczu albo obie strony z `legsToWin`, punkty lub rzutki, które nie są nieujemnymi liczbami całkowitymi, wycofanie gracza spoza turnieju albo powtórzone, korektę nieznanego meczu albo meczu bez faktu oraz korektę z legami, które nie są liczbami całkowitymi 0..`legsToWin` z dokładnie jedną stroną z `legsToWin`,
+- `invalid_config`: zła konfiguracja gry, na przykład zła liczba graczy, ziarno checkoutów spoza `0..MAX_CHECKOUT_SEED` albo złe lub powtórzone pole Snajpera albo checkout Finishera. `createX01Match` odrzuca też `firstPlayerIndex` inny niż 0 lub 1 i `legsToWin` spoza 1-9 (`LegsToWin` z `@autoscore/schema`). `computeTournament` odrzuca liczbę graczy spoza `TOURNAMENT_PLAYER_LIMITS` formatu (liga i grupa z play-off 3-10, puchar 3-16), w grupie z play-off brak `advance`, `advance` inne niż 2, 4 i 8 albo większe od liczby graczy, kolejność losowania, która nie jest permutacją graczy, fakt z nieznanym albo powtórzonym `fixtureId`, fakt dla meczu, w którym nie ma graczy w obu slotach (`waiting` albo `bye`), pusty albo powtórzony `matchId`, legi spoza 0..`legsToWin` tego meczu albo obie strony z `legsToWin`, punkty lub rzutki, które nie są nieujemnymi liczbami całkowitymi, wycofanie gracza spoza turnieju albo powtórzone, korektę nieznanego meczu albo meczu bez faktu oraz korektę z legami, które nie są liczbami całkowitymi 0..`legsToWin` z dokładnie jedną stroną z `legsToWin`,
 - `invalid_hit`: trafienie niezgodne z kodowaniem, a w treningu checkoutów potrójne pudło oznaczone jako udana próba,
-- `match_finished`: rzutka po końcu gry, w Snajperze także pominięcie pola,
-- `wrong_mode`: rzutka w treningu checkoutów albo w Snajperze, próba lub pominięcie checkoutu w innym trybie, rzutka trafiona albo nie lub pominięcie pola Snajpera w innym trybie,
+- `invalid_order`: zła albo niezmieniona kolejność graczy lub celów w Snajperze i Finisherze,
+- `match_finished`: rzutka po końcu gry, a w Snajperze i Finisherze każdy krok po końcu gry,
+- `wrong_mode`: rzutka w treningu checkoutów, w Snajperze albo w Finisherze, krok Finishera w innym trybie, próba lub pominięcie checkoutu w innym trybie, rzutka trafiona albo nie lub pominięcie pola Snajpera w innym trybie,
 - `turn_pending`: czwarta rzutka tury, w której rzutki czekają na weryfikację,
 - `throw_not_flaggable`: oznaczenie rzutki spoza ostatniej tury, nieznanej, cofniętej albo unieważnionej,
 - `throw_already_pending`: oznaczenie rzutki, która już czeka na weryfikację,
@@ -174,8 +193,9 @@ Testy liczą pokrycie (v8) i nie przechodzą, gdy spadnie ono poniżej progów w
 - `solo-501.test.ts`: tura, bust, zamknięcie, odtwarzanie.
 - `free-run.test.ts`: licznik sesji (rzutki, suma, średnia), odtwarzanie.
 - `checkouts.test.ts`: powtarzalność celów, zakres, brak powtórki poprzedniego celu, rozkład na 10 000 celach, próby w obu zasadach, pominięcia, odtwarzanie mieszanych kroków.
-- `sniper.test.ts`: pełna gra 1 i 4 graczy, wynik pola, kolejność graczy, przejście do następnego pola, pominięcie (także od razu), koniec gry, kroki po końcu, ranking z remisem (1, 1, 3), z pominięciami i niepełnymi wynikami, odtwarzanie, konfiguracja, zmiana kolejności graczy i pól (tylko nierozpoczętych, `invalid_order`, zapowiedź nowego bieżącego pola, ranking po zmianie), flagi ruchomych graczy i pól.
-- `game.test.ts`: wspólne wejście, `countsToStats`, `isGameFinished`, `wrong_mode`, `openTurnDarts`, także dla Snajpera.
+- `sniper.test.ts`: pełna gra 1, 4 i 6 graczy, wynik pola, kolejność graczy, przejście do następnego pola, pominięcie (także od razu), koniec gry, kroki po końcu, ranking z remisem (1, 1, 3), z pominięciami i niepełnymi wynikami, odtwarzanie, konfiguracja, zmiana kolejności graczy i pól (tylko nierozpoczętych, `invalid_order`, zapowiedź nowego bieżącego pola, ranking po zmianie), flagi ruchomych graczy i pól.
+- `finisher.test.ts`: pełna gra 1 i 6 graczy, zamknięcie w pierwszej próbie, pominięcie (także od razu), koniec gry i kroki po nim, ranking z remisem (1, 1, 3) i z pominięciami, zmiana kolejności, flagi ruchomych graczy i checkoutów, odtwarzanie, konfiguracja.
+- `game.test.ts`: wspólne wejście, `countsToStats`, `isGameFinished`, `wrong_mode`, `openTurnDarts`, także dla Snajpera i Finishera.
 - `replay-golden.test.ts`: odtworzenia meczu 1v1, zabawy, Solo 501, Free run i treningu checkoutów (także urwane w trakcie tury) porównane z migawką w `__snapshots__`, nagraną na silniku sprzed wspólnego rdzenia tury. Porównanie pomija `turn_started`, bo doszło po nagraniu. Migawki się nie nadpisuje. Scenariusze są w `replay-golden.scenarios.ts`.
 - `throw-log.test.ts`: zgodność z `replayGame` bez oznaczeń (także na scenariuszach migawek), rzutka czekająca wstrzymuje turę, czekające rzutki liczą się po weryfikacji, korekty zmieniające sumę, bust (poniżej zera, dokładnie 1, zamknięcie bez doubla) i zamknięcie z unieważnieniem czekających, oznaczenie zwycięskiej rzutki i ostatniej rzutki zamkniętej tury, druga oczekująca unieważniona bustem, 4. rzutka, każdy kod błędu, cofnięcie rzutki w każdym stanie, zabawa, Solo 501, Free run, tura krótsza niż 3 rzutki i rzutka po końcu meczu.
 - `tournament/round-robin.test.ts`: terminarz dla 3-10 graczy (każda para raz, gracz raz w rundzie, liczba rund, pauzy, brak meczów pod rząd od 5 graczy), wektory dla 3, 4, 5 i 6 graczy, zła liczba graczy i złe identyfikatory.

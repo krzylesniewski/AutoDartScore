@@ -7,6 +7,7 @@ export * from './solo-501.js';
 export * from './free-run.js';
 export * from './checkouts.js';
 export * from './sniper.js';
+export * from './finisher.js';
 export * from './game.js';
 export * from './throw-log.js';
 export * from './tournament/tournament.js';
