@@ -365,6 +365,7 @@ describe('SniperDartRequest', () => {
   it('accepts a hit and a miss', () => {
     expect(SniperDartRequest.parse({ hit: true })).toEqual({ hit: true });
     expect(SniperDartRequest.parse({ hit: false })).toEqual({ hit: false });
+    expect(SniperDartRequest.parse({ hit: false, tripleMiss: true })).toEqual({ hit: false, tripleMiss: true });
   });
 
   it('accepts an optional expectedSeq', () => {
@@ -376,6 +377,8 @@ describe('SniperDartRequest', () => {
     ['an empty body', {}],
     ['a string', { hit: 'yes' }],
     ['a number', { hit: 1 }],
+    ['a triple miss with a hit', { hit: true, tripleMiss: true }],
+    ['tripleMiss false', { hit: false, tripleMiss: false }],
   ])('rejects %s', (_name, value) => {
     expect(SniperDartRequest.safeParse(value).success).toBe(false);
   });

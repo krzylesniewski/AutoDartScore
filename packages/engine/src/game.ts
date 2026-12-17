@@ -120,11 +120,11 @@ export function applyGameCheckoutSkip(game: GameState): ApplyResult<GameState> {
   return { state: { ...game, state }, events };
 }
 
-export function applyGameSniperDart(game: GameState, hit: boolean): ApplyResult<GameState> {
+export function applyGameSniperDart(game: GameState, hit: boolean, tripleMiss = false): ApplyResult<GameState> {
   if (game.type !== 'practice' || game.practiceMode !== 'sniper') {
     throw wrongMode('Only sniper practice takes hit or miss darts');
   }
-  const { state, events } = applySniperDart(game.state, hit);
+  const { state, events } = applySniperDart(game.state, hit, tripleMiss);
   return { state: { ...game, state }, events };
 }
 

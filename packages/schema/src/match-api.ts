@@ -266,10 +266,17 @@ export const CheckoutAttemptRequest = z
   });
 export type CheckoutAttemptRequest = z.infer<typeof CheckoutAttemptRequest>;
 
-export const SniperDartRequest = z.object({
-  hit: z.boolean(),
-  expectedSeq: ExpectedSeq.optional(),
-});
+// tripleMiss: trzy pudła bieżącego gracza jednym krokiem, więc jedno cofnięcie zdejmuje wszystkie trzy.
+export const SniperDartRequest = z
+  .object({
+    hit: z.boolean(),
+    tripleMiss: z.literal(true).optional(),
+    expectedSeq: ExpectedSeq.optional(),
+  })
+  .refine(({ hit, tripleMiss }) => !(hit && tripleMiss), {
+    message: 'A triple miss cannot be a hit',
+    path: ['tripleMiss'],
+  });
 export type SniperDartRequest = z.infer<typeof SniperDartRequest>;
 
 // Nowa kolejność graczy albo pól Snajpera, dokładnie jedno z dwóch.

@@ -87,6 +87,7 @@ export const SniperMissed = z.object({
   playerId: PlayerId,
   targetIndex: SniperTargetIndex,
   darts: z.int().min(1), // rzutki gracza w tym polu do tej pory, z tym pudłem
+  tripleMiss: z.literal(true).optional(), // trzy pudła zapisane jednym krokiem, darts liczy wszystkie trzy
 });
 export type SniperMissed = z.infer<typeof SniperMissed>;
 

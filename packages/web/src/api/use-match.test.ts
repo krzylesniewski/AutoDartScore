@@ -390,6 +390,12 @@ describe('useMatch expectedSeq', () => {
     ['checkout skip', `/api/matches/${MATCH_ID}/checkout-skips`, (match: UseMatch) => match.sendCheckoutSkip(), { expectedSeq: 4 }],
     ['Snajper hit', SNIPER_DART_URL, (match: UseMatch) => match.sendSniperDart(true), { hit: true, expectedSeq: 4 }],
     ['Snajper miss', SNIPER_DART_URL, (match: UseMatch) => match.sendSniperDart(false), { hit: false, expectedSeq: 4 }],
+    [
+      'Snajper triple miss',
+      SNIPER_DART_URL,
+      (match: UseMatch) => match.sendSniperDart(false, true),
+      { hit: false, tripleMiss: true, expectedSeq: 4 },
+    ],
     ['Snajper skip', SNIPER_SKIP_URL, (match: UseMatch) => match.sendSniperSkip(), { expectedSeq: 4 }],
     [
       'Snajper player order',

@@ -6,6 +6,7 @@ export interface SniperShortcutOptions {
   enabled: boolean;
   onHit(): void;
   onMiss(): void;
+  onTripleMiss(): void;
 }
 
 // Klawiatura rzutek nie jest w tym trybie wyrenderowana, więc jej skróty nie dublują tych.
@@ -39,10 +40,16 @@ export function useSniperShortcuts(options: SniperShortcutOptions): void {
       if (event.repeat) {
         return;
       }
-      if (shortcut === 'hit') {
-        current.onHit();
-      } else {
-        current.onMiss();
+      switch (shortcut) {
+        case 'hit':
+          current.onHit();
+          break;
+        case 'miss':
+          current.onMiss();
+          break;
+        case 'triple_miss':
+          current.onTripleMiss();
+          break;
       }
     }
 

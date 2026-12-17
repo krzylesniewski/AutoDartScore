@@ -69,7 +69,7 @@ export type MatchEventType =
 
 // Log gry: tylko dopisywanie. Stan meczu wynika z odtworzenia wpisów w kolejności seq.
 // throw_id mają throw, undo, throw_flagged i throw_verified, a sniper_dart tylko z trafienia kamery. player_id ma tylko
-// match_abandoned, a reason match_abandoned, throw_flagged i checkout_attempt (tylko triple_miss, przy success 0).
+// match_abandoned, a reason match_abandoned, throw_flagged oraz checkout_attempt i sniper_dart (tylko triple_miss, przy success 0).
 // success (0 albo 1) mają checkout_attempt i sniper_dart.
 // actor (system albo player) mają throw_flagged i throw_verified, a segment i multiplier (wartość po weryfikacji) tylko throw_verified.
 // checkout_attempt_undone cofa ostatnią próbę, a checkout_skip_undone ostatnie pominięcie (checkout_skipped).

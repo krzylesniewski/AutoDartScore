@@ -13,7 +13,10 @@ import { replaySteps } from './replay-steps.js';
 // Trening Snajper: pola gra się po kolei, w każdym polu gracze rzucają w bieżącej kolejności playerIds, każdy aż do trafienia.
 // Silnik zna tylko trafienie albo pudło, nigdy segmentu. Wynik pola to liczba rzutek do trafienia włącznie.
 // Pominięcie kończy pole gracza bez trafienia, z liczbą pudeł przed nim.
+// Potrójne pudło to trzy pudła bieżącego gracza w jednym kroku.
 // W trakcie gry można zmienić kolejność graczy i pól, ale tylko tego, co się jeszcze nie zaczęło.
+
+const TRIPLE_MISS_DARTS = 3;
 
 export interface SniperConfig {
   readonly playerIds: readonly string[]; // 1-4, startowa kolejność rzutów
@@ -21,7 +24,7 @@ export interface SniperConfig {
 }
 
 export type SniperStep =
-  | { readonly type: 'dart'; readonly hit: boolean }
+  | { readonly type: 'dart'; readonly hit: boolean; readonly tripleMiss?: boolean }
   | { readonly type: 'skip' }
   | { readonly type: 'reorder_players'; readonly playerIds: readonly string[] }
   | { readonly type: 'reorder_targets'; readonly targets: readonly SniperTarget[] };
@@ -121,12 +124,18 @@ function finishField(state: SniperState, result: SniperFieldResult, event: Domai
   };
 }
 
-export function applySniperDart(state: SniperState, hit: boolean): ApplyResult<SniperState> {
+export function applySniperDart(state: SniperState, hit: boolean, tripleMiss = false): ApplyResult<SniperState> {
+  if (hit && tripleMiss) {
+    throw new EngineError('invalid_hit', 'A triple miss cannot be a hit');
+  }
   checkNotFinished(state);
-  const darts = state.currentDarts + 1;
+  const darts = state.currentDarts + (tripleMiss ? TRIPLE_MISS_DARTS : 1);
   const base = { playerId: playerIdAt(state), targetIndex: state.targetIndex, darts };
   if (!hit) {
-    return { state: { ...state, currentDarts: darts }, events: [{ type: 'sniper_missed', ...base }] };
+    return {
+      state: { ...state, currentDarts: darts },
+      events: [{ type: 'sniper_missed', ...base, ...(tripleMiss && { tripleMiss: true }) }],
+    };
   }
   return finishField(state, { hit: true, darts }, { type: 'sniper_hit', ...base });
 }
@@ -229,7 +238,7 @@ export function applySniperReorderTargets(state: SniperState, targets: readonly 
 function applySniperStep(state: SniperState, step: SniperStep): ApplyResult<SniperState> {
   switch (step.type) {
     case 'dart':
-      return applySniperDart(state, step.hit);
+      return applySniperDart(state, step.hit, step.tripleMiss === true);
     case 'skip':
       return applySniperSkip(state);
     case 'reorder_players':

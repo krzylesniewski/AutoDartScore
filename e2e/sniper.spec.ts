@@ -89,7 +89,7 @@ test('plays a Snajper game with misses, hits, a skip, Cofnij and Jeszcze raz', a
     await expectThrower(page, 'Pole 1 z 2', b.name);
 
     // B pudłuje przyciskiem, potem dwa razy Cofnij przez granicę graczy wraca do A z dwoma pudłami.
-    await page.getByRole('button', { name: 'Pudło' }).click();
+    await page.getByRole('button', { name: 'Pudło', exact: true }).click();
     await expect(dartCounter(page, 'Rzutki w polu D20 · 1 pudło')).toBeVisible();
     const undo = page.getByRole('button', { name: 'Cofnij' });
     await undo.click();
@@ -101,6 +101,17 @@ test('plays a Snajper game with misses, hits, a skip, Cofnij and Jeszcze raz', a
 
     await page.keyboard.press('Enter');
     await expectThrower(page, 'Pole 1 z 2', b.name);
+
+    // Potrójne pudło dodaje 3 pudła i zostawia rzucającego, a jedno Cofnij zdejmuje wszystkie trzy.
+    await page.getByRole('button', { name: 'Potrójne pudło' }).click();
+    await expect(dartCounter(page, 'Rzutki w polu D20 · 3 pudła')).toBeVisible();
+    await expectThrower(page, 'Pole 1 z 2', b.name);
+    await page.keyboard.press('t');
+    await expect(dartCounter(page, 'Rzutki w polu D20 · 6 pudeł')).toBeVisible();
+    await undo.click();
+    await expect(dartCounter(page, 'Rzutki w polu D20 · 3 pudła')).toBeVisible();
+    await undo.click();
+    await expect(dartCounter(page, 'Rzutki w polu D20 · 0 pudeł')).toBeVisible();
 
     // B: pudło i trafienie, czyli D20 w 2. Gra przechodzi na Bull.
     await page.keyboard.press('Space');
@@ -177,7 +188,7 @@ test('keeps the Snajper screens in the viewport with 4 players, 6 fields and 30 
   for (const viewport of VIEWPORTS) {
     await page.setViewportSize(viewport);
     await page.goto(`/#/matches/${game.id}`);
-    const miss = page.getByRole('button', { name: 'Pudło' });
+    const miss = page.getByRole('button', { name: 'Pudło', exact: true });
     const hit = page.getByRole('button', { name: 'Trafione D20' });
     await expect(hit).toBeEnabled();
     await expect(dartCounter(page, 'Rzutki w polu D20 · 30 pudeł')).toBeVisible();
@@ -185,7 +196,7 @@ test('keeps the Snajper screens in the viewport with 4 players, 6 fields and 30 
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
     await expectInViewport(await boxOf(miss), page);
     await expectInViewport(await boxOf(hit), page);
-    for (const name of ['Pudło', 'Trafione D20', 'Cofnij', 'Pomiń pole (✗)']) {
+    for (const name of ['Pudło', 'Potrójne pudło', 'Trafione D20', 'Cofnij', 'Pomiń pole (✗)']) {
       const box = await boxOf(page.getByRole('button', { name, exact: true }));
       expect(box.height, `${name} at ${viewport.width}×${viewport.height}`).toBeGreaterThanOrEqual(MIN_TOUCH);
     }
@@ -285,7 +296,7 @@ test('plays a 3-player Snajper game from the wizard with a skip and a tie', asyn
     await expectThrower(page, 'Pole 1 z 4', a);
 
     // D20: A trafia drugą rzutką, B trzecią.
-    await page.getByRole('button', { name: 'Pudło' }).click();
+    await page.getByRole('button', { name: 'Pudło', exact: true }).click();
     await expect(dartCounter(page, 'Rzutki w polu D20 · 1 pudło')).toBeVisible();
     await page.keyboard.press('Enter');
     await expectThrower(page, 'Pole 1 z 4', b);
@@ -395,7 +406,7 @@ test('changes the Snajper player and field order during the game with Zmień kol
   const order = () => sniperOrderByApi(request, token, game.id);
   const toggle = page.getByRole('button', { name: 'Zmień kolejność' });
   const done = page.getByRole('button', { name: 'Gotowe' });
-  const miss = page.getByRole('button', { name: 'Pudło' });
+  const miss = page.getByRole('button', { name: 'Pudło', exact: true });
   const undo = page.getByRole('button', { name: 'Cofnij' });
 
   // Każdy krok czeka na wynik, bo kliknięcia w trakcie komendy przepadają.
@@ -499,7 +510,7 @@ test('keeps the Snajper edit mode in the viewport with 4 players and 6 fields', 
       await expect(page.getByRole('button', { name: 'Trafione D20' })).toBeEnabled();
       await page.getByRole('button', { name: 'Zmień kolejność' }).click();
       await expect(page.getByRole('button', { name: 'Gotowe' })).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Pudło' })).toBeDisabled();
+      await expect(page.getByRole('button', { name: 'Pudło', exact: true })).toBeDisabled();
       const arrows = await page.getByRole('button', { name: /^Przesuń / }).all();
       expect(arrows).toHaveLength(4 * 2 + 6 * 2);
       for (const arrow of arrows) {
@@ -514,7 +525,7 @@ test('keeps the Snajper edit mode in the viewport with 4 players and 6 fields', 
       }
       // Ten sam adres nie przeładowuje strony, więc tryb kończy się przed następnym rozmiarem.
       await page.getByRole('button', { name: 'Gotowe' }).click();
-      await expect(page.getByRole('button', { name: 'Pudło' })).toBeEnabled();
+      await expect(page.getByRole('button', { name: 'Pudło', exact: true })).toBeEnabled();
     }
   } finally {
     const [first] = players;
