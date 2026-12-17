@@ -28,7 +28,16 @@ import { fixtureLabel } from './tournament/fixture-label.js';
 
 type Progress = Pick<
   MatchSnapshot,
-  'currentPlayerId' | 'legIndex' | 'turnIndex' | 'currentDarts' | 'winnerId' | 'placements' | 'freeRun' | 'checkouts' | 'sniper'
+  | 'currentPlayerId'
+  | 'legIndex'
+  | 'turnIndex'
+  | 'currentDarts'
+  | 'winnerId'
+  | 'placements'
+  | 'freeRun'
+  | 'checkouts'
+  | 'sniper'
+  | 'finisher'
 > & {
   readonly startingScore: number | null;
   readonly perPlayer: (player: Player, index: number) => Pick<MatchSnapshotPlayer, 'remaining' | 'legsWon' | 'place' | 'dartsThrownInLeg'>;
@@ -100,6 +109,7 @@ function progress(game: GameState, finished: boolean, awaitingReview: boolean): 
         freeRun: null,
         checkouts: null,
         sniper: null,
+        finisher: null,
         perPlayer: (_player, index) => ({
           remaining: state.remaining[index] ?? null,
           legsWon: state.legsWon[index] ?? null,
@@ -121,6 +131,7 @@ function progress(game: GameState, finished: boolean, awaitingReview: boolean): 
         freeRun: null,
         checkouts: null,
         sniper: null,
+        finisher: null,
         perPlayer: (player, index) => ({
           remaining: state.remaining[index] ?? null,
           legsWon: null,
@@ -144,6 +155,7 @@ function progress(game: GameState, finished: boolean, awaitingReview: boolean): 
             freeRun: null,
             checkouts: null,
             sniper: null,
+            finisher: null,
             perPlayer: () => ({ remaining: state.remaining, legsWon: null, place: null, dartsThrownInLeg: state.dartsThrown }),
           };
         }
@@ -160,6 +172,7 @@ function progress(game: GameState, finished: boolean, awaitingReview: boolean): 
             freeRun: { dartsThrown: state.dartsThrown, totalPoints: state.totalPoints, average: freeRunAverage(state) },
             checkouts: null,
             sniper: null,
+            finisher: null,
             perPlayer: () => ({ remaining: null, legsWon: null, place: null, dartsThrownInLeg: state.dartsThrown }),
           };
         }
@@ -176,6 +189,7 @@ function progress(game: GameState, finished: boolean, awaitingReview: boolean): 
             freeRun: null,
             checkouts: checkoutSession(state),
             sniper: null,
+            finisher: null,
             perPlayer: () => ({ remaining: null, legsWon: null, place: null, dartsThrownInLeg: 0 }),
           };
         }
@@ -193,6 +207,7 @@ function progress(game: GameState, finished: boolean, awaitingReview: boolean): 
             freeRun: null,
             checkouts: null,
             sniper: sniperSession(state, awaitingReview),
+            finisher: null,
             perPlayer: (player) => ({
               remaining: null,
               legsWon: null,
@@ -201,6 +216,8 @@ function progress(game: GameState, finished: boolean, awaitingReview: boolean): 
             }),
           };
         }
+        case 'finisher':
+          throw new Error('Finisher practice cannot be stored yet');
       }
   }
 }

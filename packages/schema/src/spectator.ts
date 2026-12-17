@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { Hit } from './hit.js';
 import { LegTurn } from './match-api.js';
-import { DARTS_PER_TURN, LegsToWin, MatchType, Placement, StartingScore } from './match.js';
+import { CasualPlacement, DARTS_PER_TURN, LegsToWin, MatchType, StartingScore } from './match.js';
 import { PlayerId } from './player.js';
 import { MatchSummary } from './stats.js';
 import { PublicMatch, PublicMatchPlayer } from './tournament-public.js';
@@ -26,7 +26,7 @@ export const SpectatorListItem = z.object({
   legIndex: z.int().min(0),
   tournamentLabel: z.string().min(1).nullable(), // np. „Finał”, null poza turniejem
   players: z.array(PublicMatchPlayer).min(2).max(4), // w kolejności rzucania z utworzenia gry
-  placements: z.array(Placement), // tylko w zabawie: gracze, którzy już zamknęli leg
+  placements: z.array(CasualPlacement), // tylko w zabawie: gracze, którzy już zamknęli leg
 });
 export type SpectatorListItem = z.infer<typeof SpectatorListItem>;
 
@@ -47,7 +47,7 @@ export const SpectatorMatch = z.object({
   type: SpectatorMatchType,
   tournamentLabel: z.string().min(1).nullable(),
   match: PublicMatch,
-  placements: z.array(Placement),
+  placements: z.array(CasualPlacement),
   legIndex: z.int().min(0), // bieżący leg, po końcu gry ostatni
   currentDarts: z.array(Hit).max(DARTS_PER_TURN - 1), // rzutki otwartej tury gracza currentPlayerId
   legs: z.array(SpectatorLeg).min(1), // od lega 0 do bieżącego

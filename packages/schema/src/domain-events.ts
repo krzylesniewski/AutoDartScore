@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { FinisherStanding, FinisherTarget, MAX_FINISHER_PLAYERS, MAX_FINISHER_TARGETS } from './finisher.js';
 import { Hit } from './hit.js';
-import { DARTS_PER_TURN, Placement } from './match.js';
+import { CasualPlacement, DARTS_PER_TURN } from './match.js';
 import { PlayerId } from './player.js';
 import { MAX_SNIPER_PLAYERS, MAX_SNIPER_TARGETS, SniperStanding, SniperTarget } from './sniper.js';
 
@@ -57,7 +58,7 @@ export type MatchWon = z.infer<typeof MatchWon>;
 export const PlayerFinished = z.object({
   type: z.literal('player_finished'),
   ...base,
-  place: Placement.shape.place,
+  place: CasualPlacement.shape.place,
   checkout: LegWon.shape.checkout,
   dartsThrown: LegWon.shape.dartsThrown,
 });
@@ -65,7 +66,7 @@ export type PlayerFinished = z.infer<typeof PlayerFinished>;
 
 export const CasualFinished = z.object({
   type: z.literal('casual_finished'),
-  placements: z.array(Placement).min(2).max(4), // silnik podaje je w kolejności miejsc
+  placements: z.array(CasualPlacement).min(2).max(4), // silnik podaje je w kolejności miejsc
 });
 export type CasualFinished = z.infer<typeof CasualFinished>;
 
@@ -113,6 +114,49 @@ export const SniperFinished = z.object({
 });
 export type SniperFinished = z.infer<typeof SniperFinished>;
 
+const FinisherTargetIndex = z
+  .int()
+  .min(0)
+  .max(MAX_FINISHER_TARGETS - 1);
+
+// Finisher: gra przechodzi do checkoutu targetIndex z listy celów.
+export const FinisherTargetStarted = z.object({
+  type: z.literal('finisher_target_started'),
+  targetIndex: FinisherTargetIndex,
+  target: FinisherTarget,
+});
+export type FinisherTargetStarted = z.infer<typeof FinisherTargetStarted>;
+
+export const FinisherFailed = z.object({
+  type: z.literal('finisher_failed'),
+  playerId: PlayerId,
+  targetIndex: FinisherTargetIndex,
+  attempts: z.int().min(1), // nieudane próby gracza w tym checkoucie do tej pory, z tą próbą
+});
+export type FinisherFailed = z.infer<typeof FinisherFailed>;
+
+export const FinisherClosed = z.object({
+  type: z.literal('finisher_closed'),
+  playerId: PlayerId,
+  targetIndex: FinisherTargetIndex,
+  attempts: z.int().min(1), // wynik checkoutu: próby z udaną włącznie
+});
+export type FinisherClosed = z.infer<typeof FinisherClosed>;
+
+export const FinisherSkipped = z.object({
+  type: z.literal('finisher_skipped'),
+  playerId: PlayerId,
+  targetIndex: FinisherTargetIndex,
+  attempts: z.int().min(0), // nieudane próby przed pominięciem
+});
+export type FinisherSkipped = z.infer<typeof FinisherSkipped>;
+
+export const FinisherFinished = z.object({
+  type: z.literal('finisher_finished'),
+  ranking: z.array(FinisherStanding).min(1).max(MAX_FINISHER_PLAYERS), // w kolejności miejsc
+});
+export type FinisherFinished = z.infer<typeof FinisherFinished>;
+
 // Trening checkoutów: trzy rzutki obok celu. Tylko dla odczytu głosowego, stan liczy to jak zwykłe pudło.
 export const CheckoutTripleMiss = z.object({
   type: z.literal('checkout_triple_miss'),
@@ -133,6 +177,11 @@ export const DomainEvent = z.discriminatedUnion('type', [
   SniperHit,
   SniperSkipped,
   SniperFinished,
+  FinisherTargetStarted,
+  FinisherFailed,
+  FinisherClosed,
+  FinisherSkipped,
+  FinisherFinished,
   CheckoutTripleMiss,
 ]);
 export type DomainEvent = z.infer<typeof DomainEvent>;

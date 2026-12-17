@@ -92,6 +92,16 @@ describe('SpectatorList', () => {
   });
 });
 
+describe('placements', () => {
+  it('accept place 4 and reject place 5 in the list and in the match', () => {
+    const placed = (place: number) => ({ placements: [{ playerId: 'p1', place }] });
+    expect(SpectatorListItem.safeParse({ ...item, ...placed(4) }).success).toBe(true);
+    expect(SpectatorMatch.safeParse({ ...match, ...placed(4) }).success).toBe(true);
+    expect(paths(SpectatorListItem.safeParse({ ...item, ...placed(5) }))).toEqual([['placements', 0, 'place']]);
+    expect(paths(SpectatorMatch.safeParse({ ...match, ...placed(5) }))).toEqual([['placements', 0, 'place']]);
+  });
+});
+
 describe('SpectatorMatch', () => {
   it('parses a match in progress with an open turn', () => {
     expect(SpectatorMatch.parse(match)).toStrictEqual(match);

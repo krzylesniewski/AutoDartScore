@@ -34,6 +34,10 @@ describe('setupLine', () => {
     expect(setupLine({ ...INITIAL_SETUP, type: 'practice', practiceMode: 'sniper' })).toBe('Wybierz jeszcze 2 pola');
   });
 
+  it('describes Finisher', () => {
+    expect(setupLine({ ...INITIAL_SETUP, type: 'practice', practiceMode: 'finisher' })).toBe('Finisher');
+  });
+
   it('asks for 1 more field when only 1 is chosen', () => {
     const setup = { ...INITIAL_SETUP, type: 'practice', practiceMode: 'sniper', sniperTargets: [{ segment: 20, multiplier: 2 }] } as const;
     expect(setupLine(setup)).toBe('Wybierz jeszcze 1 pole');

@@ -72,8 +72,8 @@ describe('game setup', () => {
       expect(INITIAL_SETUP.sniperTargets).toEqual([]);
     });
 
-    it('allows 1 to 4 players only in Snajper', () => {
-      expect(playerLimit(sniper)).toEqual({ min: 1, max: 4 });
+    it('allows 1 to 6 players only in Snajper', () => {
+      expect(playerLimit(sniper)).toEqual({ min: 1, max: 6 });
       for (const practiceMode of ['free_run', 'solo_501', 'checkouts'] as const) {
         expect(playerLimit({ type: 'practice', practiceMode })).toEqual({ min: 1, max: 1 });
       }
@@ -81,13 +81,13 @@ describe('game setup', () => {
       expect(playerLimit({ type: 'casual', practiceMode: 'sniper' })).toEqual({ min: 2, max: 4 });
     });
 
-    it('picks 4 players and refuses the 5th', () => {
+    it('picks 6 players and refuses the 7th', () => {
       let setup: GameSetup = sniper;
-      for (const id of ['p3', 'p1', 'p4', 'p2']) {
+      for (const id of ['p3', 'p1', 'p4', 'p2', 'p6', 'p5']) {
         setup = pickPlayer(setup, id);
       }
-      expect(setup.playerIds).toEqual(['p3', 'p1', 'p4', 'p2']);
-      expect(pickPlayer(setup, 'p5')).toBe(setup);
+      expect(setup.playerIds).toEqual(['p3', 'p1', 'p4', 'p2', 'p6', 'p5']);
+      expect(pickPlayer(setup, 'p7')).toBe(setup);
     });
 
     it('keeps the first pick when switching to Solo 501', () => {

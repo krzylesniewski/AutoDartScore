@@ -103,7 +103,7 @@ describe('createSniper', () => {
       },
     ],
     ['0 players', { playerIds: [], targets: [D20, T19] }],
-    ['5 players', { playerIds: ['a', 'b', 'c', 'd', 'e'], targets: [D20, T19] }],
+    ['7 players', { playerIds: ['a', 'b', 'c', 'd', 'e', 'f', 'g'], targets: [D20, T19] }],
     ['a duplicate player id', { playerIds: ['anna', 'anna'], targets: [D20, T19] }],
     ['an empty player id', { playerIds: ['anna', ''], targets: [D20, T19] }],
   ])('rejects %s', (_name, config) => {
@@ -303,6 +303,18 @@ describe('full games', () => {
     expect(events.at(-1)).toEqual({ type: 'sniper_finished', ranking });
     expect(events.filter((event) => event.type === 'sniper_target_started').map((event) => event.targetIndex)).toEqual([0, 1, 2]);
     expect(events.filter((event) => event.type === 'sniper_finished')).toHaveLength(1);
+  });
+
+  it('plays a game with 6 players and gives places 1 to 6', () => {
+    const six: SniperConfig = { playerIds: ['anna', 'bartek', 'celina', 'darek', 'ela', 'filip'], targets: [D20, T19] };
+    // W obu polach każdy kolejny gracz potrzebuje o jedną rzutkę mniej.
+    const field = [5, 4, 3, 2, 1, 0].flatMap(hitAfter);
+    const { state, events } = replaySniper(six, [...field, ...field]);
+    expect(state).toMatchObject({ finished: true, targetIndex: 1, playerIndex: 5 });
+    expect(state.ranking).toEqual(
+      [...six.playerIds].reverse().map((playerId, index) => ({ playerId, place: index + 1, targetsHit: 2, darts: 2 * (index + 1) })),
+    );
+    expect(events.at(-1)).toEqual({ type: 'sniper_finished', ranking: state.ranking });
   });
 
   it('does not finish before the last player in the last field', () => {

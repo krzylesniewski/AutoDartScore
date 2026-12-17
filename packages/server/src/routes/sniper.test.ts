@@ -233,12 +233,15 @@ describe('POST /matches with practiceMode sniper', () => {
     expect(await countRows(t.db, 'matches')).toBe(0);
   });
 
-  it('rejects 5 players with 400', async () => {
-    const { id: extra } = await createPlayer(t.app, 'Ewa');
+  it('rejects 7 players with 400', async () => {
+    const playerIds = [anna, bartek, celina, darek];
+    for (const name of ['Ewa', 'Filip', 'Gosia']) {
+      playerIds.push((await createPlayer(t.app, name)).id);
+    }
     const response = await t.app.inject({
       method: 'POST',
       url: '/matches',
-      payload: { type: 'practice', practiceMode: 'sniper', playerIds: [anna, bartek, celina, darek, extra], sniperTargets: TWO_TARGETS },
+      payload: { type: 'practice', practiceMode: 'sniper', playerIds, sniperTargets: TWO_TARGETS },
     });
     expectError(response, 400, 'invalid_request');
     expect(await countRows(t.db, 'matches')).toBe(0);
@@ -320,6 +323,25 @@ describe('a full Snajper game', () => {
       [3, 0],
     ]);
     expect(await getMatch(t.app, id)).toEqual(state);
+  });
+
+  it('plays 6 players to the end with places 1 to 6', async () => {
+    const { id: ewa } = await createPlayer(t.app, 'Ewa');
+    const { id: filip } = await createPlayer(t.app, 'Filip');
+    const playerIds = [anna, bartek, celina, darek, ewa, filip];
+    const { id } = await sniper(playerIds);
+    // W pierwszym polu każdy kolejny gracz ma o jedno pudło więcej, a w drugim wszyscy trafiają pierwszą rzutką.
+    const firstField = playerIds.flatMap((_, misses) => [...Array<'miss'>(misses).fill('miss'), 'hit' as const]);
+    const states = await play(id, [...firstField, ...Array<'hit'>(6).fill('hit')]);
+
+    const state = states.at(-1);
+    expect(state).toMatchObject({ status: 'finished', winnerId: anna });
+    expect(state?.placements).toEqual(playerIds.map((playerId, index) => ({ playerId, place: index + 1 })));
+    expect(state?.players.map((player) => [player.id, player.place])).toEqual(playerIds.map((playerId, index) => [playerId, index + 1]));
+    expect(state?.sniper?.ranking).toEqual(
+      playerIds.map((playerId, index) => ({ playerId, place: index + 1, targetsHit: 2, darts: index + 2 })),
+    );
+    expect(MatchSnapshot.parse(await getMatch(t.app, id))).toEqual(state);
   });
 
   it('gives a 1-player game to that player', async () => {

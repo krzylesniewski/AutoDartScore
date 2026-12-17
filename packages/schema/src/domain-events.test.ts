@@ -103,6 +103,48 @@ describe('DomainEvent', () => {
     expect(DomainEvent.safeParse(event).success).toBe(false);
   });
 
+  it('rejects casual_finished with place 5', () => {
+    const placements = [
+      { playerId: 'p1', place: 1 },
+      { playerId: 'p2', place: 5 },
+    ];
+    expect(DomainEvent.safeParse({ type: 'casual_finished', placements }).success).toBe(false);
+  });
+
+  it('parses each Finisher event', () => {
+    const events = [
+      { type: 'finisher_target_started', targetIndex: 0, target: 170 },
+      { type: 'finisher_failed', playerId: 'p1', targetIndex: 1, attempts: 1 },
+      { type: 'finisher_closed', playerId: 'p1', targetIndex: 1, attempts: 3 },
+      { type: 'finisher_skipped', playerId: 'p2', targetIndex: 5, attempts: 0 },
+      {
+        type: 'finisher_finished',
+        ranking: [1, 2, 3, 4, 5, 6].map((place) => ({ playerId: `p${place}`, place, targetsClosed: 2, attempts: place + 1 })),
+      },
+    ];
+    for (const event of events) {
+      expect(DomainEvent.parse(event)).toEqual(event);
+    }
+  });
+
+  it.each([
+    ['a target index past the last checkout', { type: 'finisher_closed', playerId: 'p1', targetIndex: 6, attempts: 1 }],
+    ['a close with 0 attempts', { type: 'finisher_closed', playerId: 'p1', targetIndex: 0, attempts: 0 }],
+    ['a failure with 0 attempts', { type: 'finisher_failed', playerId: 'p1', targetIndex: 0, attempts: 0 }],
+    ['a skip with negative attempts', { type: 'finisher_skipped', playerId: 'p1', targetIndex: 0, attempts: -1 }],
+    ['an impossible target', { type: 'finisher_target_started', targetIndex: 0, target: 169 }],
+    ['an empty ranking', { type: 'finisher_finished', ranking: [] }],
+    [
+      '7 players in the ranking',
+      {
+        type: 'finisher_finished',
+        ranking: [1, 2, 3, 4, 5, 6, 7].map((n) => ({ playerId: `p${n}`, place: 1, targetsClosed: 2, attempts: 2 })),
+      },
+    ],
+  ])('rejects a Finisher event with %s', (_name, event) => {
+    expect(DomainEvent.safeParse(event).success).toBe(false);
+  });
+
   it('parses checkout_triple_miss with only the player id', () => {
     const event = { type: 'checkout_triple_miss', playerId: 'p1' };
     expect(DomainEvent.parse(event)).toEqual(event);

@@ -48,6 +48,7 @@ function item(overrides: Partial<MatchListItem>): MatchListItem {
     freeRun: null,
     checkouts: null,
     sniper: null,
+    finisher: null,
     winnerId: null,
     placements: [],
     endedAt: null,
@@ -479,13 +480,13 @@ describe('HomeScreen: Snajper', () => {
     expect(screen.queryByRole('region', { name: 'Pola do trafienia' })).toBeNull();
   });
 
-  it('allows 1 to 4 players in pick order and explains the throwing order', async () => {
+  it('allows 1 to 6 players in pick order and explains the throwing order', async () => {
     await sniper();
     expect(screen.getByText('Wybierz od 1 do 4 graczy.')).toBeTruthy();
     fireEvent.click(button('Celina'));
     expect(
       screen.getByText(
-        'Wybrano 1 z 4 graczy. Kolejność rzucania w każdym polu to kolejność na liście w podsumowaniu. Zmienisz ją strzałkami.',
+        'Wybrano 1 z 6 graczy. Kolejność rzucania w każdym polu to kolejność na liście w podsumowaniu. Zmienisz ją strzałkami.',
       ),
     ).toBeTruthy();
     for (const name of ['Anna', 'Ela', 'Bartek']) {
@@ -493,11 +494,11 @@ describe('HomeScreen: Snajper', () => {
     }
     expect(
       screen.getByText(
-        'Wybrano 4 z 4 graczy. Kolejność rzucania w każdym polu to kolejność na liście w podsumowaniu. Zmienisz ją strzałkami.',
+        'Wybrano 4 z 6 graczy. Kolejność rzucania w każdym polu to kolejność na liście w podsumowaniu. Zmienisz ją strzałkami.',
       ),
     ).toBeTruthy();
     expect(screen.queryByText(/losowanie/)).toBeNull();
-    expect(button('Darek').disabled).toBe(true);
+    expect(button('Darek').disabled).toBe(false);
     expect(chipNames(true)).toEqual(['Anna', 'Bartek', 'Celina', 'Ela']);
   });
 
