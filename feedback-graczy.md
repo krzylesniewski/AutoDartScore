@@ -81,7 +81,7 @@ Uwagi z prawdziwych gier: co przeszkadza, czego brakuje, co się podoba. Plik zb
 - **Rodzaj / obszar:** pomysł / podsumowanie meczu
 - **Co powiedział:** „w podsumowaniu meczu fajnie by było mieć opcję też zobaczyć przebieg meczu w tabeli takiej samej jak podczas gry. Może być obok wykresu”
 - **Kontekst:** ekran końca meczu 1v1 i zabawy (`MatchEndView.tsx`), obok wykresu przebiegu lega
-- **Status:** nowy
+- **Status:** zrobiony (PR #150, poza rolloutem na prośbę autora; z wyborem lega, który przełącza wykres i tabelę)
 - **Uwagi:** tabela z gry to `TurnHistory.tsx` (w panelu `LegInfo.tsx`), zasilana przez `state.legTurns`, czyli tury bieżącego lega ze stanu gry. Podsumowanie pokazuje dziś tylko wykres ostatniego lega (`ScoreProgressChart` z `summary.lastLegProgress`). Kierunek: ta sama tabela na podsumowaniu obok wykresu, od `lg` w jednym rzędzie, poniżej pod wykresem. Dla ostatniego lega dane są już w stanie gry; wcześniejsze legi meczu 1v1 daje `GET /matches/:id/legs` (`useMatchLegs`, używane na stronie meczu turniejowego), więc da się dodać wybór lega bez zmian na serwerze. Do rozstrzygnięcia: tylko ostatni leg czy wybór lega (wtedy wykres powinien iść za wyborem, a serwer daje dziś postęp tylko ostatniego lega); czy tabela ma być widoczna od razu, czy pod przyciskiem.
 
 ### 2026-11-27: wyłączanie podpowiedzi zamknięcia w ustawieniach
@@ -89,7 +89,7 @@ Uwagi z prawdziwych gier: co przeszkadza, czego brakuje, co się podoba. Plik zb
 - **Rodzaj / obszar:** pomysł / ekran gry, ustawienia
 - **Co powiedział:** gracze „chcieliby mieć opcję w ustawieniach, żeby można było wyłączyć podpowiedzi w trakcie gry”
 - **Kontekst:** ekran gry, karta zamknięcia pod klawiaturą; ekran „Ustawienia”
-- **Status:** zaplanowany (wdrażane poza rolloutem na prośbę autora)
+- **Status:** zrobiony (PR #149, poza rolloutem na prośbę autora)
 - **Uwagi:** podpowiedź to karta zamknięcia (`CheckoutCard.tsx`, trasa z `game/checkout-route.ts`) i skrót Enter w `Keypad.tsx`, który wpisuje pierwszą rzutkę trasy. Kierunek: przełącznik „Podpowiedzi zamknięcia” w nowej sekcji „Gra” na ekranie „Ustawienia”, zapis na urządzeniu jak układ klawiatury (`autoscore.checkoutHints`), domyślnie włączony. Wyłączony chowa kartę i skrót Enter na ekranie gry. Bez zmian zostają widok TV, trening końcówek i najczęstsze trafienia przy klawiaturze. Do potwierdzenia z graczami, czy chodziło też o najczęstsze trafienia.
 
 ### 2026-11-27: więcej kafelków w rankingu statystyk: T19, T18, T5, T1, double, najdłuższy leg
@@ -241,7 +241,7 @@ Uwagi z prawdziwych gier: co przeszkadza, czego brakuje, co się podoba. Plik zb
 - **Rodzaj / obszar:** utrudnienie / ekran gry
 - **Co powiedział:** „co do zakończeń: jak mam 43 punkty do końca, to nie pokazuj T1 D20, tylko 3 + D20”
 - **Kontekst:** panel zamknięcia na ekranie gry (np. 43 do końca, początek tury)
-- **Status:** zaplanowany (P44, `design/plan-p43-p44.md`; decyzja autora 2026-10-22: przegląd wszystkich tras według jawnych reguł)
+- **Status:** zrobiony (P44, PR #49, `design/plan-p43-p44.md`; decyzja autora 2026-10-22: przegląd wszystkich tras według jawnych reguł)
 - **Uwagi:** przyczyna w kodzie: `suggestCheckout` (`packages/web/src/game/checkout.ts`) bierze pierwszą pasującą rzutkę przygotowującą z listy `SETUP`, a ta zaczyna się od trebli (T20…T1), dopiero potem są single. Gdy przygotowanie to wielokrotność 3 do 18, wygrywa mała trebla zamiast singla o tej samej wartości. Dotyczy 19 wyników: 7 (T1 D2), 11, 15, 19, 23, 27, 35 (T1 z D4…D16), 43-58 co 3 (T1…T6 D20) i 103-118 co 3 (T20 T1…T6 D20). Kierunek poprawki: rzutka przygotowująca o wartości do 20 to singiel (43 → 3 D20, 46 → 6 D20, 106 → T20 6 D20), trebla tylko powyżej 20; reszta tras bez zmian. Panel i Enter (P34) korzystają z tej samej trasy (`checkoutRoute`), więc zmiana obejmie oba. Singiel już dziś wyświetla się jako sama liczba („3”), bez „S”. Decyzja autora 2026-10-22: „3 + D20” to tylko przykładowy zapis, wygląd panelu zostaje bez zmian (osobne kafelki, singiel jako sama liczba); zmienia się tylko wybór rzutki przygotowującej. Decyzja autora 2026-10-22: przeglądamy wszystkie trasy według jawnych reguł (plan P44).
 
 ### 2026-10-22: przewijanie karty gracza działa tylko nad danymi
@@ -249,7 +249,7 @@ Uwagi z prawdziwych gier: co przeszkadza, czego brakuje, co się podoba. Plik zb
 - **Rodzaj / obszar:** błąd / statystyki
 - **Co powiedział:** „W szczegółach statystyk dla jednej osoby scroll działa tylko, jak masz kursor nad danymi. Popraw tak, żeby działał nie ważne, gdzie jest”
 - **Kontekst:** karta gracza (`#/stats/:id`), monitor lub laptop z myszą, kursor na pustym marginesie obok kolumny z danymi
-- **Status:** zaplanowany (P43, `design/plan-p43-p44.md`)
+- **Status:** zrobiony (P43, PR #48, `design/plan-p43-p44.md`)
 - **Uwagi:** przyczyna w kodzie: na karcie gracza przewija się `<main>` z `mx-auto max-w-4xl overflow-auto` (`PlayerCard` w `packages/web/src/screens/StatsScreen.tsx`), czyli tylko wyśrodkowana kolumna o szerokości 896 px. Kółko myszy nad pustymi marginesami po bokach nic nie przewija. Kierunek poprawki: `<main>` na całą szerokość pod paskiem nawigacji jako element przewijany (`flex-1 overflow-auto`), a w nim wyśrodkowana kolumna `mx-auto max-w-4xl` z dotychczasowymi odstępami. Testy do dopasowania: „scales the player card…” w `StatsScreen.test.tsx` sprawdza odstępy na `<main>`. Ranking (`#/stats`) i Historia mają `<main>` na całą szerokość, więc ich to nie dotyczy.
 
 ### 2026-10-22: zniknęła opcja porzucenia partii
@@ -273,7 +273,7 @@ Uwagi z prawdziwych gier: co przeszkadza, czego brakuje, co się podoba. Plik zb
 - **Rodzaj / obszar:** pomysł / klawiatura
 - **Co powiedział:** „czy już jest zaplanowane włączenie w settingsach nowe kołowej albo starej prostokątnej klawiatury”
 - **Kontekst:** po zaplanowaniu klawiatury po kole (P33)
-- **Status:** zaplanowany (P40, `design/plan-p36-p40.md`; decyzja 2026-10-21: wybór układu na nowym ekranie „Ustawienia” zamiast przełącznika przy klawiaturze, bez wariantu 1-20)
+- **Status:** zrobiony (P40, PR #43, `design/plan-p36-p40.md`; decyzja 2026-10-21: wybór układu na nowym ekranie „Ustawienia” zamiast przełącznika przy klawiaturze, bez wariantu 1-20)
 - **Uwagi:** P33 ma przełącznik „Koło” / „Siatka”, ale różni się od prośby w dwóch miejscach: (1) przełącznik jest małym przyciskiem w obrębie klawiatury, zapamiętanym na urządzeniu (`localStorage`, `autoscore.keypadLayout`), a nie w ustawieniach, bo ekranu „Ustawienia” jeszcze nie ma (w `AppNav.tsx` jest nieaktywna pozycja „Ustawienia · wkrótce”); (2) „Siatka” to nie stara klawiatura: liczby są w kolejności z tarczy, a nie 1-20, do tego duży Miss, „Reszta Miss” i osobne 25 i Bull. Do decyzji: czy zostawić siatkę z kolejnością z tarczy, czy dodać trzeci wariant ze starą kolejnością 1-20 (albo przełącznik kolejności w siatce); czy wybór ma trafić do ekranu „Ustawienia” (wtedy razem z innymi ustawieniami urządzenia, np. głosem), czy wystarczy przełącznik przy klawiaturze. Zmiana przed startem P33 to tylko poprawka planu.
 
 ### 2026-10-21: czas trwania lega na ekranie gry
@@ -281,7 +281,7 @@ Uwagi z prawdziwych gier: co przeszkadza, czego brakuje, co się podoba. Plik zb
 - **Rodzaj / obszar:** pomysł / ekran gry
 - **Co powiedział:** „W widoku trwającego lega trzeba by gdzieś pokazać […] może czas trwania”
 - **Kontekst:** ekran gry w trakcie lega
-- **Status:** zaplanowany (P39, `design/plan-p36-p40.md`; decyzja 2026-10-21: czas lega na żywo, czas gry w podsumowaniu, bez przerw między porzuceniem a wznowieniem)
+- **Status:** zrobiony (P39, PR #42, `design/plan-p36-p40.md`; decyzja 2026-10-21: czas lega na żywo, czas gry w podsumowaniu, bez przerw między porzuceniem a wznowieniem)
 - **Uwagi:** dziś ekran gry nie pokazuje czasu. Czas trwania meczu był już świadomie wyłączony z zakresu ekranu końca meczu („Poza zakresem” w `design/rwd.md`, makieta ma to pole). Dane są: każdy wpis w logu zdarzeń ma `created_at`, a snapshot ma `createdAt`, więc czas da się wyliczyć w serwerze lub froncie (silnik bez czasu systemowego). Do decyzji: czas lega czy całego meczu (albo oba); od czego liczyć (utworzenie meczu czy pierwsza rzutka lega); co z przerwą przy porzuceniu i wznowieniu; licznik na żywo czy tylko w podsumowaniu; gdzie na ekranie, żeby nie przesuwać klawiatury (P31). Warto połączyć z czasem na ekranie końca meczu.
 
 ### 2026-10-21: numer kolejki na ekranie gry
@@ -289,7 +289,7 @@ Uwagi z prawdziwych gier: co przeszkadza, czego brakuje, co się podoba. Plik zb
 - **Rodzaj / obszar:** pomysł / ekran gry
 - **Co powiedział:** „W widoku trwającego lega trzeba by gdzieś pokazać, która to już jest kolejka”
 - **Kontekst:** ekran gry w trakcie lega
-- **Status:** zaplanowany (P39, `design/plan-p36-p40.md`; decyzja 2026-10-21: kolejka = numer tury rzucającego w legu, tura z bustem też się liczy)
+- **Status:** zrobiony (P39, PR #42, `design/plan-p36-p40.md`; decyzja 2026-10-21: kolejka = numer tury rzucającego w legu, tura z bustem też się liczy)
 - **Uwagi:** dziś ekran gry nie pokazuje numeru kolejki (w planie, makietach i kodzie `web` brak takiego pola). „Kolejka” rozumiana jako runda: każdy grający rzucił raz po 3 rzutki (do potwierdzenia z graczami). Numer wynika z odtworzenia rzutek lega, więc nie wymaga nowego zapisu. Do decyzji: liczyć w silniku i oddawać w snapshocie (schema) czy we froncie; jak liczyć w zabawie, gdy gracze wypadają z kolejki; czy pokazywać w Free run; miejsce na ekranie bez przesuwania klawiatury (P31), np. przy etykiecie „Kolejka rzutów” lub numerze lega.
 
 ### 2026-10-21: zakończonego meczu nie powinno dać się zmienić po czasie
@@ -297,7 +297,7 @@ Uwagi z prawdziwych gier: co przeszkadza, czego brakuje, co się podoba. Plik zb
 - **Rodzaj / obszar:** utrudnienie / historia, ekran gry
 - **Co powiedział:** „Zakończonego meczu po jakimś czasie nie powinno dać się już zmienić”
 - **Kontekst:** mecz po wygranej (ekran końca meczu)
-- **Status:** zaplanowany (P38, `design/plan-p36-p40.md`; decyzja 2026-10-21: Cofnij jeszcze 5 minut po rzutce kończącej grę)
+- **Status:** zrobiony (P38, PR #35, `design/plan-p36-p40.md`; decyzja 2026-10-21: Cofnij jeszcze 5 minut po rzutce kończącej grę)
 - **Uwagi:** dziś `POST /matches/:id/undo` blokuje tylko mecz porzucony i zakończony trening, a mecz wygrany cofa bez limitu czasu (`match-service.ts:199-221`, nie ma sprawdzenia `isGameFinished`). Ekran końca meczu ma przycisk Cofnij (`MatchEndView.tsx:207-238`). Cofnięcie ostatniej rzutki „odkończa” mecz, więc zmienia wynik i statystyki (np. wygrane mecze, head-to-head) nawet długo po grze. Do decyzji: po jakim czasie mecz się zamyka (np. kilka minut po `match_won`, przy starcie następnej gry albo po wyjściu z ekranu końca meczu); czy liczyć czas od zdarzenia w logu (silnik bez czasu systemowego, więc sprawdzenie w serwerze); co z weryfikacją rzutek (`verify`) i ręczną korektą w zamkniętym meczu (zasada 5 i 7); czy zamknięcie to jawne zdarzenie w logu (zasada 4); komunikat w UI zamiast aktywnego przycisku Cofnij.
 
 ### 2026-10-21: kolor awatara zmienia się między zakładkami
@@ -305,7 +305,7 @@ Uwagi z prawdziwych gier: co przeszkadza, czego brakuje, co się podoba. Plik zb
 - **Rodzaj / obszar:** błąd / inne (awatary na wszystkich ekranach)
 - **Co powiedział:** „kolory w awatarach różnią się w zależności od zakładki. Dodaj prosty kolor picker z 16 kolorów podczas tworzenia usera i edycji”
 - **Kontekst:** ten sam gracz na ekranie startowym, w grze, w statystykach i na końcu meczu
-- **Status:** zaplanowany (P36, `design/plan-p36-p40.md`)
+- **Status:** zrobiony (P36, PR #37, `design/plan-p36-p40.md`)
 - **Uwagi:** przyczyna w kodzie: gracz nie ma zapisanego koloru. `Avatar` dostaje `colorIndex`, czyli pozycję gracza na liście danego ekranu (np. `known.findIndex` w `HomeScreen.tsx:81` i `StatsScreen.tsx:160`, kolejność w meczu w `MatchEndView.tsx:105`), a kolor to ta pozycja modulo 4 (`--color-avatar-1..4`). Inna lista = inny kolor. Prośba graczy: wybór koloru z 16 przy tworzeniu i edycji gracza. Do rozwiązania przy planowaniu: pole koloru w profilu gracza (schema, zapis w `player_changes`, migracja), 16 tokenów `--color-avatar-*` w `design/theme.css` z kontrastem tekstu na awatarze, domyślny kolor dla istniejących graczy i gości (np. stały, wyliczony z id), wszystkie ekrany biorą kolor z gracza zamiast z pozycji.
 
 ### 2026-10-21: można utworzyć graczy o tych samych nazwach
@@ -313,7 +313,7 @@ Uwagi z prawdziwych gier: co przeszkadza, czego brakuje, co się podoba. Plik zb
 - **Rodzaj / obszar:** błąd / kreator
 - **Co powiedział:** „da się utworzyć userów o tych samych nazwach”
 - **Kontekst:** dodawanie gracza („+ Nowy gracz” w kreatorze)
-- **Status:** zaplanowany (P37, `design/plan-p36-p40.md`; decyzja 2026-10-21: blokada duplikatu bez wielkości liter i spacji, goście i zarchiwizowani nie blokują)
+- **Status:** zrobiony (P37, PR #41, `design/plan-p36-p40.md`; decyzja 2026-10-21: blokada duplikatu bez wielkości liter i spacji, goście i zarchiwizowani nie blokują)
 - **Uwagi:** serwer nie sprawdza unikalności imienia: `POST /players` i `PATCH /players/:id` przyjmują dowolne imię, a tabela `players` nie ma ograniczenia na nazwę (jedyne `unique` w migracjach dotyczy `event_id`). Do decyzji: blokować duplikat (np. błąd 409 i komunikat w kreatorze) czy tylko ostrzegać; czy porównywać bez wielkości liter i spacji; jak traktować gości i zarchiwizowanych graczy. Zmiana nazwy nie może dawać duplikatu tak samo jak nowy gracz.
 
 ### 2026-10-20: klawiatura na ekranie gry skacze
@@ -321,7 +321,7 @@ Uwagi z prawdziwych gier: co przeszkadza, czego brakuje, co się podoba. Plik zb
 - **Rodzaj / obszar:** utrudnienie / klawiatura, ekran gry
 - **Co powiedział:** „klawiatura na widoku gry skacze. nie da się wygodnie z niej korzystać”
 - **Kontekst:** urządzenie i moment skoku nieznane, poprawka obejmuje wszystkie szerokości
-- **Status:** zaplanowany (P31, `design/plan-p31-p32.md`)
+- **Status:** zrobiony (P31, PR #32, `design/plan-p31-p32.md`)
 - **Uwagi:** prawdopodobne przyczyny w kodzie (do potwierdzenia na urządzeniu):
   - `EventBanner` (bust, wygrana) renderuje się pod klawiaturą w tym samym przyklejonym do dołu bloku (`GameScreen.tsx:103-124`), więc na telefonie jego pojawienie się podnosi klawiaturę,
   - panel zamknięcia (`TurnPanel`, np. „D12”) pojawia się i znika zależnie od wyniku (`return null`), co zmienia wysokość nad klawiaturą na tablecie i monitorze,
@@ -333,7 +333,7 @@ Uwagi z prawdziwych gier: co przeszkadza, czego brakuje, co się podoba. Plik zb
 - **Rodzaj / obszar:** utrudnienie / kreator
 - **Co powiedział:** „default na start nowej gry daj 301 i best of 1”
 - **Kontekst:** start nowej gry w kreatorze
-- **Status:** zaplanowany (P32, `design/plan-p31-p32.md`)
+- **Status:** zrobiony (P32, PR #31, `design/plan-p31-p32.md`)
 - **Uwagi:** dziś domyślnie 501 i best of 3: kreator (`INITIAL_SETUP` w `packages/web/src/game/game-setup.ts`) i domyślne wartości API (`CreateMatchRequest` w `packages/schema`). Decyzja dopisana do `CLAUDE.md` (2026-10-20): domyślnie 301 i best of 1.
 
 ### 2026-10-20: wyłączenie komentarzy w nagraniach
