@@ -8,6 +8,8 @@ import {
   CommandRequest,
   CreateMatchRequest,
   ExpectedSeq,
+  FinisherAttemptRequest,
+  FinisherOrderRequest,
   HealthResponse,
   LegTurn,
   LegsToWin,
@@ -494,6 +496,55 @@ describe('SniperOrderRequest', () => {
     ['a negative expectedSeq', { playerIds: ['p2', 'p1'], expectedSeq: -1 }],
   ])('rejects %s', (_name, value) => {
     expect(SniperOrderRequest.safeParse(value).success).toBe(false);
+  });
+});
+
+describe('FinisherAttemptRequest', () => {
+  it('accepts a closed and a failed attempt with an optional expectedSeq', () => {
+    expect(FinisherAttemptRequest.parse({ success: true })).toEqual({ success: true });
+    expect(FinisherAttemptRequest.parse({ success: false, expectedSeq: 7 })).toEqual({ success: false, expectedSeq: 7 });
+  });
+
+  it.each([
+    ['an empty body', {}],
+    ['a string', { success: 'yes' }],
+    ['a number', { success: 1 }],
+    ['a negative expectedSeq', { success: true, expectedSeq: -1 }],
+  ])('rejects %s', (_name, value) => {
+    expect(FinisherAttemptRequest.safeParse(value).success).toBe(false);
+  });
+});
+
+describe('FinisherOrderRequest', () => {
+  it('accepts a player order of 1 to 6 players', () => {
+    const six = ['p6', 'p5', 'p4', 'p3', 'p2', 'p1'];
+    expect(FinisherOrderRequest.parse({ playerIds: six })).toEqual({ playerIds: six });
+    expect(FinisherOrderRequest.parse({ playerIds: ['p1'], expectedSeq: 4 })).toEqual({ playerIds: ['p1'], expectedSeq: 4 });
+  });
+
+  it('accepts a target order of 2 to 6 targets', () => {
+    expect(FinisherOrderRequest.parse({ targets: [40, 121], expectedSeq: 0 })).toEqual({ targets: [40, 121], expectedSeq: 0 });
+    expect(FinisherOrderRequest.parse({ targets: [2, 40, 81, 100, 121, 170] }).targets).toHaveLength(6);
+  });
+
+  it('names the problem for duplicate targets and for both lists', () => {
+    const messages = (value: unknown) => FinisherOrderRequest.safeParse(value).error?.issues.map((issue) => issue.message);
+    expect(messages({ targets: [40, 40] })).toEqual(['Finisher targets must be distinct']);
+    expect(messages({ playerIds: ['p1', 'p2'], targets: [40, 121] })).toEqual(['Give either playerIds or targets']);
+  });
+
+  it.each([
+    ['neither list', {}],
+    ['only expectedSeq', { expectedSeq: 3 }],
+    ['duplicate players', { playerIds: ['p1', 'p1'] }],
+    ['no players', { playerIds: [] }],
+    ['7 players', { playerIds: ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7'] }],
+    ['1 target', { targets: [40] }],
+    ['7 targets', { targets: [2, 3, 4, 5, 6, 7, 8] }],
+    ['target 159', { targets: [40, 159] }],
+    ['a negative expectedSeq', { targets: [40, 121], expectedSeq: -1 }],
+  ])('rejects %s', (_name, value) => {
+    expect(FinisherOrderRequest.safeParse(value).success).toBe(false);
   });
 });
 

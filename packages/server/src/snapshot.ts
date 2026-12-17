@@ -1,11 +1,14 @@
 import {
   currentRound,
+  finisherMovablePlayers,
+  finisherMovableTargets,
   freeRunAverage,
   isGameFinished,
   sniperMovablePlayers,
   sniperMovableTargets,
   SOLO_501_STARTING_SCORE,
   type CheckoutsState,
+  type FinisherState,
   type GameState,
   type SniperState,
 } from '@autoscore/engine';
@@ -13,10 +16,12 @@ import type {
   Abandonment,
   CheckoutSession,
   DomainEvent,
+  FinisherSession,
   Hit,
   MatchSnapshot,
   MatchSnapshotPlayer,
   MatchStatus,
+  Placement,
   Player,
   ReviewedThrow,
   SniperSession,
@@ -72,25 +77,64 @@ function sniperSession(state: SniperState, awaitingReview: boolean): SniperSessi
   };
 }
 
-// W Snajperze gracze idą w bieżącej kolejności rzutów. Inne tryby zostają przy kolejności z utworzenia, bo perPlayer
-// bierze tam indeks gracza.
+function finisherSession(state: FinisherState): FinisherSession {
+  return {
+    targets: [...state.targets],
+    targetIndex: state.targetIndex,
+    currentAttempts: state.currentAttempts,
+    players: state.playerIds.map((playerId, index) => ({
+      playerId,
+      results: (state.results[index] ?? []).map(({ closed, attempts }) => ({ closed, attempts })),
+    })),
+    ranking: state.ranking.map((standing) => ({ ...standing })),
+    movablePlayers: finisherMovablePlayers(state),
+    movableTargets: finisherMovableTargets(state),
+  };
+}
+
+// W Snajperze i Finisherze gracze idą w bieżącej kolejności rzutów. Inne tryby zostają przy kolejności z utworzenia,
+// bo perPlayer bierze tam indeks gracza.
 function orderedPlayers(match: StoredMatch, game: GameState): readonly Player[] {
-  if (game.type !== 'practice' || game.practiceMode !== 'sniper') {
+  if (game.type !== 'practice' || (game.practiceMode !== 'sniper' && game.practiceMode !== 'finisher')) {
     return match.players;
   }
   return game.state.playerIds.map((id) => {
     const player = match.players.find((candidate) => candidate.id === id);
     if (!player) {
-      throw new Error(`Sniper player ${id} is not in match ${match.id}`);
+      throw new Error(`Player ${id} is not in match ${match.id}`);
     }
     return player;
   });
 }
 
 // Remis o pierwsze miejsce nie ma zwycięzcy.
-function sniperWinnerId(state: SniperState): string | null {
-  const first = state.ranking.filter((standing) => standing.place === 1);
+function rankingWinnerId(ranking: readonly Placement[]): string | null {
+  const first = ranking.filter((standing) => standing.place === 1);
   return first.length === 1 ? (first[0]?.playerId ?? null) : null;
+}
+
+// Wspólne pola Snajpera i Finishera. 0 rzutek w legu ukrywa przycisk końca treningu, bo obie gry kończą się ostatnim celem.
+function rankedProgress(
+  { playerIds, playerIndex, ranking }: SniperState | FinisherState,
+  finished: boolean,
+): Omit<Progress, 'sniper' | 'finisher'> {
+  return {
+    startingScore: null,
+    currentPlayerId: finished ? null : (playerIds[playerIndex] ?? null),
+    legIndex: 0,
+    turnIndex: 0,
+    currentDarts: [],
+    winnerId: rankingWinnerId(ranking),
+    placements: ranking.map(({ playerId, place }) => ({ playerId, place })),
+    freeRun: null,
+    checkouts: null,
+    perPlayer: (player) => ({
+      remaining: null,
+      legsWon: null,
+      place: ranking.find((standing) => standing.playerId === player.id)?.place ?? null,
+      dartsThrownInLeg: 0,
+    }),
+  };
 }
 
 function progress(game: GameState, finished: boolean, awaitingReview: boolean): Progress {
@@ -193,31 +237,10 @@ function progress(game: GameState, finished: boolean, awaitingReview: boolean): 
             perPlayer: () => ({ remaining: null, legsWon: null, place: null, dartsThrownInLeg: 0 }),
           };
         }
-        case 'sniper': {
-          const { state } = game;
-          // 0 rzutek w legu ukrywa przycisk końca treningu, bo Snajper kończy się ostatnim polem.
-          return {
-            startingScore: null,
-            currentPlayerId: finished ? null : (state.playerIds[state.playerIndex] ?? null),
-            legIndex: 0,
-            turnIndex: 0,
-            currentDarts: [],
-            winnerId: sniperWinnerId(state),
-            placements: state.ranking.map(({ playerId, place }) => ({ playerId, place })),
-            freeRun: null,
-            checkouts: null,
-            sniper: sniperSession(state, awaitingReview),
-            finisher: null,
-            perPlayer: (player) => ({
-              remaining: null,
-              legsWon: null,
-              place: state.ranking.find((standing) => standing.playerId === player.id)?.place ?? null,
-              dartsThrownInLeg: 0,
-            }),
-          };
-        }
+        case 'sniper':
+          return { ...rankedProgress(game.state, finished), sniper: sniperSession(game.state, awaitingReview), finisher: null };
         case 'finisher':
-          throw new Error('Finisher practice cannot be stored yet');
+          return { ...rankedProgress(game.state, finished), sniper: null, finisher: finisherSession(game.state) };
       }
   }
 }

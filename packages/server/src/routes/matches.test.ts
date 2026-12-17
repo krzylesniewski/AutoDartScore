@@ -138,18 +138,6 @@ describe('POST /matches', () => {
     expect(await countRows(t.db, 'matches')).toBe(1);
   });
 
-  it('rejects a Finisher practice with a readable error and stores nothing', async () => {
-    const playerIds = await createPlayers(t.app, 2);
-    const payload = { type: 'practice', practiceMode: 'finisher', playerIds, finisherTargets: [40, 121] };
-    const response = await t.app.inject({ method: 'POST', url: '/matches', payload });
-    expect(response.statusCode).toBe(400);
-    expect(ApiError.parse(response.json())).toEqual({
-      error: 'invalid_config',
-      message: 'Finisher practice is not supported by the server yet',
-    });
-    expect(await countRows(t.db, 'matches')).toBe(0);
-  });
-
   it("gives every player's color in GET /matches/:id", async () => {
     const anna = await createPlayer(t.app, 'Anna');
     const bartek = await createPlayer(t.app, 'Bartek', { color: 7 });

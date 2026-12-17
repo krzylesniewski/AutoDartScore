@@ -13,6 +13,9 @@ import {
   createPlayers,
   createTournament,
   endPractice,
+  finisherAttempt,
+  finisherOrder,
+  finisherSkip,
   flagThrow,
   getMatch,
   getTournament,
@@ -242,6 +245,48 @@ describe('restart', () => {
         [{ hit: true, darts: 1 }],
         [{ hit: true, darts: 2 }],
         [{ hit: false, darts: 0 }],
+      ]);
+    } finally {
+      await second.close();
+    }
+  });
+
+  it('rebuilds the same Finisher snapshot with a skip, both reorders and an undo from a file database', async () => {
+    const path = join(dir, 'games.sqlite');
+    const first = await setup({ path });
+    const [anna, bartek, celina] = (await createPlayers(first.app, 3)) as [string, string, string];
+    const { id } = await createGame(first.app, {
+      type: 'practice',
+      practiceMode: 'finisher',
+      playerIds: [anna, bartek, celina],
+      finisherTargets: [121, 40, 87],
+    });
+    const steps = [
+      () => finisherAttempt(first.app, id, true),
+      () => finisherOrder(first.app, id, { playerIds: [anna, celina, bartek] }),
+      () => finisherAttempt(first.app, id, false),
+      () => finisherOrder(first.app, id, { targets: [121, 87, 40] }),
+      () => finisherAttempt(first.app, id, false),
+      () => undo(first.app, id),
+      () => finisherAttempt(first.app, id, true),
+      () => finisherSkip(first.app, id),
+    ];
+    for (const step of steps) {
+      expect((await step()).statusCode).toBeLessThan(300);
+    }
+    const before = await getMatch(first.app, id);
+    await first.close();
+
+    const second = await setup({ path });
+    try {
+      const after = await getMatch(second.app, id);
+      expect(after).toEqual(before);
+      expect(after).toMatchObject({ eventSeq: 8, currentPlayerId: anna, finisher: { targetIndex: 1, targets: [121, 87, 40] } });
+      expect(after.players.map((player) => player.id)).toEqual([anna, celina, bartek]);
+      expect(after.finisher?.players.map((player) => player.results)).toEqual([
+        [{ closed: true, attempts: 1 }],
+        [{ closed: true, attempts: 2 }],
+        [{ closed: false, attempts: 0 }],
       ]);
     } finally {
       await second.close();

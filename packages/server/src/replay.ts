@@ -1,10 +1,10 @@
 import {
   dartsInCurrentLeg,
-  EngineError,
   isGameFinished,
   replayGame,
   replayThrowLog,
   type CheckoutStep,
+  type FinisherStep,
   type GameConfig,
   type GameState,
   type SniperStep,
@@ -19,6 +19,7 @@ import {
   type ThrowRecord,
   type ThrowReview,
 } from '@autoscore/schema';
+import { parseFinisherTargets } from './finisher-targets.js';
 import { parseSniperTargets } from './sniper-targets.js';
 import type { LogEntry, MatchLog, StoredMatch } from './store/store.js';
 
@@ -65,6 +66,30 @@ export function effectiveSniperSteps(log: MatchLog): LoggedSniperStep[] {
       steps.push({ step: { type: 'reorder_targets', targets: entry.targets }, entry });
     } else if (entry.type === 'sniper_step_undone' && steps.pop() === undefined) {
       throw new Error(`Corrupt log: sniper_step_undone at seq ${entry.seq} has no step to undo`);
+    }
+  }
+  return steps;
+}
+
+export interface LoggedFinisherStep {
+  readonly step: FinisherStep;
+  readonly entry: LogEntry;
+}
+
+// Kroki Finishera, które nadal się liczą, w kolejności z logu. Cofnięcie zdejmuje ostatni krok dowolnego rodzaju.
+export function effectiveFinisherSteps(log: MatchLog): LoggedFinisherStep[] {
+  const steps: LoggedFinisherStep[] = [];
+  for (const entry of log.entries) {
+    if (entry.type === 'finisher_attempt') {
+      steps.push({ step: { type: 'attempt', success: entry.success }, entry });
+    } else if (entry.type === 'finisher_skipped') {
+      steps.push({ step: { type: 'skip' }, entry });
+    } else if (entry.type === 'finisher_players_reordered') {
+      steps.push({ step: { type: 'reorder_players', playerIds: entry.playerIds }, entry });
+    } else if (entry.type === 'finisher_targets_reordered') {
+      steps.push({ step: { type: 'reorder_targets', targets: entry.targets }, entry });
+    } else if (entry.type === 'finisher_step_undone' && steps.pop() === undefined) {
+      throw new Error(`Corrupt log: finisher_step_undone at seq ${entry.seq} has no step to undo`);
     }
   }
   return steps;
@@ -124,10 +149,10 @@ export function gameTimes(log: MatchLog, throws: readonly ThrowRecord[], game: G
   return { startedAt, legStartedAt, pausedMs: pausedSince(pauses, startedAt), legPausedMs: pausedSince(pauses, legStartedAt) };
 }
 
-// Snajper nie ma rzutek ani legów, więc gra i jedyny leg zaczynają się od pierwszej rzutki albo pominięcia, które nadal
-// się liczą. Zmiana kolejności przed pierwszą rzutką nie uruchamia zegara.
-function sniperTimes(log: MatchLog, steps: readonly LoggedSniperStep[]): GameTimes {
-  const first = steps.find(({ step }) => step.type === 'dart' || step.type === 'skip');
+// Snajper i Finisher nie mają rzutek ani legów, więc gra i jedyny leg zaczynają się od pierwszej rzutki, próby albo
+// pominięcia, które nadal się liczą. Zmiana kolejności przed pierwszym takim krokiem nie uruchamia zegara.
+function stepTimes(log: MatchLog, steps: readonly (LoggedSniperStep | LoggedFinisherStep)[]): GameTimes {
+  const first = steps.find(({ step }) => step.type === 'dart' || step.type === 'attempt' || step.type === 'skip');
   const startedAt = first?.entry.createdAt ?? null;
   const pausedMs = pausedSince(closedPauses(log), startedAt);
   return { startedAt, legStartedAt: startedAt, pausedMs, legPausedMs: pausedMs };
@@ -213,7 +238,12 @@ export function gameConfig(match: MatchSetup): GameConfig {
             targets: parseSniperTargets(required(match.sniperTargets, 'sniper_targets', match.id), match.id),
           };
         case 'finisher':
-          throw new EngineError('invalid_config', 'Finisher practice is not supported by the server yet');
+          return {
+            type: 'practice',
+            practiceMode,
+            playerIds,
+            targets: parseFinisherTargets(required(match.finisherTargets, 'finisher_targets', match.id), match.id),
+          };
       }
     }
   }
@@ -345,7 +375,8 @@ export interface ReplayedMatch {
   readonly reviewed: readonly ReviewedThrow[]; // rzutki niecofnięte, w kolejności z logu
   readonly lastTurnThrows: readonly ReviewedThrow[];
   readonly awaitingReview: boolean;
-  readonly finishedAt: string | null; // createdAt wpisu (rzutki, weryfikacji albo kroku Snajpera), po którym gra jest zakończona
+  // createdAt wpisu (rzutki, weryfikacji albo kroku Snajpera lub Finishera), po którym gra jest zakończona
+  readonly finishedAt: string | null;
   readonly abandonment: Abandonment | null;
   readonly endedAt: string | null;
   readonly updatedAt: string;
@@ -358,17 +389,22 @@ export interface ReplayedMatch {
 export function replayLog(match: StoredMatch, log: MatchLog, extra: readonly ThrowLogStep[] = []): ReplayedMatch {
   const config = gameConfig(match);
   const sniper = config.type === 'practice' && config.practiceMode === 'sniper';
+  const finisher = config.type === 'practice' && config.practiceMode === 'finisher';
   // Oznaczenia, weryfikacje i odrzucenia trafień kamery w Snajperze nie trafiają do silnika, bo ten nie zna ich rzutek.
   const logged = sniper ? [] : throwLogSteps(log);
   const replay = replayThrowLog(config, [...logged.map(({ step }) => step), ...extra]);
   const checkoutSteps = effectiveCheckoutSteps(log);
   const loggedSniper = effectiveSniperSteps(log);
   const sniperSteps = loggedSniper.map(({ step }) => step);
-  // Trening checkoutów i Snajper odtwarzają się z własnych kroków. W innym trybie replayGame odrzuca te kroki błędem
-  // wrong_mode, a rzutkę w Snajperze odrzuca już replayThrowLog.
-  const stepped = sniper || (config.type === 'practice' && config.practiceMode === 'checkouts');
+  const loggedFinisher = effectiveFinisherSteps(log);
+  const finisherSteps = loggedFinisher.map(({ step }) => step);
+  // Trening checkoutów, Snajper i Finisher odtwarzają się z własnych kroków. W innym trybie replayGame odrzuca te kroki
+  // błędem wrong_mode, a rzutkę odrzuca już replayThrowLog.
+  const stepped = sniper || finisher || (config.type === 'practice' && config.practiceMode === 'checkouts');
   const { state: game, events } =
-    stepped || checkoutSteps.length > 0 || sniperSteps.length > 0 ? replayGame(config, [], checkoutSteps, sniperSteps) : replay;
+    stepped || checkoutSteps.length > 0 || sniperSteps.length > 0 || finisherSteps.length > 0
+      ? replayGame(config, [], checkoutSteps, sniperSteps, finisherSteps)
+      : replay;
   const reviews = throwReviews(log);
   const views = new Map<string, ReviewedThrow>();
   for (const { throwId, value, scoring, pending } of replay.throws) {
@@ -392,8 +428,9 @@ export function replayLog(match: StoredMatch, log: MatchLog, extra: readonly Thr
   const throws = replay.counted.flatMap((throwId) => log.throws.get(throwId) ?? []);
   const camera = sniper ? sniperThrows(log, loggedSniper, reviews) : null;
   const finishedStep = replay.finishedAtStep === null ? undefined : logged[replay.finishedAtStep];
-  // Snajper kończy się ostatnim krokiem, który nadal się liczy, bo cofnięcie zdejmuje krok kończący grę.
-  const finishedEntry = sniper ? (isGameFinished(game) ? loggedSniper.at(-1)?.entry : undefined) : finishedStep?.entry;
+  // Snajper i Finisher kończą się ostatnim krokiem, który nadal się liczy, bo cofnięcie zdejmuje krok kończący grę.
+  const loggedSteps = sniper ? loggedSniper : finisher ? loggedFinisher : null;
+  const finishedEntry = loggedSteps ? (isGameFinished(game) ? loggedSteps.at(-1)?.entry : undefined) : finishedStep?.entry;
   return {
     log,
     seq: lastSeq(log),
@@ -409,6 +446,6 @@ export function replayLog(match: StoredMatch, log: MatchLog, extra: readonly Thr
     abandonment: abandonment(log),
     endedAt: practiceEndedAt(log),
     updatedAt: lastActivityAt(log, match),
-    times: sniper ? sniperTimes(log, loggedSniper) : gameTimes(log, throws, game),
+    times: loggedSteps ? stepTimes(log, loggedSteps) : gameTimes(log, throws, game),
   };
 }

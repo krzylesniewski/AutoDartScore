@@ -2,6 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import {
   applyGameCheckoutAttempt,
+  applyGameFinisherAttempt,
+  applyGameFinisherReorderPlayers,
+  applyGameFinisherReorderTargets,
+  applyGameFinisherSkip,
   applyGameSniperDart,
   applyGameSniperReorderPlayers,
   applyGameSniperReorderTargets,
@@ -43,14 +47,15 @@ import {
 import type { FastifyBaseLogger } from 'fastify';
 import { createAchievementReference } from './achievement-reference.js';
 import { HttpError, invalidRequest, notFound, StaleStateHttpError } from './errors.js';
+import { formatFinisherTargets } from './finisher-targets.js';
 import { sendTo, type LiveHub, type LiveSocket } from './live-hub.js';
 import type { ReplayCache } from './replay-cache.js';
-import { effectiveSniperSteps, gameConfig, pendingSniperThrowId, replayLog, type ReplayedMatch } from './replay.js';
+import { effectiveFinisherSteps, effectiveSniperSteps, gameConfig, pendingSniperThrowId, replayLog, type ReplayedMatch } from './replay.js';
 import type { SerialQueue } from './serial-queue.js';
 import { formatSniperTargets } from './sniper-targets.js';
 import { toSnapshot } from './snapshot.js';
 import { detectAchievements, type DetectedAchievement, type PlayerRecords } from './stats/achievements.js';
-import type { NewMatch, NewThrow, SniperHitOutcome, SniperOrder, Store, StoredMatch, ThrowFlag } from './store/store.js';
+import type { FinisherOrder, NewMatch, NewThrow, SniperHitOutcome, SniperOrder, Store, StoredMatch, ThrowFlag } from './store/store.js';
 
 // expectedSeq w komendach jest opcjonalne. Bez niego komenda działa na bieżącym stanie, z nim tylko na stanie o tym seq.
 export interface MatchService {
@@ -63,6 +68,10 @@ export interface MatchService {
   registerSniperSkip(id: string, expectedSeq?: number): Promise<MatchSnapshot>;
   // Zmiana kolejności graczy albo pól w Snajperze, tylko tego, co się jeszcze nie zaczęło.
   reorderSniper(id: string, order: SniperOrder, expectedSeq?: number): Promise<MatchSnapshot>;
+  registerFinisherAttempt(id: string, success: boolean, expectedSeq?: number): Promise<MatchSnapshot>;
+  registerFinisherSkip(id: string, expectedSeq?: number): Promise<MatchSnapshot>;
+  // Jak reorderSniper, dla graczy albo checkoutów w Finisherze.
+  reorderFinisher(id: string, order: FinisherOrder, expectedSeq?: number): Promise<MatchSnapshot>;
   undo(id: string, expectedSeq?: number): Promise<UndoResult>;
   abandon(id: string, request: AbandonMatchRequest): Promise<MatchSnapshot>;
   resume(id: string, expectedSeq?: number): Promise<MatchSnapshot>;
@@ -85,7 +94,7 @@ interface Dependencies {
   readonly queue: SerialQueue;
   readonly random: () => number;
   readonly now: () => number;
-  readonly matchLockMs: number; // tyle po wpisie kończącym grę (rzutce, weryfikacji albo kroku Snajpera) da się jeszcze cofać i oznaczać
+  readonly matchLockMs: number; // tyle po wpisie kończącym grę (rzutce, weryfikacji albo kroku Snajpera lub Finishera) da się jeszcze cofać i oznaczać
   readonly pendingConfidence: number; // trafienie z niższym confidence czeka na weryfikację
   readonly cache: ReplayCache; // tylko dla listy gier i rekordów do osiągnięć
   readonly logger: Pick<FastifyBaseLogger, 'error'>;
@@ -278,9 +287,13 @@ export function createMatchService({
     return match.type === 'practice' && match.practiceMode === 'sniper';
   }
 
-  // Trening checkoutów i Snajper mają własne komendy zamiast rzutek.
+  function isFinisher(match: StoredMatch): boolean {
+    return match.type === 'practice' && match.practiceMode === 'finisher';
+  }
+
+  // Trening checkoutów, Snajper i Finisher mają własne komendy zamiast rzutek.
   function takesNoThrows(match: StoredMatch): boolean {
-    return isCheckouts(match) || isSniper(match);
+    return isCheckouts(match) || isSniper(match) || isFinisher(match);
   }
 
   function throwNotPending(id: string, throwId: string): HttpError {
@@ -316,6 +329,7 @@ export function createMatchService({
           checkoutSeed: null,
           checkoutRule: null,
           sniperTargets: null,
+          finisherTargets: null,
           playerIds: request.playerIds,
         };
       case 'casual':
@@ -329,6 +343,7 @@ export function createMatchService({
           checkoutSeed: null,
           checkoutRule: null,
           sniperTargets: null,
+          finisherTargets: null,
           playerIds: request.playerIds,
         };
       case 'practice': {
@@ -344,6 +359,8 @@ export function createMatchService({
           checkoutSeed: checkouts ? Math.min(Math.floor(random() * (MAX_CHECKOUT_SEED + 1)), MAX_CHECKOUT_SEED) : null,
           checkoutRule: checkouts ? 'repeat_on_miss' : null,
           sniperTargets: request.practiceMode === 'sniper' && request.sniperTargets ? formatSniperTargets(request.sniperTargets) : null,
+          finisherTargets:
+            request.practiceMode === 'finisher' && request.finisherTargets ? formatFinisherTargets(request.finisherTargets) : null,
           playerIds: request.playerIds,
         };
       }
@@ -422,6 +439,33 @@ export function createMatchService({
         ...newEvents.map((event): LiveMessage => ({ ...event, ...meta })),
         { type: 'state_updated', ...meta, state },
       ]);
+      return state;
+    });
+  }
+
+  // Próba, pominięcie i zmiana kolejności w Finisherze. Silnik sprawdza krok przed zapisem, więc błąd niczego nie zapisuje.
+  // Zdarzenia domenowe idą przed state_updated, jak w Snajperze.
+  function finisherCommand(
+    id: string,
+    expectedSeq: number | undefined,
+    apply: (game: GameState) => ApplyResult<GameState>,
+    append: () => Promise<number>,
+  ): Promise<MatchSnapshot> {
+    return queue(id, async () => {
+      const match = await requireMatch(id);
+      if (!isFinisher(match)) {
+        throw new HttpError(409, 'not_finisher', `Match ${id} is not a finisher practice`);
+      }
+      const before = await load(match);
+      requireSeq(match, before, expectedSeq);
+      if (before.abandonment) {
+        throw abandoned(id);
+      }
+      const { events: newEvents } = apply(before.game);
+      const seq = await append();
+      const state = await snapshot(match);
+      const meta = { matchId: id, eventSeq: seq };
+      hub.publish(id, [...newEvents.map((event): LiveMessage => ({ ...event, ...meta })), { type: 'state_updated', ...meta, state }]);
       return state;
     });
   }
@@ -581,7 +625,7 @@ export function createMatchService({
     registerThrow(id, body) {
       return queue(id, async () => {
         const match = await requireMatch(id);
-        if (isCheckouts(match)) {
+        if (isCheckouts(match) || isFinisher(match)) {
           throw throwsNotAllowed(id);
         }
         const parsed = HitEvent.safeParse(body);
@@ -682,6 +726,31 @@ export function createMatchService({
         (game) =>
           'playerIds' in order ? applyGameSniperReorderPlayers(game, order.playerIds) : applyGameSniperReorderTargets(game, order.targets),
         () => store.appendSniperOrder(id, order),
+      );
+    },
+
+    registerFinisherAttempt(id, success, expectedSeq) {
+      return finisherCommand(
+        id,
+        expectedSeq,
+        (game) => applyGameFinisherAttempt(game, success),
+        () => store.appendFinisherAttempt(id, success),
+      );
+    },
+
+    registerFinisherSkip(id, expectedSeq) {
+      return finisherCommand(id, expectedSeq, applyGameFinisherSkip, () => store.appendFinisherSkip(id));
+    },
+
+    reorderFinisher(id, order, expectedSeq) {
+      return finisherCommand(
+        id,
+        expectedSeq,
+        (game) =>
+          'playerIds' in order
+            ? applyGameFinisherReorderPlayers(game, order.playerIds)
+            : applyGameFinisherReorderTargets(game, order.targets),
+        () => store.appendFinisherOrder(id, order),
       );
     },
 
@@ -812,6 +881,15 @@ export function createMatchService({
           return { undoneThrowId: last.entry.type === 'sniper_dart' ? last.entry.throwId : null, state };
         }
         requireUnlocked(id, replayed);
+        if (isFinisher(match)) {
+          if (effectiveFinisherSteps(replayed.log).length === 0) {
+            throw new HttpError(409, 'nothing_to_undo', `Match ${id} has no finisher attempt, skip or reorder to undo`);
+          }
+          await store.appendFinisherUndo(id);
+          const state = await snapshot(match);
+          publishState(id, state);
+          return { undoneThrowId: null, state };
+        }
         // Ostatnia rzutka z logu, także czekająca na weryfikację albo nieliczona.
         const last = reviewed.at(-1);
         if (!last) {
@@ -887,9 +965,12 @@ export function createMatchService({
         if (match.type !== 'practice') {
           throw new HttpError(409, 'not_practice', `Match ${id} is not a practice session`);
         }
-        // Snajper kończy się ostatnim polem albo porzuceniem.
+        // Snajper i Finisher kończą się ostatnim celem albo porzuceniem.
         if (isSniper(match)) {
           throw new HttpError(409, 'not_endable', `Match ${id} is a sniper practice and ends with its last target`);
+        }
+        if (isFinisher(match)) {
+          throw new HttpError(409, 'not_endable', `Match ${id} is a finisher practice and ends with its last target`);
         }
         const replayed = await load(match);
         requireSeq(match, replayed, expectedSeq);
