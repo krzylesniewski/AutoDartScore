@@ -33,7 +33,7 @@ Uwagi z prawdziwych gier: co przeszkadza, czego brakuje, co się podoba. Plik zb
 - **Rodzaj / obszar:** utrudnienie / historia
 - **Co powiedział:** „Jak wejdę Historia → Szczegóły i tam kliknę Zamknij, to wraca mnie na home page, a powinno na Historia.”
 - **Kontekst:** Historia, link „Szczegóły” przy zakończonej grze
-- **Status:** zaplanowany (P65 w `design/plan-p62-p65.md`; decyzje autora 2026-12-16: „Zamknij” wraca na ekran, z którego otwarto grę, Historia z tym samym filtrem; bez ekranu źródłowego na stronę główną jak dziś)
+- **Status:** zrobiony (#205 w #208, wdrożony 2026-12-17; P65 w `design/plan-p62-p65.md`; decyzje autora 2026-12-16: „Zamknij” wraca na ekran, z którego otwarto grę, Historia z tym samym filtrem; bez ekranu źródłowego na stronę główną jak dziś)
 - **Uwagi:** `MatchHistoryList.tsx` linkuje do `#/matches/:id`, a widoki końca gry (`MatchEndView.tsx` i podobne) mają na sztywno `HOME_HREF = '#/'`. Filtr typu w `HistoryScreen.tsx` jest stanem Reacta, więc ginie przy przejściu.
 
 ### 2026-12-16: logo zawsze klikalne, prowadzi na stronę główną
@@ -41,7 +41,7 @@ Uwagi z prawdziwych gier: co przeszkadza, czego brakuje, co się podoba. Plik zb
 - **Rodzaj / obszar:** utrudnienie / inne
 - **Co powiedział:** „Logo zawsze powinno być klikalne i kierować na homePage.”
 - **Kontekst:** każdy ekran z logo
-- **Status:** zaplanowany (P64 w `design/plan-p62-p65.md`; decyzje autora 2026-12-16: wszędzie w aplikacji, czyli menu, ekran gry, telefon jako kamera i TV turnieju; bez publicznych stron dla widzów i ekranu logowania)
+- **Status:** zrobiony (#206 w #208, wdrożony 2026-12-17; P64 w `design/plan-p62-p65.md`; decyzje autora 2026-12-16: wszędzie w aplikacji, czyli menu, ekran gry, telefon jako kamera i TV turnieju; bez publicznych stron dla widzów i ekranu logowania)
 - **Uwagi:** znak `AppMark.tsx` to samo SVG bez linku, używane w `AppNav`, `MatchHeader`, `CameraScreen`, `TournamentTvScreen`, `LoginScreen` i `PublicBrand`.
 
 ### 2026-12-16: „Wymagane 24” przed pierwszą rzutką, gdy da się zamknąć
@@ -49,7 +49,7 @@ Uwagi z prawdziwych gier: co przeszkadza, czego brakuje, co się podoba. Plik zb
 - **Rodzaj / obszar:** pomysł / głos
 - **Co powiedział:** „Jak gracz podchodzi do rzutu pierwszego z 3 i jego wynik jest poniżej 120, to może program by czytał: «Wymagane 24» / «Required 24». Tylko przed pierwszym rzutem.”
 - **Kontekst:** gry X01, odczyt głosowy na początku tury
-- **Status:** zaplanowany (P62-P63 w `design/plan-p62-p65.md`; decyzje autora 2026-12-16: wszystkie gry X01, czyli Mecz 1v1, Zabawa i Solo 501; każdy wynik do zamknięcia w jednej turze, 2-170 bez 159, 162, 163, 165, 166, 168, 169; komunikat po każdej turze, po „Cofnij” bez powtórki; OG składa nagrany w ElevenLabs wstęp „Wymagane...” (wersja 3) ze swoim nagraniem liczby)
+- **Status:** zrobiony (#204, #207 w #208, wdrożony 2026-12-17; P62-P63 w `design/plan-p62-p65.md`; decyzje autora 2026-12-16: wszystkie gry X01, czyli Mecz 1v1, Zabawa i Solo 501; każdy wynik do zamknięcia w jednej turze, 2-170 bez 159, 162, 163, 165, 166, 168, 169; komunikat po każdej turze, po „Cofnij” bez powtórki; OG składa nagrany w ElevenLabs wstęp „Wymagane...” (wersja 3) ze swoim nagraniem liczby)
 - **Uwagi:** dziś głos czyta tylko to, co już się stało: sumę tury, bust, wygraną (`announcementFor` w `packages/audio/src/announcement.ts`, wyzwalane zdarzeniami silnika). Zdarzenie `turn_completed` ma `remaining` gracza, który właśnie rzucał, ale nie ma informacji, kto rzuca następny i ile mu zostało, a zasada „zdarzenia audio z silnika” wymaga, żeby wiedział o tym silnik (np. nowe zdarzenie `turn_started` z `playerId` i `remaining` albo pole w istniejącym zdarzeniu). Kierunek: po odczycie sumy tury (albo busta, albo zamknięcia lega u innego gracza w Zabawie) dołożyć drugą część komunikatu „Wymagane N” dla następnego gracza, gdy jego wynik jest w zakresie. Na starcie lega komunikatu nie ma, bo wynik startowy jest powyżej 170. Do ustalenia w planie: czy po „Cofnij” komunikat ma paść ponownie; czy w Solo 501 czytać go po każdej turze (ten sam gracz). Nagrania z ElevenLabs (2026-12-16, eleven_v4, bez tagów nastroju, bo klipy liczb `scores/N.mp3` mają nastrój zależny od sumy i nie pasują): pełne zdania `required/N.mp3` dla pl-m, pl-f („Wymagane dwadzieścia cztery.”), en-m, en-f („Required twenty-four.”), po 162 na lektora, oraz trzy wersje wstępu `og/required_prefix_{1,2,3}.mp3` głosem pl-m (Adam) dla OG do wyboru; leżą w `spikes/voice/out/samples/required/` w głównej kopii roboczej (poza gitem).
 
 ### 2026-12-14: Snajper: zmiana kolejności graczy i pól w trakcie gry
