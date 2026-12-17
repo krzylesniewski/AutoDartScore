@@ -387,7 +387,10 @@ test('changes the Finisher order during the game and undoes the final attempt', 
     await expect(undo).toBeEnabled();
     await undo.click();
     await expect.poll(async () => (await order()).targets).toEqual([121, 40, 87]);
-    await expect(undo).toBeDisabled();
+    // Po cofnięciu wszystkiego „Cofnij” zostaje aktywne, a odmawia dopiero serwer.
+    await undo.click();
+    await expect(page.getByText('Nie ma czego cofnąć')).toBeVisible();
+    expect((await order()).targets).toEqual([121, 40, 87]);
     await done.click();
 
     // A ma nieudane podejście i już się zaczął, więc przesuwać można tylko B i C.
