@@ -1,4 +1,4 @@
-import type { Hit, MatchType, PracticeMode, SniperTarget } from '@autoscore/schema';
+import type { FinisherTarget, Hit, MatchType, PracticeMode, SniperTarget } from '@autoscore/schema';
 import type { ApplyResult } from './apply-result.js';
 import { applyCasualThrow, createCasualMatch, replayCasualMatch, type CasualMatchConfig, type CasualMatchState } from './casual-match.js';
 import {
@@ -11,6 +11,17 @@ import {
   type CheckoutsState,
 } from './checkouts.js';
 import { EngineError } from './errors.js';
+import {
+  applyFinisherAttempt,
+  applyFinisherReorderPlayers,
+  applyFinisherReorderTargets,
+  applyFinisherSkip,
+  createFinisher,
+  replayFinisher,
+  type FinisherConfig,
+  type FinisherState,
+  type FinisherStep,
+} from './finisher.js';
 import { applyFreeRunThrow, createFreeRun, replayFreeRun, type FreeRunConfig, type FreeRunState } from './free-run.js';
 import {
   applySniperDart,
@@ -35,6 +46,7 @@ type Solo501 = Extract<PracticeMode, 'solo_501'>;
 type FreeRun = Extract<PracticeMode, 'free_run'>;
 type Checkouts = Extract<PracticeMode, 'checkouts'>;
 type Sniper = Extract<PracticeMode, 'sniper'>;
+type Finisher = Extract<PracticeMode, 'finisher'>;
 
 export type GameConfig =
   | (X01MatchConfig & { readonly type: Match })
@@ -42,7 +54,8 @@ export type GameConfig =
   | (Solo501Config & { readonly type: Practice; readonly practiceMode: Solo501 })
   | (FreeRunConfig & { readonly type: Practice; readonly practiceMode: FreeRun })
   | (CheckoutsConfig & { readonly type: Practice; readonly practiceMode: Checkouts })
-  | (SniperConfig & { readonly type: Practice; readonly practiceMode: Sniper });
+  | (SniperConfig & { readonly type: Practice; readonly practiceMode: Sniper })
+  | (FinisherConfig & { readonly type: Practice; readonly practiceMode: Finisher });
 
 export type GameState =
   | { readonly type: Match; readonly state: X01MatchState }
@@ -50,7 +63,8 @@ export type GameState =
   | { readonly type: Practice; readonly practiceMode: Solo501; readonly state: Solo501State }
   | { readonly type: Practice; readonly practiceMode: FreeRun; readonly state: FreeRunState }
   | { readonly type: Practice; readonly practiceMode: Checkouts; readonly state: CheckoutsState }
-  | { readonly type: Practice; readonly practiceMode: Sniper; readonly state: SniperState };
+  | { readonly type: Practice; readonly practiceMode: Sniper; readonly state: SniperState }
+  | { readonly type: Practice; readonly practiceMode: Finisher; readonly state: FinisherState };
 
 function wrongMode(message: string): EngineError {
   return new EngineError('wrong_mode', message);
@@ -72,6 +86,8 @@ export function createGame(config: GameConfig): GameState {
           return { type: config.type, practiceMode: config.practiceMode, state: createCheckouts(config) };
         case 'sniper':
           return { type: config.type, practiceMode: config.practiceMode, state: createSniper(config) };
+        case 'finisher':
+          return { type: config.type, practiceMode: config.practiceMode, state: createFinisher(config) };
       }
   }
 }
@@ -100,6 +116,8 @@ export function applyGameThrow(game: GameState, hit: Hit): ApplyResult<GameState
           throw wrongMode('Checkout practice takes attempts, not throws');
         case 'sniper':
           throw wrongMode('Sniper practice takes hit or miss darts, not throws');
+        case 'finisher':
+          throw wrongMode('Finisher practice takes attempts, not throws');
       }
   }
 }
@@ -152,16 +170,56 @@ export function applyGameSniperReorderTargets(game: GameState, targets: readonly
   return { state: { ...game, state }, events };
 }
 
+export function applyGameFinisherAttempt(game: GameState, success: boolean): ApplyResult<GameState> {
+  if (game.type !== 'practice' || game.practiceMode !== 'finisher') {
+    throw wrongMode('Only finisher practice takes finisher attempts');
+  }
+  const { state, events } = applyFinisherAttempt(game.state, success);
+  return { state: { ...game, state }, events };
+}
+
+export function applyGameFinisherSkip(game: GameState): ApplyResult<GameState> {
+  if (game.type !== 'practice' || game.practiceMode !== 'finisher') {
+    throw wrongMode('Only finisher practice takes finisher skips');
+  }
+  const { state, events } = applyFinisherSkip(game.state);
+  return { state: { ...game, state }, events };
+}
+
+export function applyGameFinisherReorderPlayers(game: GameState, playerIds: readonly string[]): ApplyResult<GameState> {
+  if (game.type !== 'practice' || game.practiceMode !== 'finisher') {
+    throw wrongMode('Only finisher practice takes a finisher player order');
+  }
+  const { state, events } = applyFinisherReorderPlayers(game.state, playerIds);
+  return { state: { ...game, state }, events };
+}
+
+export function applyGameFinisherReorderTargets(game: GameState, targets: readonly FinisherTarget[]): ApplyResult<GameState> {
+  if (game.type !== 'practice' || game.practiceMode !== 'finisher') {
+    throw wrongMode('Only finisher practice takes a checkout order');
+  }
+  const { state, events } = applyFinisherReorderTargets(game.state, targets);
+  return { state: { ...game, state }, events };
+}
+
 // Trening checkoutów odtwarza się z prób i pominięć, Snajper z rzutek (trafienie albo pudło), pominięć pól i zmian
-// kolejności, każdy inny tryb z trafień.
+// kolejności, Finisher z prób, pominięć i zmian kolejności, każdy inny tryb z trafień.
 export function replayGame(
   config: GameConfig,
   hits: readonly Hit[],
   checkoutSteps: readonly CheckoutStep[] = [],
   sniperSteps: readonly SniperStep[] = [],
+  finisherSteps: readonly FinisherStep[] = [],
 ): ApplyResult<GameState> {
   const checkouts = config.type === 'practice' && config.practiceMode === 'checkouts';
   const sniper = config.type === 'practice' && config.practiceMode === 'sniper';
+  const finisher = config.type === 'practice' && config.practiceMode === 'finisher';
+  if (finisher && hits.length > 0) {
+    throw wrongMode('Finisher practice takes attempts, not throws');
+  }
+  if (!finisher && finisherSteps.length > 0) {
+    throw wrongMode('Only finisher practice takes finisher steps');
+  }
   if (sniper && hits.length > 0) {
     throw wrongMode('Sniper practice takes hit or miss darts, not throws');
   }
@@ -201,6 +259,10 @@ export function replayGame(
           const { state, events } = replaySniper(config, sniperSteps);
           return { state: { type: config.type, practiceMode: config.practiceMode, state }, events };
         }
+        case 'finisher': {
+          const { state, events } = replayFinisher(config, finisherSteps);
+          return { state: { type: config.type, practiceMode: config.practiceMode, state }, events };
+        }
       }
   }
 }
@@ -215,6 +277,7 @@ export function isGameFinished(game: GameState): boolean {
       switch (game.practiceMode) {
         case 'solo_501':
         case 'sniper':
+        case 'finisher':
           return game.state.finished;
         case 'free_run':
         case 'checkouts':
@@ -235,6 +298,7 @@ export function countsToStats(config: GameConfig): boolean {
         case 'free_run':
         case 'checkouts':
         case 'sniper':
+        case 'finisher':
           return false;
       }
   }
@@ -257,6 +321,7 @@ export function currentRound(game: GameState): number | null {
         case 'free_run':
         case 'checkouts':
         case 'sniper':
+        case 'finisher':
           return null;
       }
   }
@@ -275,12 +340,13 @@ export function dartsInCurrentLeg(game: GameState): number {
           return game.state.dartsThrown;
         case 'checkouts':
         case 'sniper':
+        case 'finisher':
           return 0;
       }
   }
 }
 
-// Rzutki otwartej tury. Trening checkoutów nie ma rzutek, a Snajper zna tylko trafienie albo pudło.
+// Rzutki otwartej tury. Trening checkoutów i Finisher nie mają rzutek, a Snajper zna tylko trafienie albo pudło.
 export function openTurnDarts(game: GameState): readonly Hit[] {
   switch (game.type) {
     case 'match':
@@ -293,6 +359,7 @@ export function openTurnDarts(game: GameState): readonly Hit[] {
           return game.state.currentDarts;
         case 'checkouts':
         case 'sniper':
+        case 'finisher':
           return [];
       }
   }

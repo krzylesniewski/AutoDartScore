@@ -1,4 +1,12 @@
-import type { Bust, DomainEvent, LegWon, PlayerFinished, TurnCompleted, TurnStarted } from '@autoscore/schema';
+import {
+  isThreeDartCheckout,
+  type Bust,
+  type DomainEvent,
+  type LegWon,
+  type PlayerFinished,
+  type TurnCompleted,
+  type TurnStarted,
+} from '@autoscore/schema';
 import { describe, expect, it, vi } from 'vitest';
 import {
   announcementFor,
@@ -178,6 +186,10 @@ describe('required-speech', () => {
     for (const score of EXCLUDED) {
       expect(scores).not.toContain(score);
     }
+  });
+
+  it('lists the same scores as the Finisher targets', () => {
+    expect(requiredScores()).toEqual(Array.from({ length: 201 }, (_, score) => score).filter(isThreeDartCheckout));
   });
 
   it('accepts exactly the listed scores', () => {

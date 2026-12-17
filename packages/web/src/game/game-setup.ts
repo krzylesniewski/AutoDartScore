@@ -1,7 +1,9 @@
 import {
+  MAX_FINISHER_PLAYERS,
   MAX_SNIPER_PLAYERS,
   type BestOf,
   type CheckoutRange,
+  type FinisherTarget,
   type MatchType,
   type PracticeMode,
   type SniperTarget,
@@ -9,7 +11,7 @@ import {
 } from '@autoscore/schema';
 import { moveItem } from './move-item';
 
-// Stan formularza nowej gry. Gracze i pola Snajpera w kolejności gry. Wybór dopisuje na koniec, a strzałki przestawiają.
+// Stan formularza nowej gry. Gracze, pola Snajpera i zakończenia Finishera w kolejności gry. Wybór dopisuje na koniec, a strzałki przestawiają.
 export interface GameSetup {
   readonly type: MatchType;
   readonly playerIds: readonly string[];
@@ -18,6 +20,7 @@ export interface GameSetup {
   readonly practiceMode: PracticeMode;
   readonly checkoutRange: CheckoutRange;
   readonly sniperTargets: readonly SniperTarget[];
+  readonly finisherTargets: readonly FinisherTarget[];
 }
 
 export const INITIAL_SETUP: GameSetup = {
@@ -28,6 +31,7 @@ export const INITIAL_SETUP: GameSetup = {
   practiceMode: 'free_run',
   checkoutRange: '2-50',
   sniperTargets: [],
+  finisherTargets: [],
 };
 
 export const PLAYER_COUNT: Record<MatchType, { readonly min: number; readonly max: number }> = {
@@ -36,10 +40,14 @@ export const PLAYER_COUNT: Record<MatchType, { readonly min: number; readonly ma
   practice: { min: 1, max: 1 },
 };
 
-// Snajper to jedyny trening dla kilku graczy.
+// Snajper i Finisher to treningi dla kilku graczy, z listą celów i ustawianą kolejnością rzucania.
+export function isTargetPractice(setup: Pick<GameSetup, 'type' | 'practiceMode'>): boolean {
+  return setup.type === 'practice' && (setup.practiceMode === 'sniper' || setup.practiceMode === 'finisher');
+}
+
 export function playerLimit(setup: Pick<GameSetup, 'type' | 'practiceMode'>): { min: number; max: number } {
-  if (setup.type === 'practice' && setup.practiceMode === 'sniper') {
-    return { min: 1, max: MAX_SNIPER_PLAYERS };
+  if (isTargetPractice(setup)) {
+    return { min: 1, max: setup.practiceMode === 'finisher' ? MAX_FINISHER_PLAYERS : MAX_SNIPER_PLAYERS };
   }
   return PLAYER_COUNT[setup.type];
 }
@@ -81,13 +89,16 @@ export function createRequest(setup: GameSetup): unknown {
   if (setup.type === 'casual') {
     return { type: setup.type, playerIds, startingScore: setup.startingScore };
   }
-  // Serwer odrzuca przedział i pola w innych trybach treningu.
+  // Serwer odrzuca przedział, pola i zakończenia w innych trybach treningu.
   if (setup.practiceMode === 'checkouts') {
     return { type: setup.type, playerIds, practiceMode: setup.practiceMode, checkoutRange: setup.checkoutRange };
   }
-  // Mniej niż 2 pola też idą do walidacji, żeby schemat zablokował Start.
+  // Mniej niż 2 cele też idą do walidacji, żeby schemat zablokował Start.
   if (setup.practiceMode === 'sniper') {
     return { type: setup.type, playerIds, practiceMode: setup.practiceMode, sniperTargets: [...setup.sniperTargets] };
+  }
+  if (setup.practiceMode === 'finisher') {
+    return { type: setup.type, playerIds, practiceMode: setup.practiceMode, finisherTargets: [...setup.finisherTargets] };
   }
   return { type: setup.type, playerIds, practiceMode: setup.practiceMode };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkoutHistory, checkoutPractice, checkoutSession, player, snapshot } from '../test/snapshots';
+import { checkoutHistory, checkoutPractice, checkoutSession, finisherPractice, finisherSession, player, snapshot } from '../test/snapshots';
 import { unfinishedRow } from './unfinished-row';
 
 describe('unfinishedRow', () => {
@@ -99,5 +99,15 @@ describe('unfinishedRow Snajper', () => {
       },
     });
     expect(unfinishedRow(game)).toEqual({ title: 'Trening: Snajper', detail: 'Pole 2 z 4 · rzuca Kasia', state: 'D6' });
+  });
+});
+
+describe('unfinishedRow Finisher', () => {
+  it('gives the checkout number, the thrower and the checkout', () => {
+    const game = finisherPractice(finisherSession({ targets: [40, 121, 87, 170], targetIndex: 1 }), {
+      currentPlayerId: 'p2',
+      players: [player('p1', 'Anna'), player('p2', 'Kasia')],
+    });
+    expect(unfinishedRow(game)).toEqual({ title: 'Trening: Finisher', detail: 'Zakończenie 2 z 4 · rzuca Kasia', state: '121' });
   });
 });

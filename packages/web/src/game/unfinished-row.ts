@@ -11,8 +11,22 @@ export interface UnfinishedRow {
 
 type Game = Pick<
   MatchListItem,
-  'type' | 'practiceMode' | 'startingScore' | 'legsToWin' | 'legIndex' | 'players' | 'freeRun' | 'checkouts' | 'sniper' | 'currentPlayerId'
+  | 'type'
+  | 'practiceMode'
+  | 'startingScore'
+  | 'legsToWin'
+  | 'legIndex'
+  | 'players'
+  | 'freeRun'
+  | 'checkouts'
+  | 'sniper'
+  | 'finisher'
+  | 'currentPlayerId'
 >;
+
+function throwerName(game: Game): string {
+  return game.players.find((player) => player.id === game.currentPlayerId)?.name ?? '';
+}
 
 // Teksty wiersza na liście gier do dokończenia.
 export function unfinishedRow(game: Game): UnfinishedRow {
@@ -41,11 +55,18 @@ export function unfinishedRow(game: Game): UnfinishedRow {
   if (game.practiceMode === 'sniper' && game.sniper) {
     const { targets, targetIndex } = game.sniper;
     const target = targets[targetIndex];
-    const thrower = game.players.find((player) => player.id === game.currentPlayerId)?.name ?? '';
     return {
       title: pl.practiceTitle(pl.sniper),
-      detail: pl.sniperUnfinishedDetail(targetIndex + 1, targets.length, thrower),
+      detail: pl.sniperUnfinishedDetail(targetIndex + 1, targets.length, throwerName(game)),
       state: target ? sniperTargetLabel(target) : '',
+    };
+  }
+  if (game.practiceMode === 'finisher' && game.finisher) {
+    const { targets, targetIndex } = game.finisher;
+    return {
+      title: pl.practiceTitle(pl.finisher),
+      detail: pl.finisherUnfinishedDetail(targetIndex + 1, targets.length, throwerName(game)),
+      state: String(targets[targetIndex] ?? ''),
     };
   }
   const name = first?.name ?? '';

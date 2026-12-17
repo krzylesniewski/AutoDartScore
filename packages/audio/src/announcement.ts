@@ -1,4 +1,5 @@
 import type { AchievementKind, DomainEvent } from '@autoscore/schema';
+import { FINISHER_CLOSED_CLIP, FINISHER_FAILED_CLIPS } from './finisher-speech.js';
 import { announcerTexts, DEFAULT_ANNOUNCER_LANGUAGE, spokenTotal, type AnnouncerLanguage } from './language.js';
 import type { AnnouncerTexts } from './pl.js';
 import { isRequiredScore, REQUIRED_PREFIX_CLIP, requiredClip, requiredText } from './required-speech.js';
@@ -22,7 +23,10 @@ export interface Announcement {
     | 'sniper_hit'
     | 'sniper_finished'
     | 'checkout_triple_miss'
-    | 'required';
+    | 'required'
+    | 'finisher_failed'
+    | 'finisher_closed'
+    | 'finisher_finished';
   readonly parts: readonly [AnnouncementPart, ...AnnouncementPart[]];
 }
 
@@ -119,17 +123,37 @@ export interface AnnouncementOptions {
   readonly zeroComments?: boolean;
   // Język tekstów komunikatu. Ścieżki nagrań są te same w każdym języku. Domyślnie polski.
   readonly language?: AnnouncerLanguage;
-  // false oznacza głos bez nagrań, które mają tylko głosy ElevenLabs: Snajpera i potrójnego pudła w treningu checkoutów.
-  // Wtedy te komunikaty, z liczbą rzutek w Snajperze, czyta syntezator. Domyślnie true.
+  // false oznacza głos bez nagrań, które mają tylko głosy ElevenLabs: Snajpera, Finishera i potrójnego pudła w treningu
+  // checkoutów. Wtedy te komunikaty, z liczbą rzutek w Snajperze i podejść w Finisherze, czyta syntezator.
+  // Wymagany wynik w Finisherze zależy tylko od requiredSentenceClips. Domyślnie true.
   readonly sniperClips?: boolean;
   // true oznacza głos z nagraniami całych zdań „Wymagane N”. false oznacza głos, który łączy wstęp z nagraniem liczby.
   // Domyślnie true.
   readonly requiredSentenceClips?: boolean;
 }
 
-type SniperKind = Extract<Announcement['kind'], `sniper_${string}`>;
+interface EventParts {
+  readonly kind: Announcement['kind'];
+  readonly parts: readonly AnnouncementPart[];
+}
 
-function sniperParts(event: DomainEvent, language: AnnouncerLanguage): { kind: SniperKind; parts: AnnouncementPart[] } | null {
+// Części zdarzeń w kolejności paczki. Rodzaj komunikatu to rodzaj pierwszej części.
+function joinEventParts(events: readonly DomainEvent[], partsOf: (event: DomainEvent) => EventParts | null): Announcement | null {
+  const mapped = events.map(partsOf).filter((entry) => entry !== null);
+  const [first, ...rest] = mapped.flatMap((entry) => entry.parts);
+  return mapped[0] && first ? { kind: mapped[0].kind, parts: [first, ...rest] } : null;
+}
+
+// spokenNumber i spokenNumberEn kończą się na 180, więc większą liczbę rzutek albo podejść czytamy cyframi.
+function countPart(count: number, language: AnnouncerLanguage): AnnouncementPart {
+  return count <= MAX_TURN_TOTAL ? { text: spokenTotal(count, language), clip: scoreClip(count) } : { text: String(count), clip: null };
+}
+
+function withoutClip(part: AnnouncementPart): AnnouncementPart {
+  return { text: part.text, clip: null };
+}
+
+function sniperParts(event: DomainEvent, language: AnnouncerLanguage): EventParts | null {
   const texts = announcerTexts(language);
   switch (event.type) {
     case 'sniper_missed':
@@ -149,14 +173,8 @@ function sniperParts(event: DomainEvent, language: AnnouncerLanguage): { kind: S
         kind: 'sniper_miss',
         parts: [{ text: texts.sniperMiss, clip: event.darts % 2 === 1 ? SNIPER_MISS_CLIPS[0] : SNIPER_MISS_CLIPS[1] }],
       };
-    case 'sniper_hit': {
-      // spokenNumber i spokenNumberEn kończą się na 180, więc dłuższe pole czytamy cyframi.
-      const count =
-        event.darts <= MAX_TURN_TOTAL
-          ? { text: spokenTotal(event.darts, language), clip: scoreClip(event.darts) }
-          : { text: String(event.darts), clip: null };
-      return { kind: 'sniper_hit', parts: [{ text: texts.sniperHit, clip: SNIPER_HIT_CLIP }, count] };
-    }
+    case 'sniper_hit':
+      return { kind: 'sniper_hit', parts: [{ text: texts.sniperHit, clip: SNIPER_HIT_CLIP }, countPart(event.darts, language)] };
     case 'sniper_target_started':
       // Pierwsze pole gracze właśnie wybrali w kreatorze, więc go nie zapowiadamy.
       if (event.targetIndex === 0) {
@@ -188,17 +206,55 @@ const SNIPER_EVENT_TYPES: readonly DomainEvent['type'][] = [
 
 // Jedna część na zdarzenie w kolejności paczki. Pominięcie pola jest ciche. Bez losowania, więc wynik jest powtarzalny.
 function sniperAnnouncement(events: readonly DomainEvent[], language: AnnouncerLanguage, clips: boolean): Announcement | null {
-  let kind: SniperKind | null = null;
-  const parts: AnnouncementPart[] = [];
-  for (const event of events) {
+  return joinEventParts(events, (event) => {
     const mapped = sniperParts(event, language);
-    if (mapped) {
-      kind ??= mapped.kind;
-      parts.push(...mapped.parts.map((part) => (clips ? part : { text: part.text, clip: null })));
-    }
+    return mapped && !clips ? { kind: mapped.kind, parts: mapped.parts.map(withoutClip) } : mapped;
+  });
+}
+
+// Zapowiedź wymaganego wyniku w X01 i w Finisherze.
+function requiredScoreParts(score: number, language: AnnouncerLanguage, sentenceClips: boolean): AnnouncementPart[] {
+  const texts = announcerTexts(language);
+  if (sentenceClips) {
+    return [{ text: requiredText(score, texts, (value) => spokenTotal(value, language)), clip: requiredClip(score) }];
   }
-  const [first, ...rest] = parts;
-  return kind && first ? { kind, parts: [first, ...rest] } : null;
+  return [
+    { text: texts.required, clip: REQUIRED_PREFIX_CLIP },
+    { text: spokenTotal(score, language), clip: scoreClip(score) },
+  ];
+}
+
+const FINISHER_EVENT_TYPES: readonly DomainEvent['type'][] = [
+  'finisher_target_started',
+  'finisher_failed',
+  'finisher_closed',
+  'finisher_skipped',
+  'finisher_finished',
+];
+
+// clips dotyczy tylko nagrań, których nie ma oryginalny głos. Wymagany wynik ma nagrania w każdym głosie.
+function finisherParts(event: DomainEvent, language: AnnouncerLanguage, clips: boolean, sentenceClips: boolean): EventParts | null {
+  const texts = announcerTexts(language);
+  const voiced = (part: AnnouncementPart) => (clips ? part : withoutClip(part));
+  switch (event.type) {
+    case 'finisher_target_started':
+      // Pierwsze zakończenie gracze właśnie wybrali w kreatorze, więc go nie zapowiadamy.
+      return event.targetIndex === 0 ? null : { kind: 'required', parts: requiredScoreParts(event.target, language, sentenceClips) };
+    case 'finisher_failed': {
+      const clip = event.attempts % 2 === 1 ? FINISHER_FAILED_CLIPS[0] : FINISHER_FAILED_CLIPS[1];
+      return { kind: 'finisher_failed', parts: [voiced({ text: texts.finisherFailed, clip })] };
+    }
+    case 'finisher_closed':
+      // Bez nagrania „Zamknięte” liczbę też czyta syntezator, żeby jedno zdanie nie miało dwóch głosów.
+      return {
+        kind: 'finisher_closed',
+        parts: [voiced({ text: texts.finisherClosed, clip: FINISHER_CLOSED_CLIP }), voiced(countPart(event.attempts, language))],
+      };
+    case 'finisher_finished':
+      return { kind: 'finisher_finished', parts: [voiced({ text: texts.sniperGameOver, clip: SNIPER_GAME_OVER_CLIP })] };
+    default:
+      return null;
+  }
 }
 
 // Wynik następnego gracza, gdy da się go zamknąć w jednej turze. Pusta lista oznacza, że nie ma czego zapowiadać.
@@ -207,15 +263,7 @@ function requiredParts(events: readonly DomainEvent[], language: AnnouncerLangua
   if (!started || !isRequiredScore(started.remaining)) {
     return [];
   }
-  const { remaining } = started;
-  const texts = announcerTexts(language);
-  if (sentenceClips) {
-    return [{ text: requiredText(remaining, texts, (value) => spokenTotal(value, language)), clip: requiredClip(remaining) }];
-  }
-  return [
-    { text: texts.required, clip: REQUIRED_PREFIX_CLIP },
-    { text: spokenTotal(remaining, language), clip: scoreClip(remaining) },
-  ];
+  return requiredScoreParts(started.remaining, language, sentenceClips);
 }
 
 // Jedna rzutka daje najwyżej jeden komunikat. Zwycięzca i game shot zastępują sumę tury, którą zamknęli.
@@ -223,7 +271,7 @@ function requiredParts(events: readonly DomainEvent[], language: AnnouncerLangua
 // Nagrania osiągnięć nie mają imienia, więc dwa longest_leg z jednego lega dają jedną część.
 // Na samym końcu idzie wynik wymagany od następnego gracza. Bez głównego odczytu jest jedyną treścią komunikatu.
 // random zwraca liczbę z [0, 1) i wybiera wariant nagrania.
-// Paczka ze zdarzeniem Snajpera daje komunikat tylko ze zdarzeń Snajpera, bez komentarzy i osiągnięć.
+// Paczka ze zdarzeniem Snajpera albo Finishera daje komunikat tylko ze zdarzeń tej gry, bez komentarzy, osiągnięć i losowania.
 // Potrójne pudło w treningu checkoutów to jedna część z wylosowanym nagraniem.
 export function announcementFor(
   events: readonly DomainEvent[],
@@ -235,13 +283,17 @@ export function announcementFor(
   if (events.some((event) => SNIPER_EVENT_TYPES.includes(event.type))) {
     return sniperAnnouncement(events, language, options.sniperClips ?? true);
   }
+  const requiredSentenceClips = options.requiredSentenceClips ?? true;
+  if (events.some((event) => FINISHER_EVENT_TYPES.includes(event.type))) {
+    return joinEventParts(events, (event) => finisherParts(event, language, options.sniperClips ?? true, requiredSentenceClips));
+  }
   const texts = announcerTexts(language);
   if (events.some((event) => event.type === 'checkout_triple_miss')) {
     const clip = options.sniperClips === false ? null : pick(CHECKOUT_TRIPLE_MISS_CLIPS, random);
     return { kind: 'checkout_triple_miss', parts: [{ text: texts.checkoutTripleMiss, clip }] };
   }
   const main = mainPart(events, random, language);
-  const required = requiredParts(events, language, options.requiredSentenceClips ?? true);
+  const required = requiredParts(events, language, requiredSentenceClips);
   if (!main) {
     const [first, ...rest] = required;
     return first ? { kind: 'required', parts: [first, ...rest] } : null;

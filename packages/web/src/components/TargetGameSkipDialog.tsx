@@ -3,18 +3,18 @@ import { pl } from '../i18n/pl';
 import { Dialog } from './Dialog';
 import { BustIcon } from './icons';
 
-export interface SniperSkipDialogProps {
-  targetLabel: string;
-  playerName: string;
-  misses: number;
+export interface TargetGameSkipDialogProps {
+  title: string;
+  text: string;
+  confirmLabel: string;
   onConfirm(): void;
   onCancel(): void;
 }
 
-export function SniperSkipDialog({ targetLabel, playerName, misses, onConfirm, onCancel }: SniperSkipDialogProps) {
+export function TargetGameSkipDialog({ title, text, confirmLabel, onConfirm, onCancel }: TargetGameSkipDialogProps) {
   const titleId = useId();
   const textId = useId();
-  // Fokus na „Anuluj”, żeby przypadkowy Enter nie pominął pola.
+  // Fokus na „Anuluj”, żeby przypadkowy Enter nie pominął celu.
   const cancelRef = useRef<HTMLButtonElement>(null);
 
   function confirm(event: FormEvent): void {
@@ -34,14 +34,14 @@ export function SniperSkipDialog({ targetLabel, playerName, misses, onConfirm, o
         >
           <BustIcon />
         </span>
-        {pl.sniperSkipTitle(targetLabel)}
+        {title}
       </h2>
       <p id={textId} className="relative text-[17px] leading-snug text-(--color-text-sub)">
-        {pl.sniperSkipText(playerName, misses)}
+        {text}
       </p>
       <form onSubmit={confirm} className="relative mt-1.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <button type="submit" className="sc-btn sc-btn--primary h-15 rounded-(--radius-button) text-[26px]">
-          {pl.sniperSkipConfirm}
+          {confirmLabel}
         </button>
         <button ref={cancelRef} type="button" onClick={onCancel} className="sc-btn h-15 text-[24px] font-bold">
           {pl.cancel}

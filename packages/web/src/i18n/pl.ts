@@ -15,6 +15,14 @@ function darts(count: number): string {
   return `${count} ${plural(count, 'rzutka', 'rzutki', 'rzutek')}`;
 }
 
+function attempts(count: number): string {
+  return `${count} ${plural(count, 'podejście', 'podejścia', 'podejść')}`;
+}
+
+function checkoutTargets(count: number): string {
+  return `${count} ${plural(count, 'zakończenie', 'zakończenia', 'zakończeń')}`;
+}
+
 function lotki(count: number): string {
   return `${count} ${plural(count, 'lotka', 'lotki', 'lotek')}`;
 }
@@ -76,6 +84,7 @@ export const pl = {
   solo501: 'Solo 501',
   checkoutPractice: 'Końcówki',
   sniper: 'Snajper',
+  finisher: 'Finisher',
   players: 'Gracze',
   noPlayers: 'Brak graczy. Dodaj pierwszego.',
   newPlayer: '+ Nowy gracz',
@@ -140,28 +149,47 @@ export const pl = {
   rulesCheckouts: 'Po pudle ta sama końcówka, nowa po trafieniu albo pominięciu',
   summaryRange: 'Przedział',
   summaryTargets: 'Pola',
-  noSniperTargets: 'Nie wybrano pól',
-  rulesSniper: 'Do trafienia, bez limitu rzutek, pole można pominąć (✗)',
-  sniperTargets: 'Pola do trafienia',
-  sniperTargetsCount: (count: number, max: number) => `${count} z ${max}`,
-  sniperIntro: 'Wybierz 2–6 pól. Każdy gracz rzuca w pole, aż trafi. Wygrywa ten, kto potrzebował najmniej rzutek.',
-  sniperDraw: 'Losuj',
-  sniperClear: 'Wyczyść',
-  sniperRemoveTarget: (label: string) => `Usuń pole ${label}`,
-  sniperEmptyPlace: 'wolne miejsce',
-  sniperPlayerCountHint: 'Wybierz od 1 do 4 graczy.',
-  sniperOrderHint: ' Kolejność rzucania w każdym polu to kolejność na liście w podsumowaniu. Zmienisz ją strzałkami.',
-  sniperSetupMoveFieldLeft: (label: string) => `Przesuń ${label} w lewo`,
-  sniperSetupMoveFieldRight: (label: string) => `Przesuń ${label} w prawo`,
-  sniperSetupThrowOrder: 'Kolejność rzucania',
+  // Wspólne teksty kreatora Snajpera i Finishera.
+  targetsCount: (count: number, max: number) => `${count} z ${max}`,
+  targetsDraw: 'Losuj',
+  targetsClear: 'Wyczyść',
+  targetsEmptyPlace: 'wolne miejsce',
+  targetPracticePlayerCountHint: 'Wybierz od 1 do 6 graczy.',
+  targetPracticePlayerCount: (count: number) => `${count} ${plural(count, 'gracz', 'graczy', 'graczy')}`,
+  targetPracticeThrowOrder: 'Kolejność rzucania',
   // Imienia nie da się odmienić w kodzie, więc nazwa ma postać „czasownik: imię”.
   sniperSetupMovePlayerUp: (name: string) => `Przesuń w górę: ${name}`,
   sniperSetupMovePlayerDown: (name: string) => `Przesuń w dół: ${name}`,
+  noSniperTargets: 'Nie wybrano pól',
+  rulesSniper: 'Do trafienia, bez limitu rzutek, pole można pominąć (✗)',
+  sniperTargets: 'Pola do trafienia',
+  sniperIntro: 'Wybierz 2–6 pól. Każdy gracz rzuca w pole, aż trafi. Wygrywa ten, kto potrzebował najmniej rzutek.',
+  sniperRemoveTarget: (label: string) => `Usuń pole ${label}`,
+  sniperOrderHint: ' Kolejność rzucania w każdym polu to kolejność na liście w podsumowaniu. Zmienisz ją strzałkami.',
+  sniperSetupMoveFieldLeft: (label: string) => `Przesuń ${label} w lewo`,
+  sniperSetupMoveFieldRight: (label: string) => `Przesuń ${label} w prawo`,
   sniperFieldCount: (count: number) => `${count} ${plural(count, 'pole', 'pola', 'pól')}`,
-  sniperPlayerCount: (count: number) => `${count} ${plural(count, 'gracz', 'graczy', 'graczy')}`,
   sniperPickMore: (missing: number) => `Wybierz jeszcze ${missing} ${plural(missing, 'pole', 'pola', 'pól')}`,
   sniperNoDartLimit: 'bez limitu rzutek',
   sniperSkipAllowed: 'pole można pominąć (✗)',
+  noFinisherTargets: 'Nie wybrano zakończeń',
+  rulesFinisher: 'Do zamknięcia (double-out), bez limitu podejść, zakończenie można pominąć (✗)',
+  finisherIntro: 'Wybierz 2–6 zakończeń. Każdy gracz próbuje, aż zamknie. Wygrywa ten, kto potrzebował najmniej podejść.',
+  finisherRemoveTarget: (label: string) => `Usuń zakończenie ${label}`,
+  finisherMoveTargetLeft: (label: string) => `Przesuń ${label} w lewo`,
+  finisherMoveTargetRight: (label: string) => `Przesuń ${label} w prawo`,
+  finisherTargetField: 'Zakończenie (2–170)',
+  finisherAdd: 'Dodaj',
+  finisherOutOfRange: 'Podaj liczbę od 2 do 170.',
+  finisherImpossible: (score: number) => `${score} nie da się zamknąć trzema rzutkami.`,
+  finisherDuplicate: (score: number) => `${score} jest już na liście.`,
+  finisherDrawRange: 'Zakres losowania',
+  finisherDrawRanges: { '2-50': '2–50', '51-100': '51–100', '101-170': '101–170', all: 'Wszystkie' },
+  finisherOrderHint: ' Kolejność rzucania w każdym zakończeniu to kolejność na liście w podsumowaniu. Zmienisz ją strzałkami.',
+  finisherTargetCount: checkoutTargets,
+  finisherPickMore: (missing: number) => `Wybierz jeszcze ${checkoutTargets(missing)}`,
+  finisherNoAttemptLimit: 'bez limitu podejść',
+  finisherSkipAllowed: 'zakończenie można pominąć (✗)',
   sniperDartFailed: 'Nie udało się zapisać rzutki',
   sniperSkipFailed: 'Nie udało się pominąć pola',
   sniperOrderFailed: 'Nie udało się zmienić kolejności',
@@ -232,6 +260,50 @@ export const pl = {
   sniperRematchFailed: 'Nie udało się utworzyć nowej gry',
   sniperTieBadge: 'Ex aequo',
   sniperUnfinishedDetail: (number: number, total: number, name: string) => `Pole ${number} z ${total} · rzuca ${name}`,
+  finisherAttemptFailed: 'Nie udało się zapisać podejścia',
+  finisherSkipFailed: 'Nie udało się pominąć zakończenia',
+  finisherReorderUnavailable: 'Nie ma czego przesunąć. Gracze i zakończenia, które już się zaczęły, zostają na miejscu.',
+  finisherReorderHint: '„Nie udało się” i „Udało się” są wyłączone do „Gotowe”.',
+  finisherTargets: 'Zakończenia',
+  finisherQueueTitle: (label: string) => `Zakończenie ${label} · kolejka`,
+  finisherQueueClosed: (label: string) => `zamknięte ${label}`,
+  finisherQueueThrowing: (failed: number) => `rzuca · ${attempts(failed)}, bez zamknięcia`,
+  finisherTotalsTitle: 'Suma podejść',
+  // Etykieta to sama liczba, więc bez dwukropka zlewałaby się z liczbą podejść.
+  finisherTotalLabel: (label: string) => `${label}:`,
+  finisherTargetNumber: (number: number, total: number) => `Zakończenie ${number} z ${total}`,
+  finisherUntilClosed: (label: string) => `Próbuje, aż zamknie ${label}.`,
+  finisherNextTarget: (label: string) => `Następne zakończenie: ${label}.`,
+  finisherTargetAttempts: 'Podejścia do tego zakończenia',
+  finisherAttemptRowTitle: (label: string, failed: number) =>
+    `Podejścia do zakończenia ${label} · ${failed} ${plural(failed, 'nieudane', 'nieudane', 'nieudanych')}`,
+  finisherHiddenAttempts: (count: number) =>
+    `${count} ${plural(count, 'wcześniejsze nieudane podejście', 'wcześniejsze nieudane podejścia', 'wcześniejszych nieudanych podejść')}`,
+  finisherFailedAttempt: (attempt: number) => `podejście ${attempt}: nieudane`,
+  finisherNextAttempt: (attempt: number) => `podejście ${attempt}: następne`,
+  finisherSuccess: (label: string) => `Udało się ${label}`,
+  finisherSkip: 'Pomiń zakończenie (✗)',
+  finisherSkipTitle: (label: string) => `Pominąć zakończenie ${label}?`,
+  finisherSkipText: (name: string, failed: number) =>
+    `${name} pomija to zakończenie. W tabeli dostanie ono ✗ z liczbą nieudanych podejść (${failed}).`,
+  finisherSkipConfirm: 'Pomiń zakończenie',
+  finisherEndLabel: 'Finisher · koniec gry',
+  finisherSoloTitle: (name: string, count: number) => `${name}: ${attempts(count)}`,
+  finisherAllClosedSentence: (count: number, targets: number) => `${attempts(count)} na ${checkoutTargets(targets)}.`,
+  finisherTieSentence: (count: number, targets: number) =>
+    `Po ${attempts(count)} na ${checkoutTargets(targets)}. Remis: wspólne 1. miejsce.`,
+  finisherPartlyClosedSentence: (closed: number, targets: number, count: number) =>
+    `Zamknięte ${closed} z ${targets} zakończeń · ${attempts(count)}.`,
+  finisherBestInTarget: 'najmniej podejść do zakończenia',
+  finisherLegend:
+    'Ramka = najmniej podejść do danego zakończenia. ✗ = zakończenie pominięte (w nawiasie nieudane podejścia przed pominięciem). Gracz z ✗ jest za wszystkimi z kompletem zamknięć.',
+  finisherFastest: 'Najszybciej zamknięte',
+  finisherFastestValue: (name: string, label: string, count: number) => `${name} · ${label} · ${attempts(count)}`,
+  finisherHardest: 'Najtrudniejsze zakończenie',
+  finisherHardestValue: (label: string, average: string) => `${label} · średnio ${average} podejścia`,
+  finisherTotalAttempts: 'Razem podejść',
+  finisherRematch: 'Jeszcze raz: te same zakończenia',
+  finisherUnfinishedDetail: (number: number, total: number, name: string) => `Zakończenie ${number} z ${total} · rzuca ${name}`,
   startsByDraw: 'Losowanie przy starcie',
   startGame: 'Start gry',
   startBar: 'Rozpoczęcie gry',

@@ -168,11 +168,11 @@ test('plays a Snajper game with misses, hits, a skip, Cofnij and Jeszcze raz', a
   }
 });
 
-test('keeps the Snajper screens in the viewport with 4 players, 6 fields and 30 misses', async ({ page, context, request }) => {
+test('keeps the Snajper screens in the viewport with 6 players, 6 fields and 30 misses', async ({ page, context, request }) => {
   const token = await loginByApi(request);
   await useToken(context, token);
   const players = await Promise.all(
-    ['Ala', 'Bartek', 'Celina', 'Damian'].map((name) => createPlayerByApi(request, token, uniqueName(name))),
+    ['Ala', 'Bartek', 'Celina', 'Damian', 'Ewa', 'Filip'].map((name) => createPlayerByApi(request, token, uniqueName(name))),
   );
   const targets = [D20, D6, D11, T19, OUTER_BULL, BULL];
   const game = await createSniperByApi(
@@ -490,11 +490,11 @@ test('changes the Snajper player and field order during the game with Zmień kol
   }
 });
 
-test('keeps the Snajper edit mode in the viewport with 4 players and 6 fields', async ({ page, context, request }) => {
+test('keeps the Snajper edit mode in the viewport with 6 players and 6 fields', async ({ page, context, request }) => {
   const token = await loginByApi(request);
   await useToken(context, token);
   const players = await Promise.all(
-    ['Ala', 'Bartek', 'Celina', 'Damian'].map((name) => createPlayerByApi(request, token, uniqueName(name))),
+    ['Ala', 'Bartek', 'Celina', 'Damian', 'Ewa', 'Filip'].map((name) => createPlayerByApi(request, token, uniqueName(name))),
   );
   const game = await createSniperByApi(
     request,
@@ -512,7 +512,7 @@ test('keeps the Snajper edit mode in the viewport with 4 players and 6 fields', 
       await expect(page.getByRole('button', { name: 'Gotowe' })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Pudło', exact: true })).toBeDisabled();
       const arrows = await page.getByRole('button', { name: /^Przesuń / }).all();
-      expect(arrows).toHaveLength(4 * 2 + 6 * 2);
+      expect(arrows).toHaveLength(6 * 2 + 6 * 2);
       for (const arrow of arrows) {
         const box = await boxOf(arrow);
         const where = `${(await arrow.getAttribute('aria-label')) ?? ''} at ${viewport.width}×${viewport.height}`;

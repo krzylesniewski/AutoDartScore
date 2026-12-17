@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkoutHistory, checkoutSession, listItem, player } from '../test/snapshots';
+import { checkoutHistory, checkoutSession, finisherSession, listItem, player } from '../test/snapshots';
 import { historyRow } from './history-row';
 
 const now = new Date(2026, 9, 18, 21, 0);
@@ -207,5 +207,50 @@ describe('historyRow Snajper', () => {
 
   it('never calls Snajper Free run', () => {
     expect(JSON.stringify(historyRow(sniperGame(), now))).not.toContain('Free run');
+  });
+});
+
+describe('historyRow Finisher', () => {
+  function finisherGame(overrides: Parameters<typeof listItem>[0] = {}) {
+    return listItem({
+      type: 'practice',
+      practiceMode: 'finisher',
+      startingScore: null,
+      legsToWin: null,
+      status: 'finished',
+      currentPlayerId: null,
+      players: [player('p1', 'Anna'), player('p2', 'Bartek')],
+      winnerId: 'p2',
+      placements: [
+        { playerId: 'p2', place: 1 },
+        { playerId: 'p1', place: 2 },
+      ],
+      finisher: finisherSession(),
+      ...overrides,
+    });
+  }
+
+  it('names the type, the places and the winner of a finished game', () => {
+    expect(historyRow(finisherGame(), now)).toMatchObject({
+      type: 'Trening · Finisher',
+      result: '1. Bartek · 2. Anna',
+      statusLabel: 'Wygrywa Bartek',
+    });
+  });
+
+  it('says Ex aequo on a shared first place', () => {
+    const game = finisherGame({
+      winnerId: null,
+      placements: [
+        { playerId: 'p1', place: 1 },
+        { playerId: 'p2', place: 1 },
+      ],
+    });
+    expect(historyRow(game, now)).toMatchObject({ result: '1. Anna · 1. Bartek', statusLabel: 'Ex aequo' });
+  });
+
+  it('names the only player and says finished in a one-player game', () => {
+    const game = finisherGame({ players: [player('p1', 'Anna')], winnerId: 'p1', placements: [{ playerId: 'p1', place: 1 }] });
+    expect(historyRow(game, now)).toMatchObject({ result: 'Anna', statusLabel: 'Ukończony' });
   });
 });

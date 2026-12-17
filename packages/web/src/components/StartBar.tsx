@@ -67,11 +67,13 @@ function Players({ players }: { players: readonly Player[] }) {
       </span>
     );
   }
+  // Sześć średnich awatarów wypycha liczbę graczy poza pasek telefonu.
+  const crowded = players.length > 4;
   return (
     <span className="flex shrink-0 items-center gap-3.5">
-      <span className="flex items-center gap-1.5">
+      <span className={`flex items-center ${crowded ? 'gap-1 sm:gap-1.5' : 'gap-1.5'}`}>
         {players.map((player) => (
-          <Avatar key={player.id} name={player.name} avatar={player.avatar} color={player.color} size="medium" />
+          <Avatar key={player.id} name={player.name} avatar={player.avatar} color={player.color} size={crowded ? 'small' : 'medium'} />
         ))}
       </span>
       <span className={names}>{pl.startBarPlayers(players.length)}</span>

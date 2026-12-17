@@ -36,15 +36,24 @@ Po lewej formularz nowej gry:
 - Najpierw typ: „Mecz 1v1”, „Zabawa”, „Trening” albo „Turniej”.
 - Potem gracze, od ostatnio aktywnego, z przyciskiem „+ Nowy gracz”. Nowy gracz ma imię, avatar emoji i jeden z 16 kolorów. Bez wyboru kolor jest dobrany automatycznie.
 - Emoji wybiera się z siatki 3 grup po 10: „Film i gry”, „Sport”, „Postaci”. Można też wpisać jedno własne w polu „Inne emoji”, a „Bez emoji” zostawia inicjał.
-- Opcje zależne od typu: punkty startowe, liczba legów albo tryb treningu (Free run, Solo 501, Końcówki, Snajper). Przy „Końcówkach” dochodzi przedział „2-50” albo „51-100” (domyślnie 2-50).
-- Trening poza Snajperem ma jednego gracza, więc wybór innego gracza zastępuje poprzedniego. Snajper przyjmuje od 1 do 4 graczy, a kolejność rzucania w każdym polu to kolejność wyboru, nie kolejność na liście. Gracz dodany przez „+ Nowy gracz” jest od razu wybrany.
+- Opcje zależne od typu: punkty startowe, liczba legów albo tryb treningu (Free run, Solo 501, Końcówki, Snajper, Finisher). Przy „Końcówkach” dochodzi przedział „2-50” albo „51-100” (domyślnie 2-50).
+- Trening poza Snajperem i Finisherem ma jednego gracza, więc wybór innego gracza zastępuje poprzedniego. Snajper i Finisher przyjmują od 1 do 6 graczy. Kolejność rzucania to kolejność wyboru, a zmieniają ją strzałki w liście „Kolejność rzucania” w podsumowaniu. Gracz dodany przez „+ Nowy gracz” jest od razu wybrany.
 - Snajper ma kartę „Pola do trafienia” z licznikiem „N z 6”:
   - 6 miejsc na pola w kolejności gry. Każde wybrane pole ma przycisk usuwania („Usuń pole D20”), a puste miejsce jest przerywaną ramką,
   - przełącznik mnożnika S/D/T, od lg z pełnymi nazwami „Single”, „Double” i „Treble”. Mnożnik zostaje po dodaniu pola,
   - siatkę z 1-20 w wybranym mnożniku oraz „25” i „Bull”, które od mnożnika nie zależą. Pole już wybrane i cała siatka przy 6 polach są nieaktywne,
   - „Losuj”, który zastępuje listę losowymi polami: tyle, ile jest wybranych (co najmniej 2), a przy pustej liście 4,
   - „Wyczyść”, który czyści listę.
+- Finisher ma kartę „Zakończenia” z licznikiem „N z 6”:
+  - 6 miejsc na zakończenia w kolejności gry. Każde wybrane zakończenie ma przycisk usuwania („Usuń zakończenie 121”) i strzałki zmiany kolejności,
+  - pole „Zakończenie (2–170)” z przyciskiem „Dodaj”. Enter w polu działa jak „Dodaj” i nie startuje gry. Po dodaniu pole jest puste i ma fokus. Przy 6 zakończeniach pole i „Dodaj” są nieaktywne, a fokus po dodaniu szóstego przechodzi na nagłówek karty,
+  - komunikat przy polu, gdy liczba jest spoza 2–170, nie da się jej zamknąć trzema rzutkami (na przykład 159) albo jest już na liście. Znika przy pisaniu i przy zmianie listy,
+  - „Zakres losowania”: „2–50”, „51–100”, „101–170” albo „Wszystkie” (domyślnie). Zmiana zakresu nie zmienia listy,
+  - „Losuj” i „Wyczyść” jak w Snajperze. „Losuj” bierze tylko zakończenia z zakresu, które da się zamknąć trzema rzutkami.
+- Snajper i Finisher pamiętają swoje listy przy zmianie trybu i typu gry.
 - W Snajperze podsumowanie po prawej ma wiersze „Pola” (wybrane pola po kolei albo „Nie wybrano pól”) i „Zasady”. Linia w pasku ze „Start gry” (od sm) mówi „Wybierz jeszcze 2 pola” albo „Wybierz jeszcze 1 pole”, dopóki nie ma 2 pól, a potem na przykład „4 pola · 3 graczy · bez limitu rzutek · pole można pominąć (✗)”. „Start gry” działa od 2 pól i co najmniej jednego gracza.
+- W Finisherze podsumowanie ma wiersze „Zakończenia” (na przykład „121 · 40 · 87” albo „Nie wybrano zakończeń”) i „Zasady”. Linia w pasku mówi „Wybierz jeszcze 2 zakończenia” albo „Wybierz jeszcze 1 zakończenie”, a od 2 zakończeń na przykład „4 zakończenia · 3 graczy · bez limitu podejść · zakończenie można pominąć (✗)”. „Start gry” działa od 2 zakończeń i co najmniej jednego gracza.
+- Od lg kolumna z podsumowaniem i „Gry do dokończenia” w Snajperze i Finisherze się przewija. Podsumowanie z 6 graczami jest wtedy całe, a lista gier ma co najmniej 200 px wysokości.
 - Turniej ma własny wybór graczy, osobny od pozostałych typów, więc przełączanie kafli go nie zmienia. „Mecz 1v1”, „Zabawa” i „Trening” dzielą jeden wybór, a zmiana typu przycina go do limitu nowego typu.
 
 „Turniej” ma własne pola:
@@ -61,9 +70,10 @@ Po prawej (przy pozostałych typach) podsumowanie wybranych ustawień, a przy ka
 
 - Każdy wiersz ma przycisk „Dokończ”.
 - „Porzuć” pojawia się przy meczu 1v1 i zabawie w toku, od startu, także przed pierwszą rzutką. Trening nie ma „Porzuć”.
-- „Zakończ trening” (z potwierdzeniem) pojawia się w treningu po pierwszej rzutce, a w „Końcówkach” po pierwszej próbie. Snajper go nie ma.
+- „Zakończ trening” (z potwierdzeniem) pojawia się w treningu po pierwszej rzutce, a w „Końcówkach” po pierwszej próbie. Snajper i Finisher go nie mają.
 - Wiersz „Końcówek” pokazuje udane próby, wszystkie próby i skuteczność, np. „7/12” i „58%”.
 - Wiersz Snajpera („Trening: Snajper”) pokazuje bieżące pole i rzucającego, np. „Pole 2 z 4 · rzuca Ola”, a obok etykietę pola. Ma tylko „Dokończ”, bez „Porzuć” i „Zakończ trening”, więc zostaje na liście, dopóki ktoś nie dokończy gry.
+- Wiersz Finishera („Trening: Finisher”) ma tak samo tylko „Dokończ” i pokazuje np. „Zakończenie 2 z 4 · rzuca Ola”, a obok liczbę do zamknięcia.
 - Zakończony trening znika z listy.
 
 ### `#/matches/:id`: ekran gry
@@ -74,7 +84,7 @@ Ekran ma:
 - klawiaturę: 1-20 w kolejności z tarczy, osobne „25” i „Bull”, „Miss”, „Reszta Miss” i S/D/T,
 - „Cofnij”,
 - „Porzuć mecz”, z potwierdzeniem, w meczu 1v1 i zabawie w toku, od startu,
-- „Zakończ trening”, z potwierdzeniem, w treningu po pierwszej rzutce albo próbie, poza Snajperem,
+- „Zakończ trening”, z potwierdzeniem, w treningu po pierwszej rzutce albo próbie, poza Snajperem i Finisherem,
 - „Do weryfikacji”, gdy ostatnia tura ma rzutkę, którą da się oznaczyć,
 - okno niepewnej lotki dla rzutki do weryfikacji. Rzutka z telefonu z `photoId` ma w oknie kwadratowy wycinek zdjęcia lotki wokół grotu z kółkiem na grocie (`DartPhoto`, `GET /matches/:id/throws/:throwId/photo`). Bez grotu okno pokazuje całe zdjęcie. Zdjęcie, które jeszcze nie doszło (`404`), telefon pyta jeszcze 3 razy co 2 s, a potem okno zostaje bez zdjęcia. Lotka, której telefon nie odczytał, ma zdanie „Kamera zauważyła lotkę, ale nie odczytała pola. Wybierz właściwe pole.” zamiast odczytu i bez przycisku potwierdzenia. Kto pierwszy wybierze, na laptopie albo na telefonie, ten rozstrzyga. Gdy wybór padnie na innym urządzeniu, okno znika, a ekran najwyżej przez 5 s pokazuje „Lotka N: wybrano … na innym urządzeniu.”. Ten sam tekst pojawia się, gdy weryfikacja z laptopa dostanie 409 `throw_not_pending`, a świeżo pobrany stan pokazuje rzutkę rozstrzygniętą,
 - przełączniki głosu i efektów.
@@ -167,6 +177,20 @@ Koniec gry Snajper (i strona tej gry otwarta z historii):
 - Pasek na dole ma „Cofnij” z odliczaniem, np. „Cofnij (4:12)”. Cofnięcie otwiera grę z powrotem. Po `editableUntil` przycisk znika, a ekran pokazuje kłódkę i „Mecz zamknięty, nie można go już zmienić”.
 - „Na start” wraca na `#/`. Gdy grę otwarto z innego ekranu, ten link ma tekst „Zamknij” i wraca na tamten ekran.
 - „Jeszcze raz: te same pola” zakłada nową grę z tymi samymi graczami i polami w tej samej kolejności i ją otwiera. Gdy to się nie uda, ekran pokazuje „Nie udało się utworzyć nowej gry”.
+
+#### Trening „Finisher”
+
+Finisher to ten sam rodzaj gry co Snajper. Oba ekrany składają się z tych samych komponentów `TargetGame*` na modelu z `game/target-game.ts`, a teksty i rozmiar grupy kółek dostają w propsach. Różnice:
+
+- Celem jest zakończenie, czyli liczba 2-170, a próbą podejście do 3 rzutek. Aplikacja zapisuje tylko „Nie udało się” (Spacja) i „Udało się 121” (Enter), bez rzutek i pól. „Potrójne pudło” i skrót T nie istnieją.
+- Karta ma pod zdaniem „Próbuje, aż zamknie 121.” rząd z podpowiedzianą trasą („Zamknięcie w 3 rzutkach” i rzutki z `suggestCheckout`). Trasa jest zawsze, bez względu na ustawienie podpowiedzi zamknięć, tak jak w „Końcówkach”.
+- Kółko w rzędzie to całe podejście, więc długa seria nie ma trójek. Widać do 24 ostatnich kółek w dwóch rzędach po 12, a wcześniejsze zwijają się w „+N”. Nagłówek „Podejścia do zakończenia 121 · 30 nieudanych” zawsze podaje dokładną liczbę.
+- „Suma podejść” ma dwukropek po zakończeniu, np. „121: 3 · 40: ✗ 2 · 87: 1…”.
+- Komendy to `POST /matches/:id/finisher/attempts`, `/finisher/skip` i `/finisher/order`.
+- Na końcu gry tabela ma kolumnę na każde zakończenie, a kafelki to „Najszybciej zamknięte”, „Najtrudniejsze zakończenie” i „Razem podejść”. „Jeszcze raz: te same zakończenia” zakłada nową grę z tymi samymi graczami i zakończeniami w tej samej kolejności.
+- Lektor mówi „Nie tym razem” po nieudanym podejściu, „Zamknięte” z liczbą podejść po udanym, wymagany wynik na początku każdego zakończenia poza pierwszym i „Koniec gry”.
+
+Oba ekrany mieszczą 6 graczy i 6 celów. W „Historii” awatary 5 i 6 graczy zachodzą na siebie mocniej, więc grupa ma tę samą szerokość co przy 4 graczach.
 
 #### Koniec gry
 
@@ -448,8 +472,9 @@ Kod ekranów statystyk, historii, ustawień i turniejów (`#/tournaments`, `#/to
   3. po jednym nagraniu na każdy rodzaj osiągnięcia meczu 1v1,
   4. na końcu w grach X01 (mecz 1v1, także turniejowy, Zabawa i Solo 501) wynik wymagany od następnego gracza („Wymagane dwadzieścia cztery”), tylko gdy da się go zamknąć w jednej turze z double-out. Głosy ElevenLabs grają nagranie całego zdania `required/N.mp3`, a `og` dwa nagrania: wstęp `events/required_prefix.mp3` i liczbę `scores/N.mp3`. Po „Cofnij” lektor tego nie powtarza.
 - W Snajperze lektor mówi „Pudło” po pudle, raz „Potrójne pudło” po potrójnym pudle, „Trafione” z liczbą rzutek po trafieniu, zapowiada następne pole po końcu poprzedniego i mówi „Koniec gry”. Pierwszego pola nie zapowiada, a pominięcie pola jest ciche. Głos `og` nie ma nagrań Snajpera, więc te komunikaty, z liczbą rzutek, czyta Web Speech API. Pozostałe głosy grają `targets/*.mp3` i `events/sniper_*.mp3` ze swojego folderu, a brakujące nagranie też czyta Web Speech API. Nagrania Snajpera wczytują się przy pierwszym użyciu.
+- W Finisherze lektor mówi „Nie tym razem” po nieudanym podejściu, „Zamknięte” z liczbą podejść po udanym, zapowiada następne zakończenie („Wymagane czterdzieści”) i mówi „Koniec gry”. Pierwszego zakończenia nie zapowiada, a samo pominięcie jest ciche. Głos `og` nie ma nagrań Finishera, więc te komunikaty, z liczbą podejść, czyta Web Speech API. Wymagany wynik `og` gra ze swoich nagrań, jak w X01. Pozostałe głosy mają przypisane `events/finisher_*.mp3`, `scores/N.mp3`, `required/N.mp3` i `events/sniper_game_over.mp3` ze swojego folderu, a brakujące nagranie też czyta Web Speech API.
 - Gdy nagrania brak albo nie da się go odtworzyć (błąd sieci, blokada autoodtwarzania), tę część czyta Web Speech API w języku lektora (`pl-PL` albo `en-GB`; płci głosu przeglądarki nie da się wybrać), a po odczycie gra następna.
-- Nagrania powstają skryptem `spikes/voice/generate.mjs` (`VOICE=pl-m|pl-f|en-m|en-f|all`, zestaw `all`, sam Snajper `sniper` albo sam wymagany wynik `required`, `--dry-run` liczy klipy i znaki bez wywołania API).
+- Nagrania powstają skryptem `spikes/voice/generate.mjs` (`VOICE=pl-m|pl-f|en-m|en-f|all`, zestaw `all`, sam Snajper `sniper`, sam wymagany wynik `required` albo sam Finisher `finisher`, `--dry-run` liczy klipy i znaki bez wywołania API).
 - Ekran gry wczytuje 16 nagrań zdarzeń (także komentarze i osiągnięcia) od razu, a dla `og` także wstęp `events/required_prefix.mp3`. Nagrania sum i zdań `required/N.mp3` wczytują się przy pierwszym użyciu.
 - Logikę komunikatów dostarcza [@autoscore/audio](../audio/README.md).
 

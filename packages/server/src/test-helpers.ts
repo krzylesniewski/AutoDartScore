@@ -54,7 +54,7 @@ export async function createPlayer(app: FastifyInstance, name: string, extra: { 
 }
 
 export async function createPlayers(app: FastifyInstance, count: number): Promise<string[]> {
-  const names = ['Anna', 'Bartek', 'Celina', 'Darek'].slice(0, count);
+  const names = ['Anna', 'Bartek', 'Celina', 'Darek', 'Ewa', 'Filip'].slice(0, count);
   const players = [];
   for (const name of names) {
     players.push(await createPlayer(app, name));
@@ -119,6 +119,18 @@ export function sniperOrder(app: FastifyInstance, matchId: string, payload: obje
 
 export function sniperSkip(app: FastifyInstance, matchId: string, payload?: object) {
   return app.inject({ method: 'POST', url: `/matches/${matchId}/sniper/skip`, ...(payload && { payload }) });
+}
+
+export function finisherAttempt(app: FastifyInstance, matchId: string, success: boolean, extra: object = {}) {
+  return app.inject({ method: 'POST', url: `/matches/${matchId}/finisher/attempts`, payload: { success, ...extra } });
+}
+
+export function finisherOrder(app: FastifyInstance, matchId: string, payload: object) {
+  return app.inject({ method: 'POST', url: `/matches/${matchId}/finisher/order`, payload });
+}
+
+export function finisherSkip(app: FastifyInstance, matchId: string, payload?: object) {
+  return app.inject({ method: 'POST', url: `/matches/${matchId}/finisher/skip`, ...(payload && { payload }) });
 }
 
 export function abandon(app: FastifyInstance, matchId: string, payload: object) {

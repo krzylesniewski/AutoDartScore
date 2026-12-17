@@ -3,6 +3,10 @@ import { describe, expect, it } from 'vitest';
 import {
   applyGameCheckoutAttempt,
   applyGameCheckoutSkip,
+  applyGameFinisherAttempt,
+  applyGameFinisherReorderPlayers,
+  applyGameFinisherReorderTargets,
+  applyGameFinisherSkip,
   applyGameSniperDart,
   applyGameSniperReorderPlayers,
   applyGameSniperReorderTargets,
@@ -12,6 +16,7 @@ import {
   countsToStats,
   createCasualMatch,
   createCheckouts,
+  createFinisher,
   createFreeRun,
   createGame,
   createSniper,
@@ -24,12 +29,14 @@ import {
   openTurnDarts,
   replayCasualMatch,
   replayCheckouts,
+  replayFinisher,
   replayFreeRun,
   replayGame,
   replaySniper,
   replaySolo501,
   replayX01Match,
   type CheckoutStep,
+  type FinisherStep,
   type GameConfig,
   type GameState,
   type SniperStep,
@@ -74,6 +81,17 @@ const sniperSkip: SniperStep = { type: 'skip' };
 // anna trafia D20 drugą rzutką, bartek pomija, potem oboje trafiają D6 pierwszą rzutką.
 const sniperGame = [dart(false), dart(true), sniperSkip, dart(true), dart(true)];
 
+const finisherConfig = {
+  type: 'practice',
+  practiceMode: 'finisher',
+  playerIds: ['anna', 'bartek'],
+  targets: [40, 121],
+} satisfies GameConfig;
+const finisherAttempt = (success: boolean): FinisherStep => ({ type: 'attempt', success });
+const finisherSkip: FinisherStep = { type: 'skip' };
+// anna zamyka 40 w drugiej próbie, bartek pomija, potem oboje zamykają 121 w pierwszej próbie.
+const finisherGame = [finisherAttempt(false), finisherAttempt(true), finisherSkip, finisherAttempt(true), finisherAttempt(true)];
+
 // anna kończy leg 301 w drugiej turze (180, potem 121), bartek pudłuje.
 const leg301 = [T(20), T(20), T(20), MISS, MISS, MISS, T(20), T(17), D(5)];
 const nineDarter = [T(20), T(20), T(20), T(20), T(20), T(20), T(20), T(19), D(12)];
@@ -108,6 +126,7 @@ describe('countsToStats', () => {
     ['free_run', freeRunConfig, false],
     ['checkouts', checkoutsConfig, false],
     ['sniper', sniperConfig, false],
+    ['finisher', finisherConfig, false],
   ])('%s counts to stats: %s', (_name, config: GameConfig, expected) => {
     expect(countsToStats(config)).toBe(expected);
   });
@@ -121,11 +140,14 @@ describe('createGame', () => {
     expect(createGame(freeRunConfig)).toEqual({ type: 'practice', practiceMode: 'free_run', state: createFreeRun(freeRunConfig) });
     expect(createGame(checkoutsConfig)).toEqual({ type: 'practice', practiceMode: 'checkouts', state: createCheckouts(checkoutsConfig) });
     expect(createGame(sniperConfig)).toEqual({ type: 'practice', practiceMode: 'sniper', state: createSniper(sniperConfig) });
+    expect(createGame(finisherConfig)).toEqual({ type: 'practice', practiceMode: 'finisher', state: createFinisher(finisherConfig) });
   });
 
   it('keeps the full config in the mode state', () => {
     expect(createGame(casualConfig).state.config).toBe(casualConfig);
     expect(createGame(freeRunConfig).state.config).toBe(freeRunConfig);
+    expect(createGame(sniperConfig).state.config).toBe(sniperConfig);
+    expect(createGame(finisherConfig).state.config).toBe(finisherConfig);
   });
 });
 
@@ -161,6 +183,34 @@ describe('replayGame', () => {
       state: { type: 'practice', practiceMode: 'sniper', state: sniper.state },
       events: sniper.events,
     });
+
+    const finisher = replayFinisher(finisherConfig, finisherGame);
+    expect(replayGame(finisherConfig, [], [], [], finisherGame)).toEqual({
+      state: { type: 'practice', practiceMode: 'finisher', state: finisher.state },
+      events: finisher.events,
+    });
+  });
+
+  it('rejects throws, checkout steps and sniper steps in finisher practice', () => {
+    expectEngineError(() => replayGame(finisherConfig, [T(20)]), 'wrong_mode');
+    expectEngineError(() => replayGame(finisherConfig, [T(20)], [], [], finisherGame), 'wrong_mode');
+    expectEngineError(() => replayGame(finisherConfig, [], [attempt(true)]), 'wrong_mode');
+    expectEngineError(() => replayGame(finisherConfig, [], [skip]), 'wrong_mode');
+    expectEngineError(() => replayGame(finisherConfig, [], [], [dart(true)]), 'wrong_mode');
+    expectEngineError(() => replayGame(finisherConfig, [], [], [sniperSkip]), 'wrong_mode');
+  });
+
+  it.each([
+    ['match', matchConfig],
+    ['casual', casualConfig],
+    ['solo_501', solo501Config],
+    ['free_run', freeRunConfig],
+    ['checkouts', checkoutsConfig],
+    ['sniper', sniperConfig],
+  ])('rejects finisher steps in %s', (_name, config: GameConfig) => {
+    expectEngineError(() => replayGame(config, [], [], [], [finisherAttempt(true)]), 'wrong_mode');
+    expectEngineError(() => replayGame(config, [], [], [], [finisherSkip]), 'wrong_mode');
+    expect(replayGame(config, [], [], [], [])).toEqual(replayGame(config, []));
   });
 
   it('rejects throws in sniper practice', () => {
@@ -313,6 +363,76 @@ describe('applyGameSniperReorderPlayers and applyGameSniperReorderTargets', () =
   ])('reject a reorder in %s', (_name, config: GameConfig) => {
     expectEngineError(() => applyGameSniperReorderPlayers(createGame(config), ['anna']), 'wrong_mode');
     expectEngineError(() => applyGameSniperReorderTargets(createGame(config), [{ segment: 20, multiplier: 2 }]), 'wrong_mode');
+  });
+});
+
+describe('applyGameFinisher functions', () => {
+  it('keep the finisher wrapper and match the replay without the first checkout announcement', () => {
+    let game = createGame(finisherConfig);
+    const events = [];
+    for (const step of finisherGame) {
+      const result = step.type === 'attempt' ? applyGameFinisherAttempt(game, step.success) : applyGameFinisherSkip(game);
+      expect(result.state).toMatchObject({ type: 'practice', practiceMode: 'finisher' });
+      game = result.state;
+      events.push(...result.events);
+    }
+    const replay = replayGame(finisherConfig, [], [], [], finisherGame);
+    expect(game).toEqual(replay.state);
+    expect(events).toEqual(replay.events.slice(1));
+    expect(replay.events[0]).toEqual({ type: 'finisher_target_started', targetIndex: 0, target: 40 });
+  });
+
+  it('reorder players and checkouts and match the replay', () => {
+    const playerIds = ['bartek', 'anna'];
+    const targets = [121, 40];
+    const reordered = applyGameFinisherReorderTargets(
+      applyGameFinisherReorderPlayers(createGame(finisherConfig), playerIds).state,
+      targets,
+    );
+    expect(reordered.state).toMatchObject({ type: 'practice', practiceMode: 'finisher', state: { playerIds, targets } });
+    const steps: FinisherStep[] = [
+      { type: 'reorder_players', playerIds },
+      { type: 'reorder_targets', targets },
+    ];
+    expect(reordered.state).toEqual(replayGame(finisherConfig, [], [], [], steps).state);
+  });
+
+  it.each([
+    ['match', matchConfig],
+    ['casual', casualConfig],
+    ['solo_501', solo501Config],
+    ['free_run', freeRunConfig],
+    ['checkouts', checkoutsConfig],
+    ['sniper', sniperConfig],
+  ])('reject every step in %s', (_name, config: GameConfig) => {
+    const game = createGame(config);
+    expectEngineError(() => applyGameFinisherAttempt(game, true), 'wrong_mode');
+    expectEngineError(() => applyGameFinisherSkip(game), 'wrong_mode');
+    expectEngineError(() => applyGameFinisherReorderPlayers(game, ['bartek', 'anna']), 'wrong_mode');
+    expectEngineError(() => applyGameFinisherReorderTargets(game, [121, 40]), 'wrong_mode');
+  });
+
+  it('do not let steps of the other modes into finisher practice', () => {
+    const game = createGame(finisherConfig);
+    expectEngineError(() => applyGameThrow(game, T(20)), 'wrong_mode');
+    expectEngineError(() => applyGameCheckoutAttempt(game, true), 'wrong_mode');
+    expectEngineError(() => applyGameCheckoutSkip(game), 'wrong_mode');
+    expectEngineError(() => applyGameSniperDart(game, true), 'wrong_mode');
+    expectEngineError(() => applyGameSniperSkip(game), 'wrong_mode');
+    expectEngineError(() => applyGameSniperReorderPlayers(game, ['bartek', 'anna']), 'wrong_mode');
+    expectEngineError(() => applyGameSniperReorderTargets(game, [...sniperConfig.targets].reverse()), 'wrong_mode');
+  });
+
+  it('give a finisher game no round, darts or open turn and end it after the last player', () => {
+    const open = replayGame(finisherConfig, [], [], [], finisherGame.slice(0, -1)).state;
+    const finished = replayGame(finisherConfig, [], [], [], finisherGame).state;
+    expect(isGameFinished(open)).toBe(false);
+    expect(isGameFinished(finished)).toBe(true);
+    for (const game of [createGame(finisherConfig), open, finished]) {
+      expect(currentRound(game)).toBeNull();
+      expect(dartsInCurrentLeg(game)).toBe(0);
+      expect(openTurnDarts(game)).toEqual([]);
+    }
   });
 });
 

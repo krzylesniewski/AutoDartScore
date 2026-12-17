@@ -265,12 +265,16 @@ export function createCameraPhotoService({
   }
 
   return {
-    // Trening checkoutów nie przyjmuje rzutek, a Free run się nie kończy, więc ich zdjęć nie da się oznaczyć.
+    // Trening checkoutów i Finisher nie przyjmują rzutek, a Free run się nie kończy, więc ich zdjęć nie da się oznaczyć.
     // Snajper przyjmuje trafienia z telefonu, choć jego zdjęć serwer nie zapisuje.
     async activeMatch(cameraId) {
       const camera = await activeCamera(cameraId);
       const active = (await matches.list({ status: 'unfinished' })).find(
-        (item) => item.status === 'in_progress' && item.practiceMode !== 'checkouts' && item.practiceMode !== 'free_run',
+        (item) =>
+          item.status === 'in_progress' &&
+          item.practiceMode !== 'checkouts' &&
+          item.practiceMode !== 'finisher' &&
+          item.practiceMode !== 'free_run',
       );
       const match = active === undefined ? null : await store.findMatch(active.id);
       return { match: match === null ? null : { id: match.id }, liveHits: camera.liveHits };
@@ -292,7 +296,7 @@ export function createCameraPhotoService({
         if (match === null) {
           throw notFound(`Match ${request.matchId}`);
         }
-        if (match.practiceMode === 'checkouts' || match.practiceMode === 'sniper') {
+        if (match.practiceMode === 'checkouts' || match.practiceMode === 'sniper' || match.practiceMode === 'finisher') {
           throw new HttpError(409, 'throws_not_allowed', `Match ${match.id} is a practice mode that takes no throws`);
         }
         const bytes = Buffer.from(request.image, 'base64');

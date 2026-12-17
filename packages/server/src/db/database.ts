@@ -23,6 +23,7 @@ export interface MatchesTable {
   checkout_seed: number | null; // tylko w treningu checkoutów, od 0 do MAX_CHECKOUT_SEED
   checkout_rule: string | null; // tylko w treningu checkoutów, CheckoutRule z @autoscore/schema
   sniper_targets: string | null; // tylko w Snajperze, etykiety pól po przecinku, np. D20,D6,25,Bull
+  finisher_targets: string | null; // tylko w Finisherze, checkouty po przecinku, np. 121,40,87
   tournament_id: string | null; // tylko w meczu turnieju
   fixture_id: string | null; // tylko w meczu turnieju
   created_at: string;
@@ -65,17 +66,25 @@ export type MatchEventType =
   | 'sniper_skipped'
   | 'sniper_step_undone'
   | 'sniper_players_reordered'
-  | 'sniper_targets_reordered';
+  | 'sniper_targets_reordered'
+  | 'finisher_attempt'
+  | 'finisher_skipped'
+  | 'finisher_step_undone'
+  | 'finisher_players_reordered'
+  | 'finisher_targets_reordered';
 
 // Log gry: tylko dopisywanie. Stan meczu wynika z odtworzenia wpisów w kolejności seq.
 // throw_id mają throw, undo, throw_flagged i throw_verified, a sniper_dart tylko z trafienia kamery. player_id ma tylko
 // match_abandoned, a reason match_abandoned, throw_flagged oraz checkout_attempt i sniper_dart (tylko triple_miss, przy success 0).
-// success (0 albo 1) mają checkout_attempt i sniper_dart.
+// success (0 albo 1) mają checkout_attempt, sniper_dart i finisher_attempt.
 // actor (system albo player) mają throw_flagged i throw_verified, a segment i multiplier (wartość po weryfikacji) tylko throw_verified.
 // checkout_attempt_undone cofa ostatnią próbę, a checkout_skip_undone ostatnie pominięcie (checkout_skipped).
 // sniper_step_undone cofa ostatni krok Snajpera: rzutkę (sniper_dart), pominięcie pola (sniper_skipped) albo zmianę kolejności.
 // sniper_order mają tylko sniper_players_reordered i sniper_targets_reordered. Kolejność graczy to ich id po przecinku
 // (id nadaje serwer, to UUID), a kolejność pól ma format etykiet z matches.sniper_targets.
+// finisher_step_undone cofa ostatni krok Finishera: próbę (finisher_attempt), pominięcie checkoutu (finisher_skipped) albo
+// zmianę kolejności. finisher_order mają tylko finisher_players_reordered i finisher_targets_reordered. Kolejność graczy ma
+// format jak w sniper_order, a kolejność checkoutów jak w matches.finisher_targets.
 export interface MatchEventsTable {
   match_id: string;
   seq: number;
@@ -88,6 +97,7 @@ export interface MatchEventsTable {
   multiplier: number | null;
   actor: string | null;
   sniper_order: string | null;
+  finisher_order: string | null;
   created_at: string;
 }
 

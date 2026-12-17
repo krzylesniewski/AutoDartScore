@@ -23,6 +23,8 @@ export const pl = {
   sniperGameOver: 'Koniec gry',
   checkoutTripleMiss: 'Potrójne pudło',
   required: 'Wymagane',
+  finisherFailed: 'Nie tym razem',
+  finisherClosed: 'Zamknięte',
 } as const;
 
 // Teksty komunikatów jednego języka lektora. Każdy język ma te same klucze co pl.

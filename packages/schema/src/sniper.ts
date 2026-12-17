@@ -3,10 +3,10 @@ import { BULL_SEGMENT, type Hit } from './hit.js';
 import { Placement } from './match.js';
 import { PlayerId } from './player.js';
 
-// Trening Snajper: 1-4 graczy rzuca do 2-6 wybranych pól, każdy do trafienia.
+// Trening Snajper: 1-6 graczy rzuca do 2-6 wybranych pól, każdy do trafienia.
 export const MIN_SNIPER_TARGETS = 2;
 export const MAX_SNIPER_TARGETS = 6;
-export const MAX_SNIPER_PLAYERS = 4;
+export const MAX_SNIPER_PLAYERS = 6;
 
 // Pole celu to segment z mnożnikiem. Miss nie jest celem, a 25 ma tylko Outer Bull (1) i Bull (2).
 export const SniperTarget = z

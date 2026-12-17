@@ -25,6 +25,7 @@ beforeEach(async () => {
     checkoutSeed: null,
     checkoutRule: null,
     sniperTargets: null,
+    finisherTargets: null,
     playerIds: [playerId],
   });
 });
@@ -291,6 +292,63 @@ describe('Snajper order entries', () => {
   });
 });
 
+describe('Finisher entries', () => {
+  const createdAt = expect.any(String) as string;
+
+  it('writes and reads back an attempt, a skip and an undo', async () => {
+    expect(await store.appendFinisherAttempt(matchId, true)).toBe(1);
+    expect(await store.appendFinisherAttempt(matchId, false)).toBe(2);
+    expect(await store.appendFinisherSkip(matchId)).toBe(3);
+    expect(await store.appendFinisherUndo(matchId)).toBe(4);
+    const log = await store.loadLog(matchId);
+    expect(log.entries).toEqual([
+      { seq: 1, type: 'finisher_attempt', success: true, createdAt },
+      { seq: 2, type: 'finisher_attempt', success: false, createdAt },
+      { seq: 3, type: 'finisher_skipped', createdAt },
+      { seq: 4, type: 'finisher_step_undone', createdAt },
+    ]);
+    expect((await store.loadLogs([matchId])).get(matchId)).toEqual(log);
+  });
+
+  it('writes and reads back a player order and a target order', async () => {
+    expect(await store.appendFinisherOrder(matchId, { playerIds: ['p2', 'p1', 'p3'] })).toBe(1);
+    expect(await store.appendFinisherOrder(matchId, { targets: [121, 40, 87] })).toBe(2);
+    expect((await store.loadLog(matchId)).entries).toEqual([
+      { seq: 1, type: 'finisher_players_reordered', playerIds: ['p2', 'p1', 'p3'], createdAt },
+      { seq: 2, type: 'finisher_targets_reordered', targets: [121, 40, 87], createdAt },
+    ]);
+    const rows = await db.selectFrom('match_events').select(['type', 'sniper_order', 'finisher_order']).orderBy('seq').execute();
+    expect(rows).toEqual([
+      { type: 'finisher_players_reordered', sniper_order: null, finisher_order: 'p2,p1,p3' },
+      { type: 'finisher_targets_reordered', sniper_order: null, finisher_order: '121,40,87' },
+    ]);
+  });
+
+  it('fails a finisher_attempt row without success as a corrupt log', async () => {
+    await db
+      .insertInto('match_events')
+      .values({ match_id: matchId, seq: 1, type: 'finisher_attempt', created_at: new Date().toISOString() })
+      .execute();
+    await expect(store.loadLog(matchId)).rejects.toThrow('Corrupt log: finisher_attempt at seq 1 has no success');
+    expect((await store.loadLogs([matchId])).get(matchId)).toBeInstanceOf(Error);
+  });
+
+  it.each([
+    ['finisher_players_reordered', null],
+    ['finisher_players_reordered', ''],
+    ['finisher_players_reordered', 'p1,,p2'],
+    ['finisher_targets_reordered', null],
+    ['finisher_targets_reordered', ''],
+    ['finisher_targets_reordered', '121,040'],
+  ] as const)('fails a %s row with finisher_order %j as a corrupt log', async (type, finisherOrder) => {
+    await db
+      .insertInto('match_events')
+      .values({ match_id: matchId, seq: 1, type, finisher_order: finisherOrder, created_at: new Date().toISOString() })
+      .execute();
+    await expect(store.loadLog(matchId)).rejects.toThrow(`Corrupt log: ${type} at seq 1 has an invalid finisher_order`);
+  });
+});
+
 describe('tournaments', () => {
   async function tournament(): Promise<string> {
     const ids = [];
@@ -312,6 +370,7 @@ describe('tournaments', () => {
     checkoutSeed: null,
     checkoutRule: null,
     sniperTargets: null,
+    finisherTargets: null,
     playerIds,
   });
 

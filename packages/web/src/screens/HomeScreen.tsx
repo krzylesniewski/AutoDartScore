@@ -25,13 +25,26 @@ import type { TournamentStartError, TournamentStartProps } from '../components/T
 import { TournamentStartBar } from '../components/TournamentStartBar';
 import { UnfinishedGames, type GameList } from '../components/UnfinishedGames';
 import type { GameKind } from '../game/game-kind';
-import { INITIAL_SETUP, changePracticeMode, changeType, createRequest, movePlayer, pickPlayer, type GameSetup } from '../game/game-setup';
+import {
+  INITIAL_SETUP,
+  changePracticeMode,
+  changeType,
+  createRequest,
+  isTargetPractice,
+  movePlayer,
+  pickPlayer,
+  type GameSetup,
+} from '../game/game-setup';
 import { createTournamentRequest, initialTournamentSetup, pickTournamentPlayer, type TournamentSetup } from '../game/tournament-setup';
 import { useMediaQuery } from '../game/use-media-query';
 import { pl } from '../i18n/pl';
 
 // Próg lg z Tailwinda. Od niego przycisk turnieju stoi w panelu planu, a poniżej w pasku pod ekranem.
 const LG_QUERY = '(min-width: 64rem)';
+
+// Podsumowanie z sześcioma graczami zajmuje prawie całą kolumnę, więc w Snajperze i Finisherze kolumna się przewija.
+// Jak w NewGameForm, 4 px z ujemnym marginesem mieści pierścień fokusu, a box-content zostawia szerokość bez zmian.
+const SCROLLING_COLUMN = 'lg:-m-1 lg:box-content lg:overflow-y-auto lg:p-1 lg:*:shrink-0 lg:*:last:min-h-50';
 
 function matchHref(id: string): string {
   return `#/matches/${encodeURIComponent(id)}`;
@@ -241,10 +254,13 @@ export function HomeScreen({ initialKind }: HomeScreenProps) {
             onPracticeModeChange={(practiceMode) => setSetup((current) => changePracticeMode(current, practiceMode))}
             onCheckoutRangeChange={(checkoutRange) => setSetup((current) => ({ ...current, checkoutRange }))}
             onSniperTargetsChange={(sniperTargets) => setSetup((current) => ({ ...current, sniperTargets }))}
+            onFinisherTargetsChange={(finisherTargets) => setSetup((current) => ({ ...current, finisherTargets }))}
             onNewPlayer={() => setCreatingPlayer(true)}
           />
         )}
-        <div className="flex shrink-0 flex-col gap-4 lg:min-h-0 lg:w-85 xl:w-110">
+        <div
+          className={`flex shrink-0 flex-col gap-4 lg:min-h-0 lg:w-85 xl:w-110 ${kind !== 'tournament' && isTargetPractice(setup) ? SCROLLING_COLUMN : ''}`}
+        >
           {kind === 'tournament' ? (
             <TournamentPlan
               setup={tournament}

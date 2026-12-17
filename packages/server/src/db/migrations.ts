@@ -142,6 +142,11 @@ async function addLiveHits(db: Kysely<unknown>): Promise<void> {
   await db.schema.alterTable('throws').addColumn('photo_id', 'text').execute();
 }
 
+async function addFinisher(db: Kysely<unknown>): Promise<void> {
+  await db.schema.alterTable('matches').addColumn('finisher_targets', 'text').execute();
+  await db.schema.alterTable('match_events').addColumn('finisher_order', 'text').execute();
+}
+
 // Tylko typy text, integer i real oraz brak funkcji JSON, żeby migracje działały też na PostgreSQL.
 const migrations: Record<string, Migration> = {
   '0001_initial': {
@@ -357,6 +362,17 @@ const migrations: Record<string, Migration> = {
   '0016_sniper_order': {
     async up(db: Kysely<unknown>) {
       await db.schema.alterTable('match_events').addColumn('sniper_order', 'text').execute();
+    },
+  },
+  // Checkouty gry Finisher i zmieniona w trakcie gry kolejność graczy albo checkoutów. Stare wiersze dostają null.
+  '0017_finisher': {
+    async up(db: Kysely<unknown>) {
+      // Jak w 0007_list_indexes.
+      if (db.isTransaction) {
+        await addFinisher(db);
+        return;
+      }
+      await db.transaction().execute(addFinisher);
     },
   },
 };

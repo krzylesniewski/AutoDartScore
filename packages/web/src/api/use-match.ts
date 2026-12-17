@@ -1,6 +1,7 @@
 import { LiveMessage } from '@autoscore/schema';
 import type {
   Achievement,
+  FinisherTarget,
   Hit,
   HitEvent,
   LiveAuthMessage,
@@ -22,6 +23,9 @@ import {
   getMatch,
   postCheckoutAttempt,
   postCheckoutSkip,
+  postFinisherAttempt,
+  postFinisherOrder,
+  postFinisherSkip,
   postRestMiss,
   postSniperDart,
   postSniperOrder,
@@ -58,6 +62,9 @@ export type MatchErrorCode =
   | 'sniper_dart_failed'
   | 'sniper_skip_failed'
   | 'sniper_order_failed'
+  | 'finisher_attempt_failed'
+  | 'finisher_skip_failed'
+  | 'finisher_order_failed'
   | 'flag_failed'
   | 'verify_failed'
   | 'throw_already_resolved'
@@ -76,6 +83,9 @@ const ERROR_TEXT: Record<MatchErrorCode, string> = {
   sniper_dart_failed: pl.sniperDartFailed,
   sniper_skip_failed: pl.sniperSkipFailed,
   sniper_order_failed: pl.sniperOrderFailed,
+  finisher_attempt_failed: pl.finisherAttemptFailed,
+  finisher_skip_failed: pl.finisherSkipFailed,
+  finisher_order_failed: pl.sniperOrderFailed,
   flag_failed: pl.flagFailed,
   verify_failed: pl.verifyFailed,
   throw_already_resolved: pl.throwAlreadyResolved,
@@ -84,6 +94,9 @@ const ERROR_TEXT: Record<MatchErrorCode, string> = {
 
 // Zawsze cała nowa lista graczy albo pól.
 export type SniperOrder = { readonly playerIds: readonly string[] } | { readonly targets: readonly SniperTarget[] };
+
+// Zawsze cała nowa lista graczy albo zakończeń.
+export type FinisherOrder = { readonly playerIds: readonly string[] } | { readonly targets: readonly FinisherTarget[] };
 
 export interface LastTurn {
   readonly playerId: string;
@@ -127,6 +140,9 @@ export interface UseMatch {
   sendSniperDart(hit: boolean, tripleMiss?: boolean): void;
   sendSniperSkip(): void;
   sendSniperOrder(order: SniperOrder): void;
+  sendFinisherAttempt(success: boolean): void;
+  sendFinisherSkip(): void;
+  sendFinisherOrder(order: FinisherOrder): void;
   sendFlag(throwId: string): void;
   sendVerify(throwId: string, hit: Hit): void;
 }
@@ -575,6 +591,44 @@ export function useMatch(matchId: string, onLiveMessage?: (message: LiveMessage)
     [matchId, enqueue, acceptState, acceptStale],
   );
 
+  // Jak w Snajperze: po stale_state zakończenie, rzucający albo kolejność mogły się zmienić, więc komendy nie ponawiamy.
+  const sendFinisher = useCallback(
+    (send: (expectedSeq: number | undefined) => Promise<MatchSnapshot>, failure: MatchErrorCode) => {
+      const expectedSeq = stateRef.current?.eventSeq;
+      enqueue(async () => {
+        try {
+          const state = await send(expectedSeq);
+          setErrorCode(null);
+          acceptState(state);
+        } catch (caught) {
+          if (acceptStale(caught)) {
+            return;
+          }
+          setErrorCode(failure);
+        }
+      });
+    },
+    [enqueue, acceptState, acceptStale],
+  );
+
+  const sendFinisherAttempt = useCallback(
+    (success: boolean) => {
+      sendFinisher((expectedSeq) => postFinisherAttempt(matchId, success, expectedSeq), 'finisher_attempt_failed');
+    },
+    [matchId, sendFinisher],
+  );
+
+  const sendFinisherSkip = useCallback(() => {
+    sendFinisher((expectedSeq) => postFinisherSkip(matchId, expectedSeq), 'finisher_skip_failed');
+  }, [matchId, sendFinisher]);
+
+  const sendFinisherOrder = useCallback(
+    (order: FinisherOrder) => {
+      sendFinisher((expectedSeq) => postFinisherOrder(matchId, order, expectedSeq), 'finisher_order_failed');
+    },
+    [matchId, sendFinisher],
+  );
+
   const sendReview = useCallback(
     (send: () => Promise<ReviewResult>, failure: MatchErrorCode, known: Readonly<Partial<Record<string, MatchErrorCode>>>) => {
       enqueue(async () => {
@@ -648,6 +702,9 @@ export function useMatch(matchId: string, onLiveMessage?: (message: LiveMessage)
     sendSniperDart,
     sendSniperSkip,
     sendSniperOrder,
+    sendFinisherAttempt,
+    sendFinisherSkip,
+    sendFinisherOrder,
     sendFlag,
     sendVerify,
   };

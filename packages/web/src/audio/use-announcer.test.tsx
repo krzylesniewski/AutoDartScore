@@ -145,11 +145,46 @@ describe('useAnnouncer', () => {
     sendBatch(result.current.onLiveMessage, requiredBatch(10));
     expect(speech.speak.mock.calls).toEqual([[{ kind: 'score', parts: JOINED }], [{ kind: 'score', parts: SENTENCE }]]);
   });
+
+  it('reads a failed Finisher attempt with the synthesizer and the required score with clips for the original voice', () => {
+    const { result } = renderHook(useAnnouncer);
+    sendBatch(result.current.onLiveMessage, finisherFailedBatch(11));
+    sendBatch(result.current.onLiveMessage, finisherStartedBatch(12));
+    expect(speech.speak.mock.calls).toEqual([
+      [{ kind: 'finisher_failed', parts: [{ text: 'Nie tym razem', clip: null }] }],
+      [{ kind: 'required', parts: JOINED.slice(1) }],
+    ]);
+  });
+
+  it('plays the Finisher clips for a recorded voice', () => {
+    localStorage.setItem('autoscore.announcerVoice', 'pl-m');
+    const { result } = renderHook(useAnnouncer);
+    sendBatch(result.current.onLiveMessage, finisherFailedBatch(11));
+    sendBatch(result.current.onLiveMessage, finisherStartedBatch(12));
+    expect(speech.speak.mock.calls).toEqual([
+      [{ kind: 'finisher_failed', parts: [{ text: 'Nie tym razem', clip: 'events/finisher_failed_1.mp3' }] }],
+      [{ kind: 'required', parts: SENTENCE.slice(1) }],
+    ]);
+  });
 });
 
 function sniperMissBatch(eventSeq: number): LiveMessage[] {
   return [
     { type: 'sniper_missed', matchId: MATCH_ID, eventSeq, playerId: 'anna', targetIndex: 0, darts: 1 },
+    { type: 'state_updated', matchId: MATCH_ID, eventSeq, state },
+  ];
+}
+
+function finisherFailedBatch(eventSeq: number): LiveMessage[] {
+  return [
+    { type: 'finisher_failed', matchId: MATCH_ID, eventSeq, playerId: 'anna', targetIndex: 0, attempts: 1 },
+    { type: 'state_updated', matchId: MATCH_ID, eventSeq, state },
+  ];
+}
+
+function finisherStartedBatch(eventSeq: number): LiveMessage[] {
+  return [
+    { type: 'finisher_target_started', matchId: MATCH_ID, eventSeq, targetIndex: 1, target: 40 },
     { type: 'state_updated', matchId: MATCH_ID, eventSeq, state },
   ];
 }

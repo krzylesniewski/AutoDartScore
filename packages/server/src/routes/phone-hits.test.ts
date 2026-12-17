@@ -119,6 +119,19 @@ describe('camera hits on POST /matches/:id/throws', () => {
     expect(await countRows(t!.db, 'throws')).toBe(0);
   });
 
+  it('gives 403 camera_forbidden for a Finisher game, which is never the active match, and stores nothing', async () => {
+    const app = await start();
+    const { token, camera } = await pairCamera(app);
+    const playerIds = await createPlayers(app, 2);
+    const { id } = await createGame(app, { type: 'practice', practiceMode: 'finisher', playerIds, finisherTargets: [121, 40] });
+
+    const response = await postAsCamera(app, token, id, phoneHit(camera.id, id, [20, 1]));
+    expect(response.statusCode).toBe(403);
+    expect(errorCode(response)).toBe('camera_forbidden');
+    expect(await countRows(t!.db, 'throws')).toBe(0);
+    expect(await countRows(t!.db, 'match_events')).toBe(0);
+  });
+
   it.each([
     ['the keypad source', () => 'keypad'],
     ['the source of another camera', () => phoneHitSource('fedcba9876543210')],

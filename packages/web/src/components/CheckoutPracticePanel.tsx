@@ -2,21 +2,17 @@ import type { CheckoutAttempt, CheckoutSession } from '@autoscore/schema';
 import { useId, useRef } from 'react';
 import { suggestCheckout } from '../game/checkout';
 import { formatCheckoutPercent } from '../game/checkout-practice';
-import { hitLabel } from '../game/hit-label';
 import { pl } from '../i18n/pl';
-import { CardRings } from './CardRings';
+import { CheckoutRoute } from './CheckoutRoute';
 import { CornerRings } from './CornerRings';
 import { BustIcon, CheckIcon, ShuffleIcon, UndoIcon } from './icons';
 import { KeypadKey, type KeypadKeyHandle, type KeypadKeyTone } from './KeypadKey';
-import { ROUTE_CHIP } from './CheckoutCard';
 import { useCheckoutShortcuts } from './use-checkout-shortcuts';
 
 const RECENT_COUNT = 5;
 
 const label = 'font-display text-(length:--text-label) font-semibold uppercase tracking-(--tracking-label) text-(--color-text-muted)';
 const raisedFill = 'bg-linear-to-b from-(--color-surface-raised) to-(--color-surface)';
-// Jak na karcie zamknięcia ekranu gry: biały tekst na jasnym końcu gradientu wymaga pogrubienia i co najmniej 19 px.
-const ROUTE_LABEL = 'relative font-display text-[19px] leading-none font-bold tracking-[0.16em] whitespace-nowrap uppercase';
 const resultButton =
   'flex min-h-(--button-height) items-center justify-center gap-2 rounded-(--radius-card) border-(length:--border-width) px-3 py-2 text-center font-display text-[22px] leading-tight font-extrabold disabled:opacity-40 lg:min-h-28 lg:gap-3.5 lg:text-4xl';
 // Gradient i cień siedzą w tonie, bo wciśnięty klawisz podmienia całe wypełnienie.
@@ -50,19 +46,7 @@ export function CheckoutTargetCard({ session }: { session: CheckoutSession }) {
         {pl.checkoutTarget}
       </h2>
       <p className="relative font-display text-[clamp(64px,24cqi,200px)] leading-[0.8] font-extrabold tabular-nums">{session.target}</p>
-      {route && (
-        <div className="sc-checkout flex max-w-full shrink-0 flex-col items-center gap-2.5 px-4 pt-3 pb-4 lg:px-5.5 lg:pt-4 lg:pb-5">
-          <CardRings className="-top-12 -right-12 size-40 text-(--color-on-accent) opacity-(--opacity-checkout-rings)" />
-          <span className={ROUTE_LABEL}>{pl.checkoutInDarts(route.length)}</span>
-          <span className="relative flex flex-nowrap gap-3">
-            {route.map((hit, index) => (
-              <span key={index} className={ROUTE_CHIP}>
-                {hitLabel(hit)}
-              </span>
-            ))}
-          </span>
-        </div>
-      )}
+      {route && <CheckoutRoute route={route} layout="block" />}
       <p className="relative font-display text-xl font-bold text-(--color-text-sub) tabular-nums lg:text-[26px]">
         {pl.checkoutCounter(session.successes, session.attempts, formatCheckoutPercent(session))}
       </p>

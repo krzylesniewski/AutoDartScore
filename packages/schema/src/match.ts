@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import { PlayerId } from './player.js';
 
-// Typ gry: mecz 1v1, zabawa 2-4 graczy z rankingiem miejsc albo trening (jeden gracz, w Snajperze 1-4).
+// Typ gry: mecz 1v1, zabawa 2-4 graczy z rankingiem miejsc albo trening (jeden gracz, w Snajperze i Finisherze 1-6).
 export const MatchType = z.enum(['match', 'casual', 'practice']);
 export type MatchType = z.infer<typeof MatchType>;
 
-export const PracticeMode = z.enum(['free_run', 'solo_501', 'checkouts', 'sniper']);
+export const PracticeMode = z.enum(['free_run', 'solo_501', 'checkouts', 'sniper', 'finisher']);
 export type PracticeMode = z.infer<typeof PracticeMode>;
 
 // Zakres losowanych wyników w treningu checkoutów.
@@ -29,9 +29,13 @@ export const DARTS_PER_TURN = 3;
 
 export const Placement = z.object({
   playerId: PlayerId,
-  place: z.int().min(1).max(4),
+  place: z.int().min(1).max(6),
 });
 export type Placement = z.infer<typeof Placement>;
+
+// W zabawie gra najwyżej 4 graczy.
+export const CasualPlacement = Placement.extend({ place: z.int().min(1).max(4) });
+export type CasualPlacement = z.infer<typeof CasualPlacement>;
 
 export const StartingScore = z.union([z.literal(301), z.literal(501), z.literal(701)]);
 export type StartingScore = z.infer<typeof StartingScore>;
