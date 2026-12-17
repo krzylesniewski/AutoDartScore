@@ -133,6 +133,18 @@ function sniperParts(event: DomainEvent, language: AnnouncerLanguage): { kind: S
   const texts = announcerTexts(language);
   switch (event.type) {
     case 'sniper_missed':
+      // Kolejne potrójne pudło zmienia parzystość liczby rzutek, więc nagrania idą na zmianę.
+      if (event.tripleMiss) {
+        return {
+          kind: 'sniper_miss',
+          parts: [
+            {
+              text: texts.checkoutTripleMiss,
+              clip: event.darts % 2 === 1 ? CHECKOUT_TRIPLE_MISS_CLIPS[0] : CHECKOUT_TRIPLE_MISS_CLIPS[1],
+            },
+          ],
+        };
+      }
       return {
         kind: 'sniper_miss',
         parts: [{ text: texts.sniperMiss, clip: event.darts % 2 === 1 ? SNIPER_MISS_CLIPS[0] : SNIPER_MISS_CLIPS[1] }],

@@ -43,6 +43,17 @@ describe('announcementFor with Snajper events', () => {
   });
 
   it.each([
+    [3, 'events/checkout_triple_miss_1.mp3'],
+    [6, 'events/checkout_triple_miss_2.mp3'],
+    [9, 'events/checkout_triple_miss_1.mp3'],
+  ])('reads a triple miss once and alternates the clip: %i darts give %s', (darts, clip) => {
+    const triple: SniperMissed = { ...missed(darts), tripleMiss: true };
+    expect(partsOf([triple])).toEqual({ kind: 'sniper_miss', parts: [{ text: 'Potrójne pudło', clip }] });
+    expect(partsOf([triple], { language: 'en' })).toEqual({ kind: 'sniper_miss', parts: [{ text: 'Triple miss', clip }] });
+    expect(partsOf([triple], { sniperClips: false })).toEqual({ kind: 'sniper_miss', parts: [{ text: 'Potrójne pudło', clip: null }] });
+  });
+
+  it.each([
     [7, 'siedem', 'seven'],
     [1, 'jeden', 'one'],
     [180, 'sto osiemdziesiąt', 'one hundred and eighty'],

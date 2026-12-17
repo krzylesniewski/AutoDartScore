@@ -39,7 +39,7 @@ Zamienia wiadomości na żywo i zdarzenia domenowe na komunikat głosowy (po pol
 ## Snajper
 
 - Paczka ze zdarzeniem Snajpera daje komunikat tylko ze zdarzeń Snajpera, po jednej części na zdarzenie w kolejności paczki. Bez komentarzy do zera, osiągnięć, efektów i losowania.
-- `sniper_missed` daje „Pudło”. Nieparzysta liczba rzutek w polu gra `events/sniper_miss_1.mp3`, parzysta `events/sniper_miss_2.mp3`.
+- `sniper_missed` daje „Pudło”. Nieparzysta liczba rzutek w polu gra `events/sniper_miss_1.mp3`, parzysta `events/sniper_miss_2.mp3`. Z `tripleMiss: true` daje raz „Potrójne pudło” z nagraniami `events/checkout_triple_miss_1.mp3` i `_2.mp3` na zmianę, też według parzystości.
 - `sniper_hit` daje „Trafione” i liczbę rzutek z nagraniem `scores/N.mp3`, na przykład „Trafione. Siedem”. Liczby bez nagrania sumy (na przykład 163) czyta syntezator, a powyżej 180 czyta cyfry.
 - `sniper_target_started` zapowiada następne pole, na przykład „Double dwadzieścia”. Pierwszego pola lektor nie zapowiada, bo gracze właśnie wybrali pola w kreatorze.
 - `sniper_finished` daje „Koniec gry”.

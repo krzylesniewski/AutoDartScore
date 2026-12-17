@@ -102,6 +102,7 @@ export type LogEntry =
       readonly seq: number;
       readonly type: 'sniper_dart';
       readonly hit: boolean;
+      readonly tripleMiss: boolean; // trzy pudła jednym wpisem, tylko z ręki
       readonly throwId: string | null; // odczyt kamery, z którego powstała rzutka, albo null dla wpisu ręcznego
       readonly createdAt: string;
     }
@@ -195,7 +196,7 @@ export interface Store {
   appendCheckoutUndo(matchId: string): Promise<number>;
   appendCheckoutSkip(matchId: string): Promise<number>;
   appendCheckoutSkipUndo(matchId: string): Promise<number>;
-  appendSniperDart(matchId: string, hit: boolean): Promise<number>;
+  appendSniperDart(matchId: string, hit: boolean, tripleMiss?: boolean): Promise<number>;
   appendSniperSkip(matchId: string): Promise<number>;
   appendSniperUndo(matchId: string): Promise<number>;
   appendSniperOrder(matchId: string, order: SniperOrder): Promise<number>;
@@ -410,8 +411,8 @@ function throwRow(hit: NewThrow, receivedAt: string): Selectable<ThrowsTable> {
   };
 }
 
-// Potrójne pudło w treningu checkoutów to zwykły wpis checkout_attempt z success 0 i tym powodem, bez migracji.
-export const CHECKOUT_TRIPLE_MISS_REASON = 'triple_miss';
+// Potrójne pudło to zwykły wpis checkout_attempt albo sniper_dart z success 0 i tym powodem, bez migracji.
+export const TRIPLE_MISS_REASON = 'triple_miss';
 
 const LOG_COLUMNS = [
   'seq',
@@ -494,7 +495,7 @@ function toLogEntry(row: LogRow): LogEntry {
       if (row.success === null) {
         throw new Error(`Corrupt log: checkout_attempt at seq ${seq} has no success`);
       }
-      if (row.reason !== null && (row.reason !== CHECKOUT_TRIPLE_MISS_REASON || row.success !== 0)) {
+      if (row.reason !== null && (row.reason !== TRIPLE_MISS_REASON || row.success !== 0)) {
         throw new Error(`Corrupt log: checkout_attempt at seq ${seq} has an invalid reason`);
       }
       return { seq, type, success: row.success === 1, tripleMiss: row.reason !== null, createdAt };
@@ -502,7 +503,10 @@ function toLogEntry(row: LogRow): LogEntry {
       if (row.success === null) {
         throw new Error(`Corrupt log: sniper_dart at seq ${seq} has no success`);
       }
-      return { seq, type, hit: row.success === 1, throwId: row.throw_id, createdAt };
+      if (row.reason !== null && (row.reason !== TRIPLE_MISS_REASON || row.success !== 0)) {
+        throw new Error(`Corrupt log: sniper_dart at seq ${seq} has an invalid reason`);
+      }
+      return { seq, type, hit: row.success === 1, tripleMiss: row.reason !== null, throwId: row.throw_id, createdAt };
     case 'sniper_players_reordered':
       return { seq, type, playerIds: logSniperOrder(row, parsePlayerOrder), createdAt };
     case 'sniper_targets_reordered':
@@ -1012,7 +1016,7 @@ export function createStore(db: Kysely<Database>): Store {
       return appendLifecycle(matchId, {
         type: 'checkout_attempt',
         success: success ? 1 : 0,
-        reason: tripleMiss ? CHECKOUT_TRIPLE_MISS_REASON : null,
+        reason: tripleMiss ? TRIPLE_MISS_REASON : null,
       });
     },
 
@@ -1028,8 +1032,12 @@ export function createStore(db: Kysely<Database>): Store {
       return appendLifecycle(matchId, { type: 'checkout_skip_undone' });
     },
 
-    appendSniperDart(matchId, hit) {
-      return appendLifecycle(matchId, { type: 'sniper_dart', success: hit ? 1 : 0 });
+    appendSniperDart(matchId, hit, tripleMiss = false) {
+      return appendLifecycle(matchId, {
+        type: 'sniper_dart',
+        success: hit ? 1 : 0,
+        reason: tripleMiss ? TRIPLE_MISS_REASON : null,
+      });
     },
 
     appendSniperSkip(matchId) {

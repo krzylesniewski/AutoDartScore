@@ -22,7 +22,7 @@ export interface SniperGameViewProps {
   connection: Connection;
   error: string | null;
   undoLocked: boolean;
-  onDart(hit: boolean): void;
+  onDart(hit: boolean, tripleMiss?: boolean): void;
   onSkip(): void;
   onUndo(): void;
   onReorder(order: SniperOrder): void;
@@ -113,11 +113,11 @@ export function SniperGameView({ state, busy, connection, error, undoLocked, onD
     }
   }
 
-  function recordDart(hit: boolean): void {
+  function recordDart(hit: boolean, tripleMiss = false): void {
     if (busy || !controls.results || editing) {
       return;
     }
-    onDart(hit);
+    onDart(hit, tripleMiss);
   }
 
   // Strzałki nie dostają disabled na czas komendy, bo zgubiłyby fokus, więc kliknięcia w tym czasie przepadają tutaj.
@@ -243,6 +243,7 @@ export function SniperGameView({ state, busy, connection, error, undoLocked, onD
             undoDisabled={!controls.undo || undoLocked}
             busy={busy}
             onResult={recordDart}
+            onTripleMiss={() => recordDart(false, true)}
             onSkip={askSkip}
             onUndo={undoStep}
           />

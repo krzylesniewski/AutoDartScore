@@ -370,8 +370,8 @@ export function postCheckoutSkip(matchId: string, expectedSeq?: number): Promise
   return request(`/matches/${encodeURIComponent(matchId)}/checkout-skips`, MatchSnapshot, postCommand(expectedSeq));
 }
 
-export function postSniperDart(matchId: string, hit: boolean, expectedSeq?: number): Promise<MatchSnapshot> {
-  const body: SniperDartRequest = { hit, ...withExpectedSeq(expectedSeq) };
+export function postSniperDart(matchId: string, hit: boolean, tripleMiss: boolean, expectedSeq?: number): Promise<MatchSnapshot> {
+  const body: SniperDartRequest = { hit, ...(tripleMiss ? { tripleMiss: true } : {}), ...withExpectedSeq(expectedSeq) };
   return request(`/matches/${encodeURIComponent(matchId)}/sniper/darts`, MatchSnapshot, postJson(body));
 }
 

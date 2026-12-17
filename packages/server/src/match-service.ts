@@ -59,7 +59,7 @@ export interface MatchService {
   registerThrow(id: string, body: unknown): Promise<{ statusCode: 200 | 201; result: ThrowResult }>;
   registerCheckoutAttempt(id: string, success: boolean, tripleMiss: boolean, expectedSeq?: number): Promise<MatchSnapshot>;
   registerCheckoutSkip(id: string, expectedSeq?: number): Promise<MatchSnapshot>;
-  registerSniperDart(id: string, hit: boolean, expectedSeq?: number): Promise<MatchSnapshot>;
+  registerSniperDart(id: string, hit: boolean, tripleMiss: boolean, expectedSeq?: number): Promise<MatchSnapshot>;
   registerSniperSkip(id: string, expectedSeq?: number): Promise<MatchSnapshot>;
   // Zmiana kolejności graczy albo pól w Snajperze, tylko tego, co się jeszcze nie zaczęło.
   reorderSniper(id: string, order: SniperOrder, expectedSeq?: number): Promise<MatchSnapshot>;
@@ -660,13 +660,13 @@ export function createMatchService({
       return checkoutCommand(id, expectedSeq, () => store.appendCheckoutSkip(id));
     },
 
-    registerSniperDart(id, hit, expectedSeq) {
+    registerSniperDart(id, hit, tripleMiss, expectedSeq) {
       return sniperCommand(
         id,
         expectedSeq,
         'discard',
-        (game) => applyGameSniperDart(game, hit),
-        () => store.appendSniperDart(id, hit),
+        (game) => applyGameSniperDart(game, hit, tripleMiss),
+        () => store.appendSniperDart(id, hit, tripleMiss),
       );
     },
 

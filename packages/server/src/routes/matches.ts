@@ -100,7 +100,8 @@ export async function matchRoutes(app: FastifyInstance, service: MatchService, o
     if (!parsed.success) {
       throw invalidRequest(parsed.error.issues);
     }
-    return reply.code(201).send(await service.registerSniperDart(request.params.id, parsed.data.hit, parsed.data.expectedSeq));
+    const { hit, tripleMiss, expectedSeq } = parsed.data;
+    return reply.code(201).send(await service.registerSniperDart(request.params.id, hit, tripleMiss === true, expectedSeq));
   });
 
   app.post<MatchParams>('/matches/:id/sniper/order', async (request, reply) => {

@@ -124,7 +124,7 @@ export interface UseMatch {
   sendEndPractice(): void;
   sendCheckoutAttempt(success: boolean, tripleMiss?: boolean): void;
   sendCheckoutSkip(): void;
-  sendSniperDart(hit: boolean): void;
+  sendSniperDart(hit: boolean, tripleMiss?: boolean): void;
   sendSniperSkip(): void;
   sendSniperOrder(order: SniperOrder): void;
   sendFlag(throwId: string): void;
@@ -521,11 +521,11 @@ export function useMatch(matchId: string, onLiveMessage?: (message: LiveMessage)
 
   // Po stale_state pole albo rzucający mogli się zmienić, więc rzutki ani pominięcia nie ponawiamy.
   const sendSniperDart = useCallback(
-    (hit: boolean) => {
+    (hit: boolean, tripleMiss = false) => {
       const expectedSeq = stateRef.current?.eventSeq;
       enqueue(async () => {
         try {
-          const state = await postSniperDart(matchId, hit, expectedSeq);
+          const state = await postSniperDart(matchId, hit, tripleMiss, expectedSeq);
           setErrorCode(null);
           acceptState(state);
         } catch (caught) {

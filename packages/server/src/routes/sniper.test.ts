@@ -406,6 +406,41 @@ describe('Snajper messages over the WebSocket', () => {
   });
 });
 
+describe('a triple miss in Snajper', () => {
+  it('adds 3 misses, sends one event and goes away with one undo', async () => {
+    const { id } = await sniper([anna, bartek]);
+    await dartOk(id, false);
+    const messages = await subscribe(id);
+
+    const response = await sniperDart(t.app, id, false, { tripleMiss: true, expectedSeq: 1 });
+    expect(response.statusCode).toBe(201);
+    const state = MatchSnapshot.parse(response.json());
+    expect(state).toMatchObject({ eventSeq: 2, currentPlayerId: anna, sniper: { targetIndex: 0, currentDarts: 4 } });
+    await vi.waitFor(() => expect(messages).toHaveLength(3));
+    expect(messages.slice(1).map((message) => LiveMessage.parse(message))).toEqual([
+      { type: 'sniper_missed', matchId: id, eventSeq: 2, playerId: anna, targetIndex: 0, darts: 4, tripleMiss: true },
+      { type: 'state_updated', matchId: id, eventSeq: 2, state },
+    ]);
+    expect((await getMatch(t.app, id)).sniper?.currentDarts).toBe(4);
+
+    const undone = await undoOk(id);
+    expect(undone).toMatchObject({ currentPlayerId: anna, sniper: { currentDarts: 1 } });
+  });
+
+  it('counts in the result of the field', async () => {
+    const { id } = await sniper([anna, bartek]);
+    expect((await sniperDart(t.app, id, false, { tripleMiss: true })).statusCode).toBe(201);
+    const state = await dartOk(id, true);
+    expect(state.sniper?.players[0]?.results).toEqual([{ hit: true, darts: 4 }]);
+  });
+
+  it('rejects a triple miss with a hit with 400 and stores nothing', async () => {
+    const { id } = await sniper([anna]);
+    expect((await sniperDart(t.app, id, true, { tripleMiss: true })).statusCode).toBe(400);
+    expect(await logRows(id)).toEqual([]);
+  });
+});
+
 describe('POST /matches/:id/undo in Snajper', () => {
   it('goes back across a player boundary', async () => {
     const { id } = await sniper([anna, bartek]);
@@ -937,7 +972,7 @@ describe('effectiveSniperSteps', () => {
   it('maps both reorder entries and pops them on undo', () => {
     const entries: LogEntry[] = [
       { seq: 1, type: 'sniper_players_reordered', playerIds: ['p2', 'p1'], createdAt },
-      { seq: 2, type: 'sniper_dart', hit: true, throwId: null, createdAt },
+      { seq: 2, type: 'sniper_dart', hit: true, tripleMiss: false, throwId: null, createdAt },
       { seq: 3, type: 'sniper_targets_reordered', targets: [D20, BULL, D6], createdAt },
       { seq: 4, type: 'sniper_step_undone', createdAt },
       { seq: 5, type: 'sniper_targets_reordered', targets: [D20, D6, BULL], createdAt },
@@ -953,18 +988,22 @@ describe('effectiveSniperSteps', () => {
 
   it('keeps darts and skips in log order and pops the last one on undo', () => {
     const entries: LogEntry[] = [
-      { seq: 1, type: 'sniper_dart', hit: false, throwId: null, createdAt },
+      { seq: 1, type: 'sniper_dart', hit: false, tripleMiss: false, throwId: null, createdAt },
       { seq: 2, type: 'sniper_skipped', createdAt },
       { seq: 3, type: 'sniper_step_undone', createdAt },
-      { seq: 4, type: 'sniper_dart', hit: true, throwId: null, createdAt },
+      { seq: 4, type: 'sniper_dart', hit: true, tripleMiss: false, throwId: null, createdAt },
       { seq: 5, type: 'sniper_step_undone', createdAt },
       { seq: 6, type: 'match_abandoned', playerId: 'p1', reason: null, createdAt },
       { seq: 7, type: 'match_resumed', createdAt },
       { seq: 8, type: 'sniper_skipped', createdAt },
-      { seq: 9, type: 'sniper_dart', hit: true, throwId: null, createdAt },
+      { seq: 9, type: 'sniper_dart', hit: false, tripleMiss: true, throwId: null, createdAt },
     ];
     const steps = effectiveSniperSteps(log(entries));
-    expect(steps.map(({ step }) => step)).toEqual([{ type: 'dart', hit: false }, { type: 'skip' }, { type: 'dart', hit: true }]);
+    expect(steps.map(({ step }) => step)).toEqual([
+      { type: 'dart', hit: false },
+      { type: 'skip' },
+      { type: 'dart', hit: false, tripleMiss: true },
+    ]);
     expect(steps.map(({ entry }) => entry.seq)).toEqual([1, 8, 9]);
   });
 
@@ -975,7 +1014,7 @@ describe('effectiveSniperSteps', () => {
     expect(() =>
       effectiveSniperSteps(
         log([
-          { seq: 1, type: 'sniper_dart', hit: true, throwId: null, createdAt },
+          { seq: 1, type: 'sniper_dart', hit: true, tripleMiss: false, throwId: null, createdAt },
           { seq: 2, type: 'sniper_step_undone', createdAt },
           { seq: 3, type: 'sniper_step_undone', createdAt },
         ]),

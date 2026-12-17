@@ -26,6 +26,7 @@ export function SniperFieldCard({ state, session }: SniperFieldCardProps) {
   ]
     .filter((part) => part !== null)
     .join(' ');
+  // dvh w rozmiarze pola zostawia miejsce na przyciski na niskim ekranie laptopa.
   // overflow-hidden zeruje minimalną wysokość elementu flex, więc bez shrink-0 kolumna telefonu ściskałaby kartę.
   return (
     <section
@@ -37,7 +38,7 @@ export function SniperFieldCard({ state, session }: SniperFieldCardProps) {
         <h2 id={id} className={label}>
           {pl.sniperFieldNumber(session.targetIndex + 1, session.targets.length)}
         </h2>
-        <p className="font-display text-[clamp(56px,20cqi,150px)] leading-[0.85] font-extrabold tabular-nums">{targetLabel}</p>
+        <p className="font-display text-[clamp(56px,min(20cqi,14dvh),150px)] leading-[0.85] font-extrabold tabular-nums">{targetLabel}</p>
         {thrower && (
           <p className="flex min-w-0 items-center gap-2.5 font-display text-xl leading-tight font-bold lg:text-[26px]">
             <Avatar name={thrower.name} avatar={thrower.avatar} color={thrower.color} size="current" current />

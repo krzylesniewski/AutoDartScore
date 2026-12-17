@@ -138,23 +138,34 @@ describe('SniperGameView', () => {
     const { onDart } = view();
     press(' ');
     press('Enter');
-    expect(onDart).toHaveBeenNthCalledWith(1, false);
-    expect(onDart).toHaveBeenNthCalledWith(2, true);
+    expect(onDart).toHaveBeenNthCalledWith(1, false, false);
+    expect(onDart).toHaveBeenNthCalledWith(2, true, false);
   });
 
   it('sends a miss and a hit from the buttons', () => {
     const { onDart } = view();
     fireEvent.click(screen.getByRole('button', { name: 'Pudło' }));
     fireEvent.click(screen.getByRole('button', { name: 'Trafione D6' }));
-    expect(onDart).toHaveBeenNthCalledWith(1, false);
-    expect(onDart).toHaveBeenNthCalledWith(2, true);
+    expect(onDart).toHaveBeenNthCalledWith(1, false, false);
+    expect(onDart).toHaveBeenNthCalledWith(2, true, false);
   });
 
-  it('ignores Space, Enter and clicks while busy', () => {
+  it('sends one triple miss from the button and on T', () => {
+    const { onDart } = view();
+    fireEvent.click(screen.getByRole('button', { name: 'Potrójne pudło' }));
+    press('t');
+    expect(onDart).toHaveBeenCalledTimes(2);
+    expect(onDart).toHaveBeenNthCalledWith(1, false, true);
+    expect(onDart).toHaveBeenNthCalledWith(2, false, true);
+  });
+
+  it('ignores Space, Enter, T and clicks while busy', () => {
     const { onDart, onUndo } = view(playing, { busy: true });
     press(' ');
     press('Enter');
+    press('t');
     fireEvent.click(screen.getByRole('button', { name: 'Pudło' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Potrójne pudło' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cofnij' }));
     expect(onDart).not.toHaveBeenCalled();
     expect(onUndo).not.toHaveBeenCalled();
@@ -306,7 +317,7 @@ describe('SniperGameView reorder', () => {
     expect(chip('D20').textContent).toBe('D20zrobione');
     startEditing();
     expect(screen.getByRole('button', { name: 'Gotowe' })).toBeTruthy();
-    expect(screen.getByText('Pudło i Trafione są wyłączone do „Gotowe”.')).toBeTruthy();
+    expect(screen.getByText('Pudła i Trafione są wyłączone do „Gotowe”.')).toBeTruthy();
     for (const name of ['Celina', 'Damian']) {
       expect(arrow(`Przesuń w górę: ${name}`)).toBeTruthy();
       expect(arrow(`Przesuń w dół: ${name}`)).toBeTruthy();
@@ -355,16 +366,18 @@ describe('SniperGameView reorder', () => {
     const { onDart, onUndo } = view(started);
     startEditing();
     expect(screen.getByRole('button', { name: 'Pudło' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Potrójne pudło' }).hasAttribute('disabled')).toBe(true);
     expect(screen.getByRole('button', { name: 'Trafione D6' }).hasAttribute('disabled')).toBe(true);
     press(' ');
     press('Enter');
+    press('t');
     expect(onDart).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Cofnij' }));
     expect(onUndo).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'Gotowe' }));
     expect(screen.getByRole('button', { name: 'Pudło' }).hasAttribute('disabled')).toBe(false);
     press('Enter');
-    expect(onDart).toHaveBeenCalledWith(true);
+    expect(onDart).toHaveBeenCalledWith(true, false);
   });
 
   it('enables Cofnij for a reorder before the first dart', () => {

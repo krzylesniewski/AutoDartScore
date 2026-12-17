@@ -52,7 +52,10 @@ export function effectiveSniperSteps(log: MatchLog): LoggedSniperStep[] {
   const steps: LoggedSniperStep[] = [];
   for (const entry of log.entries) {
     if (entry.type === 'sniper_dart') {
-      steps.push({ step: { type: 'dart', hit: entry.hit }, entry });
+      steps.push({
+        step: entry.tripleMiss ? { type: 'dart', hit: entry.hit, tripleMiss: true } : { type: 'dart', hit: entry.hit },
+        entry,
+      });
     } else if (entry.type === 'sniper_skipped') {
       steps.push({ step: { type: 'skip' }, entry });
     } else if (entry.type === 'sniper_players_reordered') {

@@ -28,6 +28,7 @@ const four: SniperConfig = { playerIds: ['anna', 'bartek', 'celina', 'darek'], t
 
 const HIT: SniperStep = { type: 'dart', hit: true };
 const MISS: SniperStep = { type: 'dart', hit: false };
+const TRIPLE: SniperStep = { type: 'dart', hit: false, tripleMiss: true };
 const SKIP: SniperStep = { type: 'skip' };
 
 function expectEngineError(fn: () => unknown, code: EngineError['code']) {
@@ -44,7 +45,7 @@ function expectEngineError(fn: () => unknown, code: EngineError['code']) {
 function applyStep(state: SniperState, step: SniperStep) {
   switch (step.type) {
     case 'dart':
-      return applySniperDart(state, step.hit);
+      return applySniperDart(state, step.hit, step.tripleMiss);
     case 'skip':
       return applySniperSkip(state);
     case 'reorder_players':
@@ -158,6 +159,44 @@ describe('applySniperDart', () => {
     expect(state.finished).toBe(true);
     expectEngineError(() => applySniperDart(state, true), 'match_finished');
     expectEngineError(() => applySniperDart(state, false), 'match_finished');
+  });
+});
+
+describe('a triple miss', () => {
+  it('counts 3 misses in one step and keeps the player', () => {
+    const { state, events } = stepAll(createSniper(duo), [MISS, TRIPLE]);
+    expect(state).toMatchObject({ playerIndex: 0, targetIndex: 0, currentDarts: 4, results: [[], []] });
+    expect(events).toEqual([
+      { type: 'sniper_missed', playerId: 'anna', targetIndex: 0, darts: 1 },
+      { type: 'sniper_missed', playerId: 'anna', targetIndex: 0, darts: 4, tripleMiss: true },
+    ]);
+  });
+
+  it('gives the same state as 3 single misses', () => {
+    expect(stepAll(createSniper(duo), [TRIPLE]).state).toEqual(stepAll(createSniper(duo), [MISS, MISS, MISS]).state);
+  });
+
+  it('counts in the field result, also before a skip', () => {
+    const { state } = stepAll(createSniper(duo), [TRIPLE, TRIPLE, HIT, TRIPLE, SKIP]);
+    expect(state.results).toEqual([[{ hit: true, darts: 7 }], [{ hit: false, darts: 3 }]]);
+  });
+
+  it('locks the order like a miss', () => {
+    const { state } = stepAll(createSniper(duo), [TRIPLE]);
+    expect(sniperMovablePlayers(state)).toEqual([false, true]);
+    expect(sniperMovableTargets(state)).toEqual([false, true]);
+  });
+
+  it('replays from the log', () => {
+    const steps = [MISS, TRIPLE, HIT];
+    const applied = stepAll(createSniper(duo), steps);
+    expect(replaySniper(duo, steps).state).toEqual(applied.state);
+  });
+
+  it('rejects a triple miss with a hit and one after the end', () => {
+    expectEngineError(() => applySniperDart(createSniper(solo), true, true), 'invalid_hit');
+    const { state } = stepAll(createSniper(solo), [HIT, HIT]);
+    expectEngineError(() => applySniperDart(state, false, true), 'match_finished');
   });
 });
 

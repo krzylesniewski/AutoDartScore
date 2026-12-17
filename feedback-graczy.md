@@ -28,6 +28,14 @@ Uwagi z prawdziwych gier: co przeszkadza, czego brakuje, co się podoba. Plik zb
 
 ## Wpisy
 
+### 2026-12-17: przycisk „Potrójne pudło” w Snajperze
+- **Zgłosił:** autor
+- **Rodzaj / obszar:** pomysł / ekran gry, głos
+- **Co powiedział:** „Czemu do gry snajper nie wszedł guzik »triple miss«? który dodaje 3 missy”
+- **Kontekst:** ekran gry Snajpera, przyciski „Pudło” (Spacja) i „Trafione …” (Enter)
+- **Status:** zaplanowany (wdrażane poza rolloutem na prośbę autora 2026-12-17)
+- **Uwagi:** P58 dodał „Potrójne pudło” tylko do treningu „Końcówki”, gdzie to jedna nieudana próba. W Snajperze liczy się każda rzutka, więc przycisk dopisuje bieżącemu graczowi trzy pudła jednym wpisem w logu (`sniper_dart` z `reason = 'triple_miss'`, bez migracji). Rzuca dalej ten sam gracz, jedno „Cofnij” zdejmuje wszystkie trzy, lektor mówi raz „Potrójne pudło!” nagraniami z Końcówek, skrót T. Przycisk stoi pod „Pudło” i jest niższy, żeby duże przyciski zostały na swoich miejscach. Na niskim ekranie laptopa napisy są mniejsze, a kolumna się przewija, zamiast nasuwać przyciski na „Cofnij”.
+
 ### 2026-12-16: „Zamknij” w szczegółach gry z Historii wraca na stronę główną
 - **Zgłosił:** autor
 - **Rodzaj / obszar:** utrudnienie / historia

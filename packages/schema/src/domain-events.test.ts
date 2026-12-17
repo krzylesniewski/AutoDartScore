@@ -74,6 +74,7 @@ describe('DomainEvent', () => {
     const events = [
       { type: 'sniper_target_started', targetIndex: 0, target: { segment: 20, multiplier: 2 } },
       { type: 'sniper_missed', playerId: 'p1', targetIndex: 1, darts: 1 },
+      { type: 'sniper_missed', playerId: 'p1', targetIndex: 1, darts: 4, tripleMiss: true },
       { type: 'sniper_hit', playerId: 'p1', targetIndex: 1, darts: 8 },
       { type: 'sniper_skipped', playerId: 'p2', targetIndex: 5, darts: 0 },
       { type: 'sniper_finished', ranking: [{ playerId: 'p1', place: 1, targetsHit: 2, darts: 9 }] },

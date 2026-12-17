@@ -3,7 +3,7 @@ import type { Kysely } from 'kysely';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migrateToLatest, openDatabase, type Database } from '../db/index.js';
 import { MISS, S, countRows, hitEvent, logEntries } from '../test-helpers.js';
-import { CHECKOUT_TRIPLE_MISS_REASON, createStore, type NewMatch, type Store } from './store.js';
+import { TRIPLE_MISS_REASON, createStore, type NewMatch, type Store } from './store.js';
 
 let db: Kysely<Database>;
 let store: Store;
@@ -139,7 +139,7 @@ describe('checkout attempts', () => {
     await store.appendCheckoutAttempt(matchId, true);
     await store.appendCheckoutAttempt(matchId, false);
     await store.appendCheckoutAttempt(matchId, false, true);
-    expect((await logEntries(db, matchId)).map((row) => row.reason)).toEqual([null, null, CHECKOUT_TRIPLE_MISS_REASON]);
+    expect((await logEntries(db, matchId)).map((row) => row.reason)).toEqual([null, null, TRIPLE_MISS_REASON]);
     const at = expect.any(String) as string;
     const log = await store.loadLog(matchId);
     expect(log.entries).toEqual([
@@ -163,6 +163,33 @@ describe('checkout attempts', () => {
   });
 });
 
+describe('Snajper darts', () => {
+  it('writes the triple_miss reason only for a triple miss and reads it back', async () => {
+    await store.appendSniperDart(matchId, true);
+    await store.appendSniperDart(matchId, false);
+    await store.appendSniperDart(matchId, false, true);
+    expect((await logEntries(db, matchId)).map((row) => row.reason)).toEqual([null, null, TRIPLE_MISS_REASON]);
+    const log = await store.loadLog(matchId);
+    expect(log.entries).toMatchObject([
+      { type: 'sniper_dart', hit: true, tripleMiss: false, throwId: null },
+      { type: 'sniper_dart', hit: false, tripleMiss: false, throwId: null },
+      { type: 'sniper_dart', hit: false, tripleMiss: true, throwId: null },
+    ]);
+    expect((await store.loadLogs([matchId])).get(matchId)).toEqual(log);
+  });
+
+  it.each([
+    ['an unknown reason', { success: 0, reason: 'other' }],
+    ['a triple miss that hit', { success: 1, reason: 'triple_miss' }],
+  ])('treats a sniper_dart with %s as a corrupt log', async (_name, row) => {
+    await db
+      .insertInto('match_events')
+      .values({ match_id: matchId, seq: 1, type: 'sniper_dart', created_at: '2026-12-01T18:00:00.000Z', ...row })
+      .execute();
+    await expect(store.loadLog(matchId)).rejects.toThrow(/^Corrupt log: sniper_dart at seq 1 has an invalid reason/);
+  });
+});
+
 describe('Snajper camera hits', () => {
   it('writes the throw and a sniper_dart with its id and decision, without a throw entry', async () => {
     const hit = hitEvent(matchId, S(20), { source: 'camera-1' });
@@ -173,8 +200,8 @@ describe('Snajper camera hits', () => {
     expect(missed.seq).toBe(2);
     const log = await store.loadLog(matchId);
     expect(log.entries).toEqual([
-      { seq: 1, type: 'sniper_dart', hit: true, throwId: record.id, createdAt: record.receivedAt },
-      { seq: 2, type: 'sniper_dart', hit: false, throwId: missed.throw.id, createdAt: missed.throw.receivedAt },
+      { seq: 1, type: 'sniper_dart', hit: true, tripleMiss: false, throwId: record.id, createdAt: record.receivedAt },
+      { seq: 2, type: 'sniper_dart', hit: false, tripleMiss: false, throwId: missed.throw.id, createdAt: missed.throw.receivedAt },
     ]);
     expect(log.throws.get(record.id)).toEqual(record);
     expect(await store.findThrowByEventId(hit.eventId)).toEqual(record);
@@ -194,7 +221,7 @@ describe('Snajper camera hits', () => {
   it('reads a manual sniper_dart with a null throw id', async () => {
     await store.appendSniperDart(matchId, true);
     expect((await store.loadLog(matchId)).entries).toEqual([
-      { seq: 1, type: 'sniper_dart', hit: true, throwId: null, createdAt: expect.any(String) as string },
+      { seq: 1, type: 'sniper_dart', hit: true, tripleMiss: false, throwId: null, createdAt: expect.any(String) as string },
     ]);
   });
 
@@ -212,7 +239,7 @@ describe('Snajper camera hits', () => {
         actor: 'player',
         createdAt: expect.any(String) as string,
       },
-      { seq: 3, type: 'sniper_dart', hit: true, throwId: record.id, createdAt: expect.any(String) as string },
+      { seq: 3, type: 'sniper_dart', hit: true, tripleMiss: false, throwId: record.id, createdAt: expect.any(String) as string },
     ]);
   });
 
