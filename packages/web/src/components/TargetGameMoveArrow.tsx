@@ -10,7 +10,7 @@ const ARROWS = {
 const arrowKey =
   'flex size-11 shrink-0 items-center justify-center rounded-(--radius-button) text-xl text-(--color-text-sub) shadow-(--shadow-outline) disabled:cursor-not-allowed disabled:opacity-40';
 
-export interface SniperMoveArrowProps {
+export interface TargetGameMoveArrowProps {
   direction: keyof typeof ARROWS;
   label: string;
   disabled: boolean;
@@ -19,7 +19,7 @@ export interface SniperMoveArrowProps {
 }
 
 // Strzałka trybu „Zmień kolejność” na ekranie gry. Nazwę niesie aria-label, a znak strzałki jest tylko dla oka.
-export function SniperMoveArrow({ direction, label, disabled, buttonRef, onClick }: SniperMoveArrowProps) {
+export function TargetGameMoveArrow({ direction, label, disabled, buttonRef, onClick }: TargetGameMoveArrowProps) {
   return (
     <button ref={buttonRef} type="button" aria-label={label} disabled={disabled} onClick={onClick} className={arrowKey}>
       <span aria-hidden="true">{ARROWS[direction]}</span>

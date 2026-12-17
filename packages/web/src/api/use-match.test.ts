@@ -15,6 +15,9 @@ const VERIFY_URL = `/api/matches/${MATCH_ID}/throws/t_1/verify`;
 const SNIPER_DART_URL = `/api/matches/${MATCH_ID}/sniper/darts`;
 const SNIPER_SKIP_URL = `/api/matches/${MATCH_ID}/sniper/skip`;
 const SNIPER_ORDER_URL = `/api/matches/${MATCH_ID}/sniper/order`;
+const FINISHER_ATTEMPT_URL = `/api/matches/${MATCH_ID}/finisher/attempts`;
+const FINISHER_SKIP_URL = `/api/matches/${MATCH_ID}/finisher/skip`;
+const FINISHER_ORDER_URL = `/api/matches/${MATCH_ID}/finisher/order`;
 const D20_TARGET = { segment: 20, multiplier: 2 } as const;
 const BULL_TARGET = { segment: 25, multiplier: 2 } as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -409,6 +412,26 @@ describe('useMatch expectedSeq', () => {
       (match: UseMatch) => match.sendSniperOrder({ targets: [BULL_TARGET, D20_TARGET] }),
       { targets: [BULL_TARGET, D20_TARGET], expectedSeq: 4 },
     ],
+    ['Finisher success', FINISHER_ATTEMPT_URL, (match: UseMatch) => match.sendFinisherAttempt(true), { success: true, expectedSeq: 4 }],
+    [
+      'Finisher failed attempt',
+      FINISHER_ATTEMPT_URL,
+      (match: UseMatch) => match.sendFinisherAttempt(false),
+      { success: false, expectedSeq: 4 },
+    ],
+    ['Finisher skip', FINISHER_SKIP_URL, (match: UseMatch) => match.sendFinisherSkip(), { expectedSeq: 4 }],
+    [
+      'Finisher player order',
+      FINISHER_ORDER_URL,
+      (match: UseMatch) => match.sendFinisherOrder({ playerIds: ['p2', 'p1'] }),
+      { playerIds: ['p2', 'p1'], expectedSeq: 4 },
+    ],
+    [
+      'Finisher checkout order',
+      FINISHER_ORDER_URL,
+      (match: UseMatch) => match.sendFinisherOrder({ targets: [40, 121] }),
+      { targets: [40, 121], expectedSeq: 4 },
+    ],
   ] as const)('accepts a stale_state reply to %s with one request and no error', async (_name, url, send, body) => {
     const newer = snapshot({ id: MATCH_ID, eventSeq: 9, currentPlayerId: 'p2' });
     respond = () => stale(newer);
@@ -503,6 +526,49 @@ describe('useMatch Snajper commands', () => {
       'Nie udało się zmienić kolejności',
     ],
   ] as const)('shows the error text when a %s fails', async (_name, send, code, text) => {
+    respond = serverError;
+    const { result } = render();
+    deliver(initial);
+    act(() => {
+      send(result.current);
+    });
+    await settled(result);
+    expect(calls).toHaveLength(1);
+    expect(result.current.errorCode).toBe(code);
+    expect(result.current.error).toBe(text);
+    expect(result.current.state).toEqual(initial);
+  });
+});
+
+describe('useMatch Finisher commands', () => {
+  it.each([
+    ['attempt', FINISHER_ATTEMPT_URL, (match: UseMatch) => match.sendFinisherAttempt(false)],
+    ['skip', FINISHER_SKIP_URL, (match: UseMatch) => match.sendFinisherSkip()],
+    ['checkout order', FINISHER_ORDER_URL, (match: UseMatch) => match.sendFinisherOrder({ targets: [40, 121] })],
+  ] as const)('accepts the state returned for the %s', async (_name, url, send) => {
+    const next = snapshot({ id: MATCH_ID, eventSeq: 5, currentPlayerId: 'p2' });
+    respond = () => Promise.resolve(json(201, next));
+    const { result } = render();
+    deliver(initial);
+    act(() => {
+      send(result.current);
+    });
+    await settled(result);
+    expect(calls.map((call) => call.url)).toEqual([url]);
+    expect(result.current.errorCode).toBeNull();
+    expect(result.current.state).toEqual(next);
+  });
+
+  it.each([
+    ['attempt', (match: UseMatch) => match.sendFinisherAttempt(true), 'finisher_attempt_failed', 'Nie udało się zapisać podejścia'],
+    ['skip', (match: UseMatch) => match.sendFinisherSkip(), 'finisher_skip_failed', 'Nie udało się pominąć zakończenia'],
+    [
+      'reorder',
+      (match: UseMatch) => match.sendFinisherOrder({ playerIds: ['p2', 'p1'] }),
+      'finisher_order_failed',
+      'Nie udało się zmienić kolejności',
+    ],
+  ] as const)('shows the error text when the %s fails', async (_name, send, code, text) => {
     respond = serverError;
     const { result } = render();
     deliver(initial);

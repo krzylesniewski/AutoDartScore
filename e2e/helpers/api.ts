@@ -7,6 +7,7 @@ import type {
   CameraPairingCode,
   CreateMatchRequest,
   CreatePlayerRequest,
+  FinisherAttemptRequest,
   FrequentHitsResponse,
   Hit,
   HitEvent,
@@ -121,6 +122,34 @@ export async function createSniperByApi(
 export async function sniperDartByApi(request: APIRequestContext, token: string, matchId: string, hit: boolean): Promise<MatchSnapshot> {
   const body: SniperDartRequest = { hit };
   const response = await request.post(`/matches/${encodeURIComponent(matchId)}/sniper/darts`, {
+    headers: authorization(token),
+    data: body,
+  });
+  await expect(response).toBeOK();
+  return (await response.json()) as MatchSnapshot;
+}
+
+export async function createFinisherByApi(
+  request: APIRequestContext,
+  token: string,
+  playerIds: readonly string[],
+  targets: readonly number[],
+): Promise<MatchSnapshot> {
+  const body: CreateMatchRequest = { type: 'practice', practiceMode: 'finisher', playerIds: [...playerIds], finisherTargets: [...targets] };
+  const response = await request.post('/matches', { headers: authorization(token), data: body });
+  await expect(response).toBeOK();
+  return (await response.json()) as MatchSnapshot;
+}
+
+// Podejście bieżącego gracza do bieżącego zakończenia Finishera.
+export async function finisherAttemptByApi(
+  request: APIRequestContext,
+  token: string,
+  matchId: string,
+  success: boolean,
+): Promise<MatchSnapshot> {
+  const body: FinisherAttemptRequest = { success };
+  const response = await request.post(`/matches/${encodeURIComponent(matchId)}/finisher/attempts`, {
     headers: authorization(token),
     data: body,
   });

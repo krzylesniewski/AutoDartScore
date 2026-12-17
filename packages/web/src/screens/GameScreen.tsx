@@ -12,6 +12,8 @@ import { CheckoutActions, CheckoutRecentAttempts, CheckoutTargetCard } from '../
 import { CheckoutPracticeSummary } from '../components/CheckoutPracticeSummary';
 import { EndPracticeDialog } from '../components/EndPracticeDialog';
 import { EventBanner } from '../components/EventBanner';
+import { FinisherEndView } from '../components/FinisherEndView';
+import { FinisherGameView } from '../components/FinisherGameView';
 import { FlagThrowDialog } from '../components/FlagThrowDialog';
 import { Keypad } from '../components/Keypad';
 import { LegInfo } from '../components/LegInfo';
@@ -66,22 +68,25 @@ export function GameScreen({ matchId }: { matchId: string }) {
     sendSniperDart,
     sendSniperSkip,
     sendSniperOrder,
+    sendFinisherAttempt,
+    sendFinisherSkip,
+    sendFinisherOrder,
     sendFlag,
     sendVerify,
     resolved,
   } = useMatch(matchId, audio.onLiveMessage);
-  const sniperMode = state?.practiceMode === 'sniper';
-  // Zabawa i trening potrzebują podsumowania dopiero po końcu gry. Free run nigdy się nie kończy, a Snajper liczy wszystko ze stanu.
+  const targetGame = state?.practiceMode === 'sniper' || state?.practiceMode === 'finisher' ? state.practiceMode : null;
+  // Zabawa i trening potrzebują podsumowania dopiero po końcu gry. Free run nigdy się nie kończy, a Snajper i Finisher liczą wszystko ze stanu.
   const stats = useMatchSummary(
     matchId,
     state?.eventSeq ?? null,
-    state !== null && !sniperMode && (state.type === 'match' || state.finished),
+    state !== null && targetGame === null && (state.type === 'match' || state.finished),
   );
   // Historia legów jest potrzebna dopiero na podsumowaniu meczu 1v1, do wyboru lega w przebiegu.
   const legs = useMatchLegs(matchId, state?.type === 'match' && state.finished ? state.eventSeq : null);
   const checkoutMode = state?.practiceMode === 'checkouts';
-  // Trening końcówek i Snajper nie mają klawiatury, więc podpowiedzi trafień są zbędne.
-  const frequentHits = useFrequentHits(state && !state.finished && !checkoutMode && !sniperMode ? state.currentPlayerId : null);
+  // Trening końcówek, Snajper i Finisher nie mają klawiatury, więc podpowiedzi trafień są zbędne.
+  const frequentHits = useFrequentHits(state && !state.finished && !checkoutMode && targetGame === null ? state.currentPlayerId : null);
   // Podpowiedzi wyłącza się na ekranie „Ustawienia”, który nigdy nie stoi obok gry, więc wystarcza odczyt przy montowaniu.
   const [checkoutHints] = useState(readCheckoutHintsEnabled);
   const [returnHref] = useState(readMatchReturnHref);
@@ -274,7 +279,8 @@ export function GameScreen({ matchId }: { matchId: string }) {
     );
   }
 
-  if (state && sniperMode) {
+  if (state && targetGame !== null) {
+    const EndView = targetGame === 'sniper' ? SniperEndView : FinisherEndView;
     return (
       <div className="flex h-full flex-col">
         <MatchHeader
@@ -286,7 +292,7 @@ export function GameScreen({ matchId }: { matchId: string }) {
           onResume={sendResume}
         />
         {state.finished ? (
-          <SniperEndView
+          <EndView
             state={state}
             busy={busy}
             connectionLost={connection === 'closed'}
@@ -296,7 +302,7 @@ export function GameScreen({ matchId }: { matchId: string }) {
             onUndo={sendUndo}
             returnHref={returnHref}
           />
-        ) : (
+        ) : targetGame === 'sniper' ? (
           <SniperGameView
             state={state}
             busy={busy}
@@ -307,6 +313,18 @@ export function GameScreen({ matchId }: { matchId: string }) {
             onSkip={sendSniperSkip}
             onUndo={sendUndo}
             onReorder={sendSniperOrder}
+          />
+        ) : (
+          <FinisherGameView
+            state={state}
+            busy={busy}
+            connection={connection}
+            error={shownError}
+            undoLocked={undoLocked}
+            onAttempt={sendFinisherAttempt}
+            onSkip={sendFinisherSkip}
+            onUndo={sendUndo}
+            onReorder={sendFinisherOrder}
           />
         )}
       </div>

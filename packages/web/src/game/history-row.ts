@@ -33,7 +33,15 @@ function typeLabel(game: Game): string {
   if (game.practiceMode === 'sniper') {
     return pl.historyTypePractice(pl.sniper);
   }
+  if (game.practiceMode === 'finisher') {
+    return pl.historyTypePractice(pl.finisher);
+  }
   return pl.historyTypePractice(game.practiceMode === 'solo_501' ? pl.solo501 : pl.freeRun);
+}
+
+// Snajper i Finisher to jedyne treningi z rankingiem.
+function rankedPractice(game: Game): boolean {
+  return game.practiceMode === 'sniper' || game.practiceMode === 'finisher';
 }
 
 function name(game: Game, playerId: string | null): string {
@@ -59,7 +67,7 @@ function result(game: Game): string {
   if (game.type === 'casual') {
     return casualResult(game);
   }
-  if (game.practiceMode === 'sniper') {
+  if (rankedPractice(game)) {
     return game.players.length > 1 ? casualResult(game) : (first?.name ?? '');
   }
   if (game.practiceMode === 'solo_501') {
@@ -75,7 +83,7 @@ function result(game: Game): string {
 function statusLabel(game: Game): string {
   switch (game.status) {
     case 'finished': {
-      if (game.practiceMode === 'sniper' && game.players.length > 1) {
+      if (rankedPractice(game) && game.players.length > 1) {
         return game.winnerId === null ? pl.sniperTieBadge : pl.winnerBadge(name(game, game.winnerId));
       }
       if (game.type === 'practice') {
