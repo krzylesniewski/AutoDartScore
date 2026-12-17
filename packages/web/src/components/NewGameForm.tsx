@@ -1,8 +1,9 @@
-import type { BestOf, CheckoutRange, PracticeMode, SniperTarget, StartingScore } from '@autoscore/schema';
+import type { BestOf, CheckoutRange, FinisherTarget, PracticeMode, SniperTarget, StartingScore } from '@autoscore/schema';
 import { useId, type ReactNode } from 'react';
 import type { GameKind } from '../game/game-kind';
-import { playerLimit, type GameSetup } from '../game/game-setup';
+import { isTargetPractice, playerLimit, type GameSetup } from '../game/game-setup';
 import { pl } from '../i18n/pl';
+import { FinisherTargetPicker } from './FinisherTargetPicker';
 import { GameTypeTiles } from './GameTypeTiles';
 import { PlayerPicker, type PlayerList } from './PlayerPicker';
 import { SniperTargetPicker } from './SniperTargetPicker';
@@ -12,6 +13,7 @@ const PRACTICE_MODES: readonly { value: PracticeMode; label: string }[] = [
   { value: 'solo_501', label: pl.solo501 },
   { value: 'checkouts', label: pl.checkoutPractice },
   { value: 'sniper', label: pl.sniper },
+  { value: 'finisher', label: pl.finisher },
 ];
 
 const CHECKOUT_RANGES: readonly CheckoutRange[] = ['2-50', '51-100'];
@@ -31,22 +33,19 @@ export interface NewGameFormProps {
   onPracticeModeChange(value: PracticeMode): void;
   onCheckoutRangeChange(value: CheckoutRange): void;
   onSniperTargetsChange(targets: readonly SniperTarget[]): void;
+  onFinisherTargetsChange(targets: readonly FinisherTarget[]): void;
   onNewPlayer(): void;
 }
 
-function isSniper(setup: GameSetup): boolean {
-  return setup.type === 'practice' && setup.practiceMode === 'sniper';
-}
-
-// Trening nie ma losowania. W Snajperze kolejność rzucania to kolejność listy w podsumowaniu, zmieniana strzałkami.
+// Trening nie ma losowania. W Snajperze i Finisherze kolejność rzucania to kolejność listy w podsumowaniu, zmieniana strzałkami.
 function hint(setup: GameSetup, valid: boolean): string {
   const count = setup.playerIds.length;
   if (count === 0) {
-    return isSniper(setup) ? pl.sniperPlayerCountHint : pl.playerCountHint[setup.type];
+    return isTargetPractice(setup) ? pl.targetPracticePlayerCountHint : pl.playerCountHint[setup.type];
   }
   const selected = pl.playersSelected(count, playerLimit(setup).max);
-  if (isSniper(setup)) {
-    return `${selected}${pl.sniperOrderHint}`;
+  if (isTargetPractice(setup)) {
+    return `${selected}${setup.practiceMode === 'finisher' ? pl.finisherOrderHint : pl.sniperOrderHint}`;
   }
   return valid && setup.type !== 'practice' ? `${selected}${pl.drawHint}` : selected;
 }
@@ -63,9 +62,9 @@ export function NewGameForm(props: NewGameFormProps) {
 
       <GameTypeTiles kind={setup.type} onKindChange={props.onKindChange} />
 
-      {/* Od xl lista graczy kurczy się, żeby ustawienia zmieściły się bez przewijania. Karta pól Snajpera się nie mieści,
+      {/* Od xl lista graczy kurczy się, żeby ustawienia zmieściły się bez przewijania. Karta Snajpera albo Finishera się nie mieści,
           więc tam lista zostaje w pełnej wysokości, a przewija się kolumna, jak poniżej xl. */}
-      <div className={isSniper(setup) ? 'shrink-0' : 'contents'}>
+      <div className={isTargetPractice(setup) ? 'shrink-0' : 'contents'}>
         <PlayerPicker
           players={players}
           selectedIds={setup.playerIds}
@@ -96,7 +95,7 @@ export function NewGameForm(props: NewGameFormProps) {
           </Segmented>
         )}
         {setup.type === 'practice' && (
-          <Segmented legend={pl.practiceMode} description={pl.practiceModeHint} fourOptions>
+          <Segmented legend={pl.practiceMode} description={pl.practiceModeHint} wide>
             {PRACTICE_MODES.map((option) => (
               <Segment
                 key={option.value}
@@ -108,7 +107,12 @@ export function NewGameForm(props: NewGameFormProps) {
             ))}
           </Segmented>
         )}
-        {isSniper(setup) && <SniperTargetPicker targets={setup.sniperTargets} onChange={props.onSniperTargetsChange} />}
+        {setup.type === 'practice' && setup.practiceMode === 'sniper' && (
+          <SniperTargetPicker targets={setup.sniperTargets} onChange={props.onSniperTargetsChange} />
+        )}
+        {setup.type === 'practice' && setup.practiceMode === 'finisher' && (
+          <FinisherTargetPicker targets={setup.finisherTargets} onChange={props.onFinisherTargetsChange} />
+        )}
         {setup.type === 'practice' && setup.practiceMode === 'checkouts' && (
           <Segmented legend={pl.checkoutRange} description={pl.checkoutRangeHint}>
             {CHECKOUT_RANGES.map((value) => (
@@ -126,18 +130,18 @@ export function NewGameForm(props: NewGameFormProps) {
 interface SegmentedProps {
   legend: string;
   description?: string;
-  // Cztery opcje nie mieszczą się w jednym rzędzie na telefonie ani w stałej szerokości grupy od xl.
-  fourOptions?: boolean;
+  // Za dużo opcji na jeden rząd telefonu i na stałą szerokość grupy od xl.
+  wide?: boolean;
   children: ReactNode;
 }
 
 // Opis stoi poza legend, żeby nazwą grupy została sama legenda.
-function Segmented({ legend, description, fourOptions = false, children }: SegmentedProps) {
+function Segmented({ legend, description, wide = false, children }: SegmentedProps) {
   const id = useId();
   return (
     <fieldset
       aria-describedby={description ? id : undefined}
-      className={`flex w-full max-w-full flex-col ${fourOptions ? 'xl:w-auto' : 'xl:w-82.5'}`}
+      className={`flex w-full max-w-full flex-col ${wide ? 'xl:w-auto' : 'xl:w-82.5'}`}
     >
       <legend className={`mb-2.5 ${label}`}>{legend}</legend>
       {description && (
@@ -145,7 +149,7 @@ function Segmented({ legend, description, fourOptions = false, children }: Segme
           {description}
         </p>
       )}
-      <div className={fourOptions ? 'sc-seg grid grid-cols-2 sm:flex' : 'sc-seg'}>{children}</div>
+      <div className={wide ? 'sc-seg grid grid-cols-2 *:last:odd:col-span-2 sm:flex' : 'sc-seg'}>{children}</div>
     </fieldset>
   );
 }

@@ -5,11 +5,13 @@ import {
   changePracticeMode,
   changeType,
   createRequest,
+  isTargetPractice,
   movePlayer,
   pickPlayer,
   playerLimit,
   type GameSetup,
 } from './game-setup';
+import { moveItem } from './move-item';
 import { moveSniperTarget } from './sniper-setup';
 
 describe('game setup', () => {
@@ -158,6 +160,80 @@ describe('game setup', () => {
       expect(createRequest({ ...withTargets, type: 'casual', practiceMode: 'sniper', playerIds: ['p1', 'p2'] })).not.toHaveProperty(
         'sniperTargets',
       );
+    });
+  });
+
+  describe('Finisher', () => {
+    const finisher = { ...INITIAL_SETUP, type: 'practice', practiceMode: 'finisher' } as const;
+    const targets = [121, 40, 87] as const;
+    const sixPlayers = ['p3', 'p1', 'p4', 'p2', 'p6', 'p5'];
+
+    it('starts without checkouts', () => {
+      expect(INITIAL_SETUP.finisherTargets).toEqual([]);
+    });
+
+    it('is a target practice like Snajper', () => {
+      expect(isTargetPractice(finisher)).toBe(true);
+      expect(isTargetPractice({ type: 'practice', practiceMode: 'sniper' })).toBe(true);
+      for (const practiceMode of ['free_run', 'solo_501', 'checkouts'] as const) {
+        expect(isTargetPractice({ type: 'practice', practiceMode })).toBe(false);
+      }
+      expect(isTargetPractice({ type: 'match', practiceMode: 'finisher' })).toBe(false);
+      expect(isTargetPractice({ type: 'casual', practiceMode: 'sniper' })).toBe(false);
+    });
+
+    it('allows 1 to 6 players', () => {
+      expect(playerLimit(finisher)).toEqual({ min: 1, max: 6 });
+      expect(playerLimit({ type: 'match', practiceMode: 'finisher' })).toEqual({ min: 2, max: 2 });
+      expect(playerLimit({ type: 'casual', practiceMode: 'finisher' })).toEqual({ min: 2, max: 4 });
+    });
+
+    it('picks 6 players and refuses the 7th', () => {
+      const setup = sixPlayers.reduce<GameSetup>(pickPlayer, finisher);
+      expect(setup.playerIds).toEqual(sixPlayers);
+      expect(pickPlayer(setup, 'p7')).toBe(setup);
+    });
+
+    it('keeps 6 players when switching between Snajper and Finisher', () => {
+      const setup = { ...finisher, playerIds: sixPlayers };
+      const sniper = changePracticeMode(setup, 'sniper');
+      expect(sniper.playerIds).toEqual(sixPlayers);
+      expect(changePracticeMode(sniper, 'finisher').playerIds).toEqual(sixPlayers);
+      expect(changePracticeMode(setup, 'free_run').playerIds).toEqual(['p3']);
+    });
+
+    it('keeps both target lists when the type or the mode changes', () => {
+      const sniperTargets = [{ segment: 20, multiplier: 2 }] as const;
+      const setup = { ...finisher, finisherTargets: targets, sniperTargets };
+      for (const changed of [changePracticeMode(setup, 'sniper'), changePracticeMode(setup, 'solo_501'), changeType(setup, 'match')]) {
+        expect(changed.finisherTargets).toBe(targets);
+        expect(changed.sniperTargets).toBe(sniperTargets);
+      }
+    });
+
+    it('sends players and checkouts in the set order', () => {
+      let setup: GameSetup = { ...finisher, playerIds: ['p3', 'p1'], finisherTargets: targets };
+      setup = movePlayer(setup, 'p1', -1);
+      setup = { ...setup, finisherTargets: moveItem(setup.finisherTargets, 2, -1) };
+      const request = createRequest(setup);
+      expect(request).toEqual({ type: 'practice', playerIds: ['p1', 'p3'], practiceMode: 'finisher', finisherTargets: [121, 87, 40] });
+      expect(CreateMatchRequest.safeParse(request).success).toBe(true);
+    });
+
+    it('sends 1 checkout, so validation blocks the start', () => {
+      const request = createRequest({ ...finisher, playerIds: ['p1'], finisherTargets: [121] });
+      expect(request).toEqual({ type: 'practice', playerIds: ['p1'], practiceMode: 'finisher', finisherTargets: [121] });
+      expect(CreateMatchRequest.safeParse(request).success).toBe(false);
+    });
+
+    it('sends no checkouts in the other modes and types', () => {
+      const withTargets = { ...INITIAL_SETUP, finisherTargets: targets, playerIds: ['p1', 'p2'] };
+      for (const practiceMode of ['free_run', 'solo_501', 'checkouts', 'sniper'] as const) {
+        expect(createRequest({ ...withTargets, type: 'practice', practiceMode })).not.toHaveProperty('finisherTargets');
+      }
+      for (const type of ['match', 'casual'] as const) {
+        expect(createRequest({ ...withTargets, type, practiceMode: 'finisher' })).not.toHaveProperty('finisherTargets');
+      }
     });
   });
 
