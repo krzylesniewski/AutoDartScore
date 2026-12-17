@@ -1,5 +1,14 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
-import { abandonMatchByApi, createFinisherByApi, createPlayerByApi, finisherAttemptByApi, getMatchByApi, loginByApi } from './helpers/api';
+import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import type { FinisherTarget } from '@autoscore/schema';
+import {
+  abandonMatchByApi,
+  createFinisherByApi,
+  createPlayerByApi,
+  finisherAttemptByApi,
+  getMatchByApi,
+  getPlayerStatsByApi,
+  loginByApi,
+} from './helpers/api';
 import { addPlayer } from './helpers/game';
 import { boxOf, expectInViewport, expectNoHorizontalScroll, expectNoOverlap, expectNoVerticalScroll, type Box } from './helpers/layout';
 import { uniqueName, useToken } from './helpers/session';
@@ -41,6 +50,19 @@ async function expectThrower(page: Page, target: string, name: string): Promise<
 
 function resultRow(page: Page, name: string): Locator {
   return page.getByRole('table', { name: 'Wyniki gry' }).getByRole('row').filter({ hasText: name });
+}
+
+function queueRows(page: Page, target: number): Locator {
+  return page.getByRole('region', { name: `Zakończenie ${target} · kolejka` }).getByRole('listitem');
+}
+
+async function finisherOrderByApi(
+  request: APIRequestContext,
+  token: string,
+  matchId: string,
+): Promise<{ playerIds: string[]; targets: FinisherTarget[] }> {
+  const match = await getMatchByApi(request, token, matchId);
+  return { playerIds: match.players.map((player) => player.id), targets: match.finisher?.targets ?? [] };
 }
 
 function checkoutCard(page: Page): Locator {
@@ -203,6 +225,223 @@ test('plays a Finisher game with failed attempts, a success, a skip, Cofnij and 
     }
     if (rematchId !== null) {
       await abandonMatchByApi(request, token, rematchId, a.id);
+    }
+  }
+});
+
+test('plays a 3-player Finisher game from the wizard with a skip and a tie', async ({ page, context, request }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const token = await loginByApi(request);
+  await useToken(context, token);
+  const [a, b, c] = [uniqueName('A'), uniqueName('B'), uniqueName('C')] as const;
+
+  await openPractice(page, 'Finisher');
+  await addPlayer(page, a);
+  await addPlayer(page, b);
+  await addPlayer(page, c);
+  const targets = [121, 40, 87, 170];
+  for (const [index, target] of targets.entries()) {
+    await checkoutField(page).fill(String(target));
+    await checkoutField(page).press('Enter');
+    await expect(checkoutCard(page)).toContainText(`${index + 1} z 6`);
+  }
+  await page.getByRole('button', { name: 'Start gry' }).click();
+
+  await expect(page).toHaveURL(/#\/matches\/[^/]+$/);
+  const id = new URL(page.url()).hash.replace('#/matches/', '');
+  const created = await getMatchByApi(request, token, id);
+
+  async function failBySpace(target: number, failed: number): Promise<void> {
+    await page.keyboard.press('Space');
+    await expect(attemptCounter(page, `Podejścia do zakończenia ${target} · ${failed} nieudane`)).toBeVisible();
+  }
+
+  try {
+    expect(created.players.map((player) => player.name)).toEqual([a, b, c]);
+    expect(created.finisher?.targets).toEqual(targets);
+    const success = page.getByRole('button', { name: 'Udało się 121', exact: true });
+    await expect(success).toBeEnabled();
+    await expectThrower(page, 'Zakończenie 1 z 4', a);
+
+    // 121: A zamyka w 2, B w 3.
+    await page.getByRole('button', { name: 'Nie udało się', exact: true }).click();
+    await expect(attemptCounter(page, 'Podejścia do zakończenia 121 · 1 nieudane')).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expectThrower(page, 'Zakończenie 1 z 4', b);
+    await failBySpace(121, 1);
+    await failBySpace(121, 2);
+    await page.keyboard.press('Enter');
+    await expectThrower(page, 'Zakończenie 1 z 4', c);
+
+    // Baza ma też gry z innych testów, więc wiersz wskazuje imię rzucającego.
+    await page.goto('/#/');
+    const unfinished = page.getByRole('listitem').filter({ hasText: `Zakończenie 1 z 4 · rzuca ${c}` });
+    await expect(unfinished).toBeVisible();
+    await expect(unfinished.getByRole('button', { name: /^Porzuć/ })).toHaveCount(0);
+    await expect(unfinished.getByRole('button', { name: /^Zakończ trening/ })).toHaveCount(0);
+    await unfinished.getByRole('button', { name: 'Dokończ: Trening: Finisher' }).click();
+    await expect(page).toHaveURL(new RegExp(`#/matches/${id}$`));
+    await expect(success).toBeEnabled();
+    await expectThrower(page, 'Zakończenie 1 z 4', c);
+
+    const live = await request.get('/public/live');
+    await expect(live).toBeOK();
+    const listed = ((await live.json()) as { matches: { id: string }[] }).matches.map((match) => match.id);
+    expect(listed).not.toContain(id);
+
+    await page.keyboard.press('Enter');
+    await expectThrower(page, 'Zakończenie 2 z 4', a);
+
+    // 40: A i B zamykają w 1, C pomija po dwóch nieudanych.
+    await page.keyboard.press('Enter');
+    await expectThrower(page, 'Zakończenie 2 z 4', b);
+    await page.keyboard.press('Enter');
+    await expectThrower(page, 'Zakończenie 2 z 4', c);
+    await failBySpace(40, 1);
+    await failBySpace(40, 2);
+    await page.getByRole('button', { name: 'Pomiń zakończenie (✗)' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Pominąć zakończenie 40?' });
+    await dialog.getByRole('button', { name: 'Pomiń zakończenie', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expectThrower(page, 'Zakończenie 3 z 4', a);
+
+    // 87: A zamyka w 2, B i C w 1.
+    await failBySpace(87, 1);
+    await page.keyboard.press('Enter');
+    await expectThrower(page, 'Zakończenie 3 z 4', b);
+    await page.keyboard.press('Enter');
+    await expectThrower(page, 'Zakończenie 3 z 4', c);
+    await page.keyboard.press('Enter');
+    await expectThrower(page, 'Zakończenie 4 z 4', a);
+
+    // 170: wszyscy zamykają w 1.
+    await page.keyboard.press('Enter');
+    await expectThrower(page, 'Zakończenie 4 z 4', b);
+    await page.keyboard.press('Enter');
+    await expectThrower(page, 'Zakończenie 4 z 4', c);
+    await page.keyboard.press('Enter');
+
+    // C ma najmniejszą sumę, ale z ✗ stoi za wszystkimi z kompletem zamknięć.
+    await expect(page.getByRole('heading', { name: `${a} i ${b} ex aequo` })).toBeVisible();
+    await expect(page.getByText('Po 6 podejść na 4 zakończenia. Remis: wspólne 1. miejsce.')).toBeVisible();
+    const best = (attempts: number): string => `${attempts} (najmniej podejść do zakończenia)`;
+    await expect(resultRow(page, a).getByRole('cell')).toHaveText(['1.', '2', best(1), '2', best(1), '6']);
+    await expect(resultRow(page, b).getByRole('cell')).toHaveText(['1.', '3', best(1), best(1), best(1), '6']);
+    await expect(resultRow(page, c).getByRole('cell')).toHaveText(['3.', best(1), '✗ (2)', best(1), best(1), '5 ✗']);
+    await expect(page.getByRole('table', { name: 'Wyniki gry' }).getByRole('rowheader').last()).toContainText(c);
+
+    for (const player of created.players) {
+      expect((await getPlayerStatsByApi(request, token, player.id)).matchesPlayed).toBe(0);
+    }
+
+    await page.goto('/#/history');
+    const historyRow = page.getByRole('listitem').filter({ hasText: a });
+    await expect(historyRow).toContainText('Trening · Finisher');
+    await expect(historyRow).toContainText('Ex aequo');
+  } finally {
+    // Trwająca gra nie zostaje we wspólnej bazie dla następnych specy.
+    const [first] = created.players;
+    if (first && !(await getMatchByApi(request, token, id)).finished) {
+      await abandonMatchByApi(request, token, id, first.id);
+    }
+  }
+});
+
+test('changes the Finisher order during the game and undoes the final attempt', async ({ page, context, request }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const token = await loginByApi(request);
+  await useToken(context, token);
+  const [a, b, c] = await Promise.all([
+    createPlayerByApi(request, token, uniqueName('A')),
+    createPlayerByApi(request, token, uniqueName('B')),
+    createPlayerByApi(request, token, uniqueName('C')),
+  ]);
+  const game = await createFinisherByApi(request, token, [a.id, b.id, c.id], [121, 40, 87]);
+  const order = () => finisherOrderByApi(request, token, game.id);
+  const toggle = page.getByRole('button', { name: 'Zmień kolejność' });
+  const done = page.getByRole('button', { name: 'Gotowe' });
+  const failure = page.getByRole('button', { name: 'Nie udało się', exact: true });
+  const undo = page.getByRole('button', { name: 'Cofnij' });
+  const moveCheckout = page.getByRole('button', { name: 'Przesuń 87 w lewo', exact: true });
+
+  // Przyciski zamiast skrótów, bo po „Gotowe” fokus zostaje poza przyciskami wyniku i Spacja z Enterem tam nie działają.
+  async function closeCheckout(position: string, target: number, name: string, failures: number): Promise<void> {
+    await expectThrower(page, position, name);
+    for (let failed = 1; failed <= failures; failed++) {
+      await failure.click();
+      await expect(attemptCounter(page, `Podejścia do zakończenia ${target} · ${failed} nieudane`)).toBeVisible();
+    }
+    await page.getByRole('button', { name: `Udało się ${target}`, exact: true }).click();
+  }
+
+  try {
+    await page.goto(`/#/matches/${game.id}`);
+    const success = page.getByRole('button', { name: 'Udało się 121', exact: true });
+    await expect(success).toBeEnabled();
+    await expect(undo).toBeDisabled();
+
+    // Zmiana zakończeń przed pierwszym podejściem i jej cofnięcie.
+    await toggle.click();
+    await moveCheckout.click();
+    await expect.poll(async () => (await order()).targets).toEqual([121, 87, 40]);
+    await expect(undo).toBeEnabled();
+    await undo.click();
+    await expect.poll(async () => (await order()).targets).toEqual([121, 40, 87]);
+    await expect(undo).toBeDisabled();
+    await done.click();
+
+    // A ma nieudane podejście i już się zaczął, więc przesuwać można tylko B i C.
+    await failure.click();
+    await expect(attemptCounter(page, 'Podejścia do zakończenia 121 · 1 nieudane')).toBeVisible();
+    await toggle.click();
+    await expect(failure).toBeDisabled();
+    await expect(success).toBeDisabled();
+    await expect(page.getByRole('button', { name: `Przesuń w dół: ${a.name}`, exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: `Przesuń w dół: ${b.name}`, exact: true }).click();
+    await expect(queueRows(page, 121)).toContainText([a.name, c.name, b.name]);
+    await expect.poll(async () => (await order()).playerIds).toEqual([a.id, c.id, b.id]);
+    await done.click();
+
+    // 121: A zamyka w 2 razem z wcześniejszym nieudanym podejściem, C w 1, B w 3.
+    await closeCheckout('Zakończenie 1 z 3', 121, a.name, 0);
+    await closeCheckout('Zakończenie 1 z 3', 121, c.name, 0);
+    await closeCheckout('Zakończenie 1 z 3', 121, b.name, 2);
+    await expectThrower(page, 'Zakończenie 2 z 3', a.name);
+
+    // Nikt nie zaczął jeszcze 40, więc 87 może wejść przed nie.
+    await toggle.click();
+    await moveCheckout.click();
+    await expect(queueRows(page, 87)).toContainText([a.name, c.name, b.name]);
+    await expect.poll(async () => (await order()).targets).toEqual([121, 87, 40]);
+    await done.click();
+
+    // 87: A w 1, C w 2, B w 1. 40: A w 3, C w 1, B w 4.
+    await closeCheckout('Zakończenie 2 z 3', 87, a.name, 0);
+    await closeCheckout('Zakończenie 2 z 3', 87, c.name, 1);
+    await closeCheckout('Zakończenie 2 z 3', 87, b.name, 0);
+    await closeCheckout('Zakończenie 3 z 3', 40, a.name, 2);
+    await closeCheckout('Zakończenie 3 z 3', 40, c.name, 0);
+    await closeCheckout('Zakończenie 3 z 3', 40, b.name, 3);
+
+    const winner = page.getByRole('heading', { name: `${c.name} wygrywa` });
+    await expect(winner).toBeVisible();
+    await undo.click();
+    await expectThrower(page, 'Zakończenie 3 z 3', b.name);
+    await expect(attemptCounter(page, 'Podejścia do zakończenia 40 · 3 nieudane')).toBeVisible();
+    await page.getByRole('button', { name: 'Udało się 40', exact: true }).click();
+    await expect(winner).toBeVisible();
+
+    const table = page.getByRole('table', { name: 'Wyniki gry' });
+    await expect(table.getByRole('columnheader')).toHaveText(['Miejsce', 'Gracz', '121', '87', '40', 'Suma']);
+    await expect(table.getByRole('rowheader')).toContainText([c.name, a.name, b.name]);
+    const best = (attempts: number): string => `${attempts} (najmniej podejść do zakończenia)`;
+    await expect(resultRow(page, c.name).getByRole('cell')).toHaveText(['1.', best(1), '2', best(1), '4']);
+    await expect(resultRow(page, a.name).getByRole('cell')).toHaveText(['2.', '2', best(1), '3', '6']);
+    await expect(resultRow(page, b.name).getByRole('cell')).toHaveText(['3.', '3', best(1), '4', '8']);
+  } finally {
+    // Trwająca gra nie zostaje we wspólnej bazie dla następnych specy.
+    if (!(await getMatchByApi(request, token, game.id)).finished) {
+      await abandonMatchByApi(request, token, game.id, a.id);
     }
   }
 });
