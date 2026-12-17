@@ -128,7 +128,7 @@ export const MatchSnapshotPlayer = z.object({
   guest: z.boolean(),
   remaining: z.int().min(0).nullable(), // null w Free run
   legsWon: z.int().min(0).nullable(), // tylko w meczu 1v1
-  place: Placement.shape.place.nullable(), // w zabawie po zajęciu miejsca, w Snajperze po końcu gry
+  place: Placement.shape.place.nullable(), // w zabawie po zajęciu miejsca, w Snajperze i Finisherze po końcu gry
   dartsThrownInLeg: z.int().min(0),
 });
 export type MatchSnapshotPlayer = z.infer<typeof MatchSnapshotPlayer>;
@@ -189,11 +189,11 @@ export const MatchSnapshot = z.object({
   status: MatchStatus,
   abandonment: Abandonment.nullable(), // tylko gdy gra jest porzucona. Historię trzyma log
   endedAt: z.iso.datetime().nullable(), // tylko w zakończonym treningu
-  finishedAt: z.iso.datetime().nullable(), // czas wpisu w logu, który zakończył grę: rzutki, weryfikacji albo kroku Snajpera
+  finishedAt: z.iso.datetime().nullable(), // czas wpisu w logu, który zakończył grę: rzutki, weryfikacji albo kroku Snajpera lub Finishera
   editableUntil: z.iso.datetime().nullable(), // do tej chwili da się cofnąć rzutkę w zakończonej grze
   round: z.int().min(1).nullable(), // kolejka rzucającego w bieżącym legu. null po końcu gry i w Free run
-  startedAt: z.iso.datetime().nullable(), // receivedAt pierwszej liczonej rzutki gry. W Snajperze createdAt pierwszego kroku, który się liczy i nie jest zmianą kolejności
-  legStartedAt: z.iso.datetime().nullable(), // receivedAt pierwszej liczonej rzutki bieżącego lega. W Free run i Snajperze równe startedAt
+  startedAt: z.iso.datetime().nullable(), // receivedAt pierwszej liczonej rzutki gry. W Snajperze i Finisherze createdAt pierwszego kroku, który się liczy i nie jest zmianą kolejności
+  legStartedAt: z.iso.datetime().nullable(), // receivedAt pierwszej liczonej rzutki bieżącego lega. W Free run, Snajperze i Finisherze równe startedAt
   pausedMs: z.int().min(0), // zamknięte przerwy (porzucenie do wznowienia) od startedAt
   legPausedMs: z.int().min(0), // zamknięte przerwy od legStartedAt
   eventSeq: z.int().min(0), // seq ostatniego wpisu w logu, 0 dla pustego logu
@@ -202,7 +202,7 @@ export const MatchSnapshot = z.object({
   turnIndex: z.int().min(0),
   currentDarts: z.array(Hit).max(DARTS_PER_TURN - 1),
   legTurns: z.array(LegTurn), // zamknięte tury bieżącego lega w kolejności rzutów. Otwarta tura jest w currentDarts
-  players: z.array(MatchSnapshotPlayer).min(1).max(6), // w kolejności playerIds z żądania utworzenia, w Snajperze w bieżącej kolejności rzutów
+  players: z.array(MatchSnapshotPlayer).min(1).max(6), // w kolejności playerIds z żądania utworzenia, w Snajperze i Finisherze w bieżącej kolejności rzutów
   winnerId: PlayerId.nullable(),
   placements: z.array(Placement),
   freeRun: z
@@ -258,7 +258,8 @@ export type MatchListQuery = z.infer<typeof MatchListQuery>;
 export const ExpectedSeq = z.int().min(0);
 export type ExpectedSeq = z.infer<typeof ExpectedSeq>;
 
-// Body cofnięcia, wznowienia, końca treningu, pominięcia checkoutu i pominięcia pola w Snajperze. Nieznane klucze są pomijane.
+// Body cofnięcia, wznowienia, końca treningu, pominięcia checkoutu (także w Finisherze) i pominięcia pola w Snajperze.
+// Nieznane klucze są pomijane.
 export const CommandRequest = z.object({
   expectedSeq: ExpectedSeq.optional(),
 });
@@ -314,6 +315,30 @@ export const SniperOrderRequest = z
   });
 export type SniperOrderRequest = z.infer<typeof SniperOrderRequest>;
 
+// Jedno podejście bieżącego gracza do bieżącego checkoutu.
+export const FinisherAttemptRequest = z.object({
+  success: z.boolean(),
+  expectedSeq: ExpectedSeq.optional(),
+});
+export type FinisherAttemptRequest = z.infer<typeof FinisherAttemptRequest>;
+
+// Nowa kolejność graczy albo checkoutów Finishera, dokładnie jedno z dwóch.
+export const FinisherOrderRequest = z
+  .object({
+    playerIds: z.array(PlayerId).min(1).max(MAX_FINISHER_PLAYERS).refine(distinct, distinctPlayers).optional(),
+    targets: z
+      .array(FinisherTarget)
+      .min(MIN_FINISHER_TARGETS)
+      .max(MAX_FINISHER_TARGETS)
+      .refine(distinct, { message: 'Finisher targets must be distinct' })
+      .optional(),
+    expectedSeq: ExpectedSeq.optional(),
+  })
+  .refine(({ playerIds, targets }) => (playerIds === undefined) !== (targets === undefined), {
+    message: 'Give either playerIds or targets',
+  });
+export type FinisherOrderRequest = z.infer<typeof FinisherOrderRequest>;
+
 export const ThrowResult = z.object({
   throw: ThrowRecord,
   events: z.array(DomainEvent), // tylko zdarzenia wywołane tą rzutką
@@ -339,7 +364,7 @@ export const RestMissResult = z.object({
 export type RestMissResult = z.infer<typeof RestMissResult>;
 
 export const UndoResult = z.object({
-  undoneThrowId: z.string().min(1).nullable(), // null, gdy cofnięto krok checkoutu (próbę albo pominięcie) albo krok Snajpera
+  undoneThrowId: z.string().min(1).nullable(), // null, gdy cofnięto krok checkoutu (próbę albo pominięcie), krok Snajpera albo krok Finishera
   state: MatchSnapshot,
 });
 export type UndoResult = z.infer<typeof UndoResult>;

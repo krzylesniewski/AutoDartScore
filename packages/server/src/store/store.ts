@@ -11,6 +11,7 @@ import {
   type CheckoutRange,
   type CheckoutRule,
   type CreatePlayerRequest,
+  type FinisherTarget,
   type MatchType,
   type Player,
   type PracticeMode,
@@ -29,6 +30,7 @@ import type {
   TournamentsTable,
 } from '../db/database.js';
 import { playerNameTaken } from '../errors.js';
+import { formatFinisherTargets, parseFinisherTargetList } from '../finisher-targets.js';
 import { formatSniperTargets, parseSniperTargetLabels } from '../sniper-targets.js';
 import { defaultPlayerColor } from './player-color.js';
 import { normalizePlayerName } from './player-name.js';
@@ -50,6 +52,7 @@ export interface StoredMatch {
   readonly checkoutRule: CheckoutRule | null; // nie wychodzi poza serwer
   // Surowy tekst kolumny. Parsuje go dopiero gameConfig, żeby uszkodzona wartość psuła tylko tę grę.
   readonly sniperTargets: string | null;
+  readonly finisherTargets: string | null; // surowy tekst jak sniperTargets
   readonly createdAt: string;
   readonly players: readonly Player[]; // w kolejności position
   readonly tournament: MatchTournamentLink | null;
@@ -119,6 +122,20 @@ export type LogEntry =
       readonly targets: readonly SniperTarget[];
       readonly createdAt: string;
     }
+  | { readonly seq: number; readonly type: 'finisher_attempt'; readonly success: boolean; readonly createdAt: string }
+  | { readonly seq: number; readonly type: 'finisher_skipped' | 'finisher_step_undone'; readonly createdAt: string }
+  | {
+      readonly seq: number;
+      readonly type: 'finisher_players_reordered';
+      readonly playerIds: readonly string[];
+      readonly createdAt: string;
+    }
+  | {
+      readonly seq: number;
+      readonly type: 'finisher_targets_reordered';
+      readonly targets: readonly FinisherTarget[];
+      readonly createdAt: string;
+    }
   | {
       readonly seq: number;
       readonly type: 'throw_flagged';
@@ -145,6 +162,8 @@ export interface ThrowFlag {
 export type SniperHitOutcome = { readonly success: boolean } | { readonly flag: ThrowFlag };
 
 export type SniperOrder = { readonly playerIds: readonly string[] } | { readonly targets: readonly SniperTarget[] };
+
+export type FinisherOrder = { readonly playerIds: readonly string[] } | { readonly targets: readonly FinisherTarget[] };
 
 export interface MatchLog {
   readonly entries: readonly LogEntry[];
@@ -200,6 +219,10 @@ export interface Store {
   appendSniperSkip(matchId: string): Promise<number>;
   appendSniperUndo(matchId: string): Promise<number>;
   appendSniperOrder(matchId: string, order: SniperOrder): Promise<number>;
+  appendFinisherAttempt(matchId: string, success: boolean): Promise<number>;
+  appendFinisherSkip(matchId: string): Promise<number>;
+  appendFinisherUndo(matchId: string): Promise<number>;
+  appendFinisherOrder(matchId: string, order: FinisherOrder): Promise<number>;
   // Trafienie kamery w Snajperze: wiersz throws i w tej samej transakcji sniper_dart albo oznaczenie, bez wpisu throw.
   appendSniperHit(hit: NewThrow, outcome: SniperHitOutcome): Promise<{ throw: ThrowRecord; seq: number }>;
   // throw_verified i sniper_dart tej samej rzutki w jednej transakcji. Zwraca seq wpisu sniper_dart.
@@ -322,6 +345,7 @@ function toMatch(row: MatchRow, players: readonly Player[]): StoredMatch {
     checkoutSeed: row.checkout_seed,
     checkoutRule: row.checkout_rule as CheckoutRule | null,
     sniperTargets: row.sniper_targets,
+    finisherTargets: row.finisher_targets,
     createdAt: row.created_at,
     players,
     tournament: toTournamentLink(row),
@@ -425,6 +449,7 @@ const LOG_COLUMNS = [
   'multiplier',
   'actor',
   'sniper_order',
+  'finisher_order',
   'created_at',
 ] as const;
 
@@ -445,10 +470,11 @@ function logActor(row: LogRow): ReviewActor {
   return parsed.data;
 }
 
-function logSniperOrder<T>(row: LogRow, parse: (text: string) => T | null): T {
-  const parsed = row.sniper_order ? parse(row.sniper_order) : null;
+function logOrder<T>(row: LogRow, column: 'sniper_order' | 'finisher_order', parse: (text: string) => T | null): T {
+  const text = row[column];
+  const parsed = text ? parse(text) : null;
   if (parsed === null) {
-    throw new Error(`Corrupt log: ${row.type} at seq ${row.seq} has an invalid sniper_order`);
+    throw new Error(`Corrupt log: ${row.type} at seq ${row.seq} has an invalid ${column}`);
   }
   return parsed;
 }
@@ -490,6 +516,8 @@ function toLogEntry(row: LogRow): LogEntry {
     case 'checkout_skip_undone':
     case 'sniper_skipped':
     case 'sniper_step_undone':
+    case 'finisher_skipped':
+    case 'finisher_step_undone':
       return { seq, type, createdAt };
     case 'checkout_attempt':
       if (row.success === null) {
@@ -508,9 +536,18 @@ function toLogEntry(row: LogRow): LogEntry {
       }
       return { seq, type, hit: row.success === 1, tripleMiss: row.reason !== null, throwId: row.throw_id, createdAt };
     case 'sniper_players_reordered':
-      return { seq, type, playerIds: logSniperOrder(row, parsePlayerOrder), createdAt };
+      return { seq, type, playerIds: logOrder(row, 'sniper_order', parsePlayerOrder), createdAt };
     case 'sniper_targets_reordered':
-      return { seq, type, targets: logSniperOrder(row, parseSniperTargetLabels), createdAt };
+      return { seq, type, targets: logOrder(row, 'sniper_order', parseSniperTargetLabels), createdAt };
+    case 'finisher_attempt':
+      if (row.success === null) {
+        throw new Error(`Corrupt log: finisher_attempt at seq ${seq} has no success`);
+      }
+      return { seq, type, success: row.success === 1, createdAt };
+    case 'finisher_players_reordered':
+      return { seq, type, playerIds: logOrder(row, 'finisher_order', parsePlayerOrder), createdAt };
+    case 'finisher_targets_reordered':
+      return { seq, type, targets: logOrder(row, 'finisher_order', parseFinisherTargetList), createdAt };
   }
 }
 
@@ -673,6 +710,7 @@ export function createStore(db: Kysely<Database>): Store {
         checkout_seed: match.checkoutSeed,
         checkout_rule: match.checkoutRule,
         sniper_targets: match.sniperTargets,
+        finisher_targets: match.finisherTargets,
         tournament_id: link?.tournamentId ?? null,
         fixture_id: link?.fixtureId ?? null,
         created_at: now(),
@@ -698,7 +736,7 @@ export function createStore(db: Kysely<Database>): Store {
     matchId: string,
     entry: Pick<
       Insertable<MatchEventsTable>,
-      'type' | 'throw_id' | 'player_id' | 'reason' | 'success' | 'segment' | 'multiplier' | 'actor' | 'sniper_order'
+      'type' | 'throw_id' | 'player_id' | 'reason' | 'success' | 'segment' | 'multiplier' | 'actor' | 'sniper_order' | 'finisher_order'
     >,
   ): Promise<number> {
     return db.transaction().execute(async (trx) => {
@@ -1052,6 +1090,24 @@ export function createStore(db: Kysely<Database>): Store {
       return 'playerIds' in order
         ? appendLifecycle(matchId, { type: 'sniper_players_reordered', sniper_order: order.playerIds.join(',') })
         : appendLifecycle(matchId, { type: 'sniper_targets_reordered', sniper_order: formatSniperTargets(order.targets) });
+    },
+
+    appendFinisherAttempt(matchId, success) {
+      return appendLifecycle(matchId, { type: 'finisher_attempt', success: success ? 1 : 0 });
+    },
+
+    appendFinisherSkip(matchId) {
+      return appendLifecycle(matchId, { type: 'finisher_skipped' });
+    },
+
+    appendFinisherUndo(matchId) {
+      return appendLifecycle(matchId, { type: 'finisher_step_undone' });
+    },
+
+    appendFinisherOrder(matchId, order) {
+      return 'playerIds' in order
+        ? appendLifecycle(matchId, { type: 'finisher_players_reordered', finisher_order: order.playerIds.join(',') })
+        : appendLifecycle(matchId, { type: 'finisher_targets_reordered', finisher_order: formatFinisherTargets(order.targets) });
     },
 
     // Wiersz throws przed wpisem, bo match_events.throw_id na niego wskazuje.

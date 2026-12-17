@@ -2,6 +2,8 @@ import {
   AbandonMatchRequest,
   CheckoutAttemptRequest,
   CreateMatchRequest,
+  FinisherAttemptRequest,
+  FinisherOrderRequest,
   HitEvent,
   MatchListQuery,
   phoneHitSource,
@@ -115,6 +117,26 @@ export async function matchRoutes(app: FastifyInstance, service: MatchService, o
     return reply.code(201).send(await service.reorderSniper(request.params.id, order, expectedSeq));
   });
 
+  app.post<MatchParams>('/matches/:id/finisher/attempts', async (request, reply) => {
+    const parsed = FinisherAttemptRequest.safeParse(request.body);
+    if (!parsed.success) {
+      throw invalidRequest(parsed.error.issues);
+    }
+    const { success, expectedSeq } = parsed.data;
+    return reply.code(201).send(await service.registerFinisherAttempt(request.params.id, success, expectedSeq));
+  });
+
+  app.post<MatchParams>('/matches/:id/finisher/order', async (request, reply) => {
+    const parsed = FinisherOrderRequest.safeParse(request.body);
+    if (!parsed.success) {
+      throw invalidRequest(parsed.error.issues);
+    }
+    const { playerIds, targets, expectedSeq } = parsed.data;
+    // Schemat przepuszcza dokładnie jedno z dwóch, więc pusta lista celów nigdy tu nie trafia.
+    const order = playerIds ? { playerIds } : { targets: targets ?? [] };
+    return reply.code(201).send(await service.reorderFinisher(request.params.id, order, expectedSeq));
+  });
+
   app.post<MatchParams>('/matches/:id/abandon', async (request) => {
     const parsed = AbandonMatchRequest.safeParse(request.body);
     if (!parsed.success) {
@@ -142,8 +164,8 @@ export async function matchRoutes(app: FastifyInstance, service: MatchService, o
 
   app.get<MatchParams>('/matches/:id/review-queue', async (request) => service.reviewQueue(request.params.id));
 
-  // Undo, wznowienie, koniec treningu, pominięcie checkoutu, pominięcie pola w Snajperze i oznaczenie rzutki czytają
-  // z body tylko expectedSeq.
+  // Undo, wznowienie, koniec treningu, pominięcie checkoutu (także w Finisherze), pominięcie pola w Snajperze i oznaczenie
+  // rzutki czytają z body tylko expectedSeq.
   await app.register((undoScope) => {
     lenientCommands(undoScope);
     undoScope.post<ThrowParams>('/matches/:id/throws/:throwId/flag', async (request) =>
@@ -157,6 +179,9 @@ export async function matchRoutes(app: FastifyInstance, service: MatchService, o
     );
     undoScope.post<MatchParams>('/matches/:id/sniper/skip', async (request, reply) =>
       reply.code(201).send(await service.registerSniperSkip(request.params.id, commandSeq(request.body))),
+    );
+    undoScope.post<MatchParams>('/matches/:id/finisher/skip', async (request, reply) =>
+      reply.code(201).send(await service.registerFinisherSkip(request.params.id, commandSeq(request.body))),
     );
   });
 }

@@ -90,6 +90,7 @@ describe('migrateToLatest', () => {
       multiplier: null,
       actor: null,
       sniper_order: null,
+      finisher_order: null,
       created_at: createdAt,
     };
     expect(rows).toEqual([
@@ -1196,6 +1197,164 @@ describe('migrateToLatest', () => {
       expect(state.sniper?.targets.map(({ segment }) => segment)).toEqual([20, 25, 6]);
       expect(await db.selectFrom('matches').select('sniper_targets').where('id', '=', 's1').executeTakeFirstOrThrow()).toEqual({
         sniper_targets: 'D20,D6,Bull',
+      });
+    } finally {
+      await app.close();
+      await db.destroy();
+    }
+  });
+
+  it('adds the Finisher columns under 0017_finisher, keeps the games written under 0016_sniper_order and plays a new Finisher game', async () => {
+    const db = openDatabase(':memory:');
+    await migrateTo(db, '0016_sniper_order');
+    const at = '2026-12-16T18:00:00.000Z';
+    await db
+      .insertInto('players')
+      .values([
+        { id: 'p1', name: 'Anna', avatar: null, color: 1, guest: 0, created_at: at },
+        { id: 'p2', name: 'Bartek', avatar: null, color: 2, guest: 0, created_at: at },
+      ])
+      .execute();
+    const game = {
+      practice_mode: null,
+      starting_score: null,
+      legs_to_win: null,
+      first_player_index: null,
+      counts_to_stats: 0,
+      checkout_range: null,
+      checkout_seed: null,
+      checkout_rule: null,
+      sniper_targets: null,
+      created_at: at,
+    };
+    await db
+      .insertInto('matches')
+      .values([
+        {
+          ...game,
+          id: 'c1',
+          type: 'practice',
+          practice_mode: 'checkouts',
+          checkout_range: '2-50',
+          checkout_seed: 7,
+          checkout_rule: 'repeat_on_miss',
+        },
+        { ...game, id: 'm1', type: 'match', starting_score: 301, legs_to_win: 1, first_player_index: 0, counts_to_stats: 1 },
+        { ...game, id: 's1', type: 'practice', practice_mode: 'sniper', sniper_targets: 'D20,D6,Bull' },
+      ])
+      .execute();
+    await db
+      .insertInto('match_players')
+      .values([
+        { match_id: 'c1', player_id: 'p1', position: 0 },
+        { match_id: 'm1', player_id: 'p1', position: 0 },
+        { match_id: 'm1', player_id: 'p2', position: 1 },
+        { match_id: 's1', player_id: 'p1', position: 0 },
+        { match_id: 's1', player_id: 'p2', position: 1 },
+      ])
+      .execute();
+    await db
+      .insertInto('throws')
+      .values({
+        id: 't1',
+        match_id: 'm1',
+        event_id: '7e1b0d94-5f3c-4c8b-8a4d-9f6e5d4c3b2a',
+        source: 'keypad',
+        sequence: 0,
+        segment: 20,
+        multiplier: 3,
+        confidence: 1,
+        detected_at: at,
+        received_at: at,
+        review: null,
+        photo_id: null,
+      })
+      .execute();
+    await db
+      .insertInto('match_events')
+      .values([
+        { match_id: 'c1', seq: 1, type: 'checkout_attempt', success: 1, created_at: at },
+        { match_id: 'm1', seq: 1, type: 'throw', throw_id: 't1', created_at: at },
+        { match_id: 's1', seq: 1, type: 'sniper_players_reordered', sniper_order: 'p2,p1', created_at: at },
+        { match_id: 's1', seq: 2, type: 'sniper_dart', success: 0, created_at: at },
+      ])
+      .execute();
+    const columns = async (): Promise<[string, string, boolean, boolean][]> =>
+      (await db.introspection.getTables()).flatMap((table) =>
+        table.columns.map(({ name, dataType, isNullable, hasDefaultValue }): [string, string, boolean, boolean] => [
+          `${table.name}.${name}`,
+          dataType.toLowerCase(),
+          isNullable,
+          hasDefaultValue,
+        ]),
+      );
+    const before = new Set((await columns()).map(([name]) => name));
+
+    await migrateTo(db, '0017_finisher');
+    expect((await columns()).filter(([name]) => !before.has(name)).sort()).toEqual([
+      ['match_events.finisher_order', 'text', true, false],
+      ['matches.finisher_targets', 'text', true, false],
+    ]);
+
+    await migrateToLatest(db);
+    expect(await db.selectFrom('matches').select(['id', 'sniper_targets', 'finisher_targets']).orderBy('id').execute()).toEqual([
+      { id: 'c1', sniper_targets: null, finisher_targets: null },
+      { id: 'm1', sniper_targets: null, finisher_targets: null },
+      { id: 's1', sniper_targets: 'D20,D6,Bull', finisher_targets: null },
+    ]);
+    const rows = await db
+      .selectFrom('match_events')
+      .select(['match_id', 'seq', 'finisher_order'])
+      .orderBy('match_id')
+      .orderBy('seq')
+      .execute();
+    expect(rows).toEqual([
+      { match_id: 'c1', seq: 1, finisher_order: null },
+      { match_id: 'm1', seq: 1, finisher_order: null },
+      { match_id: 's1', seq: 1, finisher_order: null },
+      { match_id: 's1', seq: 2, finisher_order: null },
+    ]);
+
+    const app = await buildApp({ db, auth: null, random: () => 0 });
+    try {
+      const get = async (id: string) => {
+        const response = await app.inject({ method: 'GET', url: `/matches/${id}` });
+        expect(response.statusCode).toBe(200);
+        return response.json<MatchSnapshot>();
+      };
+      expect(await get('c1')).toMatchObject({ finisher: null, checkouts: { attempts: 1, successes: 1 } });
+      expect(await get('m1')).toMatchObject({ finisher: null, currentDarts: [S20x3] });
+      expect(await get('s1')).toMatchObject({ finisher: null, currentPlayerId: 'p2', sniper: { targetIndex: 0, currentDarts: 1 } });
+
+      const created = await app.inject({
+        method: 'POST',
+        url: '/matches',
+        payload: { type: 'practice', practiceMode: 'finisher', playerIds: ['p1', 'p2'], finisherTargets: [121, 40] },
+      });
+      expect(created.statusCode).toBe(201);
+      const { id } = created.json<MatchSnapshot>();
+      const commands = [
+        ['order', { targets: [40, 121] }],
+        ['attempts', { success: true }],
+        ['attempts', { success: true }],
+        ['attempts', { success: true }],
+        ['skip', {}],
+      ] as const;
+      for (const [url, payload] of commands) {
+        const response = await app.inject({ method: 'POST', url: `/matches/${id}/finisher/${url}`, payload });
+        expect(response.statusCode).toBe(201);
+      }
+      expect(await get(id)).toMatchObject({
+        status: 'finished',
+        winnerId: 'p1',
+        placements: [
+          { playerId: 'p1', place: 1 },
+          { playerId: 'p2', place: 2 },
+        ],
+        finisher: { targets: [40, 121] },
+      });
+      expect(await db.selectFrom('matches').select('finisher_targets').where('id', '=', id).executeTakeFirstOrThrow()).toEqual({
+        finisher_targets: '121,40',
       });
     } finally {
       await app.close();
