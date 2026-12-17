@@ -72,8 +72,9 @@ describe('POST /matches/:id/rest-miss', () => {
     ).toEqual(
       Array.from({ length: misses }, (_, sequence) => ({ source: REST_MISS_SOURCE, sequence, segment: 0, multiplier: 0, confidence: 1 })),
     );
-    expect(result.events.map((event) => event.type)).toEqual(['turn_completed']);
+    expect(result.events.map((event) => event.type)).toEqual(['turn_completed', 'turn_started']);
     expect(result.events[0]).toMatchObject({ playerId: anna, total: 60 * thrown, remaining: 301 - 60 * thrown });
+    expect(result.events[1]).toEqual({ type: 'turn_started', playerId: bartek, remaining: 301 });
     expect(result.state).toMatchObject({ currentPlayerId: bartek, currentDarts: [], eventSeq: thrown + misses });
 
     expect(await countRows(t.db, 'throws')).toBe(thrown + misses);
@@ -188,7 +189,10 @@ describe('POST /matches/:id/rest-miss', () => {
     const { id } = await createGame(t.app, { type: 'casual', playerIds: [anna, bartek, celina], startingScore: 301 });
     await restMissOk(id);
     const result = await restMissOk(id);
-    expect(result.events).toMatchObject([{ type: 'turn_completed', playerId: bartek, total: 0 }]);
+    expect(result.events).toMatchObject([
+      { type: 'turn_completed', playerId: bartek, total: 0 },
+      { type: 'turn_started', playerId: celina, remaining: 301 },
+    ]);
     expect(result.state.currentPlayerId).toBe(celina);
   });
 
@@ -197,7 +201,10 @@ describe('POST /matches/:id/rest-miss', () => {
     await throwDarts(t.app, id, [T(20), T(20)]);
     const result = await restMissOk(id);
     expect(result.throws).toHaveLength(1);
-    expect(result.events).toMatchObject([{ type: 'turn_completed', playerId: anna, total: 120, remaining: 381 }]);
+    expect(result.events).toMatchObject([
+      { type: 'turn_completed', playerId: anna, total: 120, remaining: 381 },
+      { type: 'turn_started', playerId: anna, remaining: 381 },
+    ]);
     expect(result.state.currentDarts).toEqual([]);
   });
 

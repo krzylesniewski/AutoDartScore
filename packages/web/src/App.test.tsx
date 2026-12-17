@@ -17,6 +17,35 @@ const createdAt = '2026-10-15T18:30:00.000Z';
 const phoneCamera = { id: '0123456789abcdef', name: null, pairedAt: createdAt, lastSeenAt: createdAt, liveHits: true };
 let urls: string[];
 
+class FakeWebSocket extends EventTarget {
+  static instances: FakeWebSocket[] = [];
+
+  constructor() {
+    super();
+    FakeWebSocket.instances.push(this);
+  }
+
+  close(): void {}
+
+  send(): void {}
+}
+
+// jsdom nie odtwarza mediów, a ekran gry tworzy Audio przy montowaniu.
+class FakeAudio {
+  currentTime = 0;
+  preload = '';
+
+  play(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  pause(): void {}
+
+  load(): void {}
+
+  addEventListener(): void {}
+}
+
 // Pierwszy import ekranu z React.lazy przekształca jego moduły w trakcie testu. Na obciążonym CI trwa to dłużej niż
 // domyślna sekunda findBy, więc moduły wczytują się raz przed testami, a lazy dostaje je już z pamięci.
 beforeAll(async () => {
@@ -98,6 +127,7 @@ beforeEach(() => {
 
 afterEach(() => {
   window.location.hash = '';
+  sessionStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -260,39 +290,71 @@ describe('App', () => {
   });
 });
 
+describe('match return screen', () => {
+  beforeEach(() => {
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+    vi.stubGlobal('Audio', FakeAudio);
+  });
+
+  function stored(): string | null {
+    return sessionStorage.getItem('autoscore.matchReturn');
+  }
+
+  function open(hash: string): void {
+    act(() => {
+      window.location.hash = hash;
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+  }
+
+  it.each([
+    '#/history',
+    '#/stats',
+    '#/stats/p%202',
+    '#/settings',
+    '#/calibration',
+    '#/tournaments',
+    '#/tournaments/t%201',
+    '#/tournaments/t%201/matches/m%2F2',
+    '#/tournaments/t%201/tv',
+    '#/spectator',
+    '#/spectator/m%2F2',
+  ])('remembers %s with its exact hash', (hash) => {
+    window.location.hash = hash;
+    render(<App />);
+    expect(stored()).toBe(hash);
+  });
+
+  it.each(['', '#/', '#/tournaments/new'])('remembers the start screen for %j', (hash) => {
+    sessionStorage.setItem('autoscore.matchReturn', '#/history');
+    window.location.hash = hash;
+    render(<App />);
+    expect(stored()).toBe('#/');
+  });
+
+  it.each(['#/matches/m1', '#/camera', '#/t/t%201', '#/t/t%201/matches/m%2F2'])('leaves the stored screen alone on %s', (hash) => {
+    sessionStorage.setItem('autoscore.matchReturn', '#/history');
+    window.location.hash = hash;
+    render(<App />);
+    expect(stored()).toBe('#/history');
+  });
+
+  it('keeps the history when moving to a game and from that game to another', () => {
+    window.location.hash = '#/history';
+    render(<App />);
+    open('#/matches/m1');
+    expect(stored()).toBe('#/history');
+    open('#/matches/m2');
+    expect(stored()).toBe('#/history');
+    open('#/stats');
+    expect(stored()).toBe('#/stats');
+  });
+});
+
 describe('login', () => {
   interface Request {
     readonly url: string;
     readonly init: RequestInit | undefined;
-  }
-
-  class FakeWebSocket extends EventTarget {
-    static instances: FakeWebSocket[] = [];
-
-    constructor() {
-      super();
-      FakeWebSocket.instances.push(this);
-    }
-
-    close(): void {}
-
-    send(): void {}
-  }
-
-  // jsdom nie odtwarza mediów, a ekran gry tworzy Audio przy montowaniu.
-  class FakeAudio {
-    currentTime = 0;
-    preload = '';
-
-    play(): Promise<void> {
-      return Promise.resolve();
-    }
-
-    pause(): void {}
-
-    load(): void {}
-
-    addEventListener(): void {}
   }
 
   let requests: Request[];

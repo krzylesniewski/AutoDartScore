@@ -6,6 +6,7 @@ import { AppNav } from '../components/AppNav';
 import { MatchHistoryList } from '../components/MatchHistoryList';
 import { Notice } from '../components/Notice';
 import { WarningIcon } from '../components/icons';
+import { readHistoryFilter, writeHistoryFilter } from '../game/history-filter';
 import { pl } from '../i18n/pl';
 
 // Trening obejmuje też Free run, bo historia to nie statystyki.
@@ -27,7 +28,7 @@ type Settled = { status: 'ready'; games: MatchListItem[] } | { status: 'error' }
 type Games = { status: 'loading' } | Settled;
 
 export function HistoryScreen() {
-  const [type, setType] = useState<MatchType | null>(null);
+  const [type, setType] = useState<MatchType | null>(readHistoryFilter);
   const [settled, setSettled] = useState<{ type: MatchType | null; games: Settled } | null>(null);
   const games: Games = settled !== null && settled.type === type ? settled.games : { status: 'loading' };
   const [abandoning, setAbandoning] = useState<MatchListItem | null>(null);
@@ -105,6 +106,7 @@ export function HistoryScreen() {
                   aria-pressed={type === option.value}
                   onClick={() => {
                     setType(option.value);
+                    writeHistoryFilter(option.value);
                     setNotice(null);
                   }}
                   className={choiceStyle(type === option.value)}

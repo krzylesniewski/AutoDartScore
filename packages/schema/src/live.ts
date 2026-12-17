@@ -12,6 +12,7 @@ import {
   SniperSkipped,
   SniperTargetStarted,
   TurnCompleted,
+  TurnStarted,
 } from './domain-events.js';
 import { MatchSnapshot, ThrowRecord } from './match-api.js';
 import { ReviewedThrow } from './review.js';
@@ -69,6 +70,7 @@ export const LiveMessage = z.discriminatedUnion('type', [
   ThrowVerified,
   TurnCompleted.extend(meta),
   Bust.extend(meta),
+  TurnStarted.extend(meta),
   LegWon.extend(meta),
   MatchWon.extend(meta),
   PlayerFinished.extend(meta),

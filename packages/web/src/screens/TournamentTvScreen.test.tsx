@@ -298,6 +298,22 @@ describe('TournamentTvScreen', () => {
     expect(screen.queryByRole('img', { name: 'Kod QR publicznego linku' })).toBeNull();
   });
 
+  it('links the mark to the home page in the live and in the idle header', async () => {
+    await renderLive();
+    const expectHomeLink = () => {
+      const home = within(header()).getByRole('link', { name: 'Strona główna' });
+      expect(home.getAttribute('href')).toBe('#/');
+      expect(home.querySelector('svg')).not.toBeNull();
+      expect(home.contains(screen.getByRole('heading', { level: 1 }))).toBe(false);
+    };
+    expect(within(header()).getByText('na żywo')).toBeTruthy();
+    expectHomeLink();
+
+    sendView(cupView(FINAL_NEXT));
+    expect(within(header()).queryByText('na żywo')).toBeNull();
+    expectHomeLink();
+  });
+
   it('has no button in the live and in the idle layout', async () => {
     await renderLive();
     expect(screen.queryAllByRole('button')).toHaveLength(0);

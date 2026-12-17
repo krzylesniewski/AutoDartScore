@@ -14,7 +14,7 @@ Działa dziś:
 - Formularz nowej gry na ekranie startowym: typ gry, gracze, dodawanie gracza (imię, avatar emoji, kolor, gość), punkty startowe, liczba legów, tryb treningu, przedział końcówek, a w Snajperze karta „Pola do trafienia”. Obok lista gier do dokończenia.
 - Ekran gry: pasek wyników z kolejką rzutów, trzy sloty rzutek, suma tury, karta zamknięcia, klawiatura (1-20, 25, Bull, Miss, „Reszta Miss”, S/D/T) ze skrótami klawiszowymi, „Cofnij”, panel lega z historią tur i przełączniki głosu i efektów. Rzutka do weryfikacji ma slot „do potwierdzenia” i okno niepewnej lotki z kandydatami, „Pudło lub odbita” i „Inne pole”, a „Do weryfikacji” w menu gry oznacza rzutkę ostatniej tury. Gdy rzutkę pierwsze rozstrzygnie inne urządzenie, na przykład telefon, okno znika, a ekran pokazuje „Lotka N: wybrano … na innym urządzeniu.”
 - Stan na żywo przez WebSocket, z ponownym połączeniem po zerwaniu.
-- Głosowy odczyt wyniku tury, komunikaty „Bust” i „Zwycięzca”, komunikaty osiągnięć i efekty dźwiękowe. W Snajperze lektor zapowiada kolejne pola, mówi „Pudło”, „Trafione” z liczbą rzutek i „Koniec gry”.
+- Głosowy odczyt wyniku tury, komunikaty „Bust” i „Zwycięzca”, komunikaty osiągnięć i efekty dźwiękowe. W grach X01 lektor mówi po turze, ile potrzebuje następny gracz, na przykład „Wymagane dwadzieścia cztery”, gdy da się to zamknąć w jednej turze. W Snajperze lektor zapowiada kolejne pola, mówi „Pudło”, „Trafione” z liczbą rzutek i „Koniec gry”.
 - Statystyki: ranking graczy z kafelkami rekordów, karta gracza z profilem, wykres formy, bilans 1v1 (head-to-head) i widok „Overall” ze wszystkimi grami liczonymi do statystyk razem. Ranking i karta gracza mają filtr typu gier, a wszystkie te widoki filtr okresu.
 - Historia wszystkich gier z filtrem typu.
 - Porzucanie i wznawianie gry.
@@ -329,7 +329,7 @@ Adres bezpośredni: `ws://localhost:3000/matches/:id/live`. Przez proxy frontu: 
 - Nieznana gra: serwer zamyka połączenie z kodem 4404.
 - Telefon łączy się z tokenem kamery w wiadomości `auth`. Z ustawionym hasłem działa to tylko na kanale aktywnej gry kamery. Inna gra, kanał turnieju, nieznany i odłączony token zamykają połączenie z kodem 4401 bez żadnej wiadomości (szczegóły w README serwera).
 
-Zdarzenia domenowe: `turn_completed`, `bust`, `leg_won`, `match_won`, `player_finished`, `casual_finished`. Pełna unia wiadomości to `LiveMessage`.
+Zdarzenia domenowe: `turn_completed`, `bust`, `turn_started`, `leg_won`, `match_won`, `player_finished`, `casual_finished`. `turn_started` (kto teraz rzuca i ile mu zostało) jest ostatnim zdarzeniem domenowym paczki, która w grze X01 otwiera nową turę. Cofnięcie, oznaczenie rzutki i połączenie nigdy go nie wysyłają. Pełna unia wiadomości to `LiveMessage`.
 
 Turniej ma osobny kanał: `ws://localhost:3000/tournaments/:id/live` (przez proxy frontu `/api/tournaments/:id/live`), z tymi samymi zasadami połączenia i hasła co kanał gry. Jedyna wiadomość to `tournament_updated` z pełnym `TournamentView` (`TournamentLiveMessage`). Serwer wysyła ją po połączeniu, po każdej komendzie turnieju, która coś zapisała, i po każdej zmianie wygranych legów w meczu turnieju (wygrany leg, także po weryfikacji, albo cofnięcie lub oznaczenie rzutki, która go wygrała). Nieznany turniej zamyka połączenie z kodem 4404.
 
@@ -447,7 +447,7 @@ Pełne zasady są w [CLAUDE.md](CLAUDE.md).
 - Ekran Snajpera nie ma przycisków „Porzuć mecz” ani „Zakończ trening”, a lista gier do dokończenia nie ma przy nim „Porzuć: …” ani „Zakończ trening: …”. Niedokończona gra czeka w „Gry do dokończenia”, aż ktoś ją dokończy.
 - Snajper nie liczy się do statystyk graczy, średnich ani % doubli (`countsToStats: false`). Jest w historii gier, a strona gry pokazuje tabelę wyników.
 - Tryb kibica (`/spectator`) nie pokazuje jeszcze Snajpera, tak jak pozostałych treningów.
-- Ekran końca gry pokazuje „Snajper · koniec gry”, tytuł „X wygrywa” albo „X i Y ex aequo”, tabelę wyników z ramką przy najlepszym trafieniu w każdym polu, trzy kafelki („Najszybciej trafione pole”, „Najtrudniejsze pole”, „Razem rzutek”) i przyciski „Na start” oraz „Jeszcze raz: te same pola”.
+- Ekran końca gry pokazuje „Snajper · koniec gry”, tytuł „X wygrywa” albo „X i Y ex aequo”, tabelę wyników z ramką przy najlepszym trafieniu w każdym polu, trzy kafelki („Najszybciej trafione pole”, „Najtrudniejsze pole”, „Razem rzutek”) i przyciski „Na start” oraz „Jeszcze raz: te same pola”. Gdy grę otwarto z innego ekranu niż startowy, zamiast „Na start” jest „Zamknij” i wraca na tamten ekran.
 
 Szczegóły ekranów są w [packages/web/README.md](packages/web/README.md). Endpointy Snajpera (`POST /matches/:id/sniper/darts`, `POST /matches/:id/sniper/skip`, `POST /matches/:id/sniper/order`, `POST /matches/:id/undo`) opisuje tabela API wyżej.
 

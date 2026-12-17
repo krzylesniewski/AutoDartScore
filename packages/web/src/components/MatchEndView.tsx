@@ -5,6 +5,7 @@ import type { AchievementNotice } from '../api/use-match';
 import { casualPlaces } from '../game/casual-places';
 import { formatAverage } from '../game/format-stat';
 import { matchLengthLabel } from '../game/match-length-label';
+import { HOME_HREF } from '../game/match-return';
 import { rematchRequest } from '../game/rematch-request';
 import { pl } from '../i18n/pl';
 import { AchievementNotices } from './AchievementNotices';
@@ -18,8 +19,6 @@ import { LegReview } from './LegReview';
 import { Notice } from './Notice';
 import { SaveGuest, SUMMARY_ROWS } from './MatchSummaryPanel';
 import { VoiceToggle } from './VoiceToggle';
-
-const HOME_HREF = '#/';
 
 // Bez rozmiaru i koloru, żeby dwie klasy tego samego rodzaju nie walczyły na jednym elemencie.
 const labelBase = 'font-display font-semibold uppercase tracking-(--tracking-label)';
@@ -41,6 +40,7 @@ export interface MatchEndViewProps {
   effectsEnabled: boolean;
   onEffectsChange(next: boolean): void;
   achievements?: readonly AchievementNotice[];
+  returnHref: string; // ekran, z którego otwarto grę
 }
 
 export function MatchEndView({
@@ -59,6 +59,7 @@ export function MatchEndView({
   effectsEnabled,
   onEffectsChange,
   achievements = [],
+  returnHref,
 }: MatchEndViewProps) {
   // Podsumowanie sprzed ostatniej rzutki nie zawiera zamykającej tury, więc czekamy na aktualne.
   const current = summary && summary.eventSeq >= state.eventSeq ? summary : null;
@@ -72,7 +73,7 @@ export function MatchEndView({
   return (
     <div className="flex h-full flex-col">
       <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-(--color-border) px-4 py-2 sm:px-(--space-page) lg:min-h-17">
-        <a href={HOME_HREF} className="flex min-h-11 items-center font-display text-[19px] font-semibold text-(--color-text-sub)">
+        <a href={returnHref} className="flex min-h-11 items-center font-display text-[19px] font-semibold text-(--color-text-sub)">
           {pl.close}
         </a>
         <h1 className="font-display text-[26px] leading-tight font-extrabold">{pl.matchEndTitle}</h1>
@@ -128,7 +129,7 @@ export function MatchEndView({
           <AchievementNotices notices={achievements} />
         </div>
       </div>
-      <ActionBar state={state} busy={busy} undoLocked={undoLocked} undoCountdown={undoCountdown} onUndo={onUndo} />
+      <ActionBar state={state} busy={busy} undoLocked={undoLocked} undoCountdown={undoCountdown} onUndo={onUndo} returnHref={returnHref} />
     </div>
   );
 }
@@ -321,9 +322,10 @@ interface ActionBarProps {
   undoLocked: boolean;
   undoCountdown: string | null;
   onUndo(): void;
+  returnHref: string;
 }
 
-function ActionBar({ state, busy, undoLocked, undoCountdown, onUndo }: ActionBarProps) {
+function ActionBar({ state, busy, undoLocked, undoCountdown, onUndo, returnHref }: ActionBarProps) {
   const isCasual = state.type === 'casual';
   const request = rematchRequest(state);
   // Ref blokuje drugie kliknięcie w tym samym takcie, zanim stan zdąży wyłączyć przycisk.
@@ -350,7 +352,7 @@ function ActionBar({ state, busy, undoLocked, undoCountdown, onUndo }: ActionBar
     <div className="flex flex-col gap-3 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-(--space-page) lg:min-h-23 lg:flex-row lg:items-center lg:justify-between">
       <div className="flex flex-wrap gap-3">
         {!isCasual && (
-          <a href={HOME_HREF} className="sc-btn flex-1 bg-transparent text-(--color-text-sub) lg:flex-none">
+          <a href={returnHref} className="sc-btn flex-1 bg-transparent text-(--color-text-sub) lg:flex-none">
             <CheckIcon />
             {pl.saveAndExit}
           </a>

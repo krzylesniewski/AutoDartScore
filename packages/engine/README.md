@@ -1,6 +1,6 @@
 # @autoscore/engine
 
-Silnik gry. Czysta logika X01, zabawy, treningu i turniejów, bez I/O, UI i czasu systemowego. Dostaje stan i trafienie, zwraca nowy stan i zdarzenia domenowe (`turn_completed`, `bust`, `leg_won`, `match_won`, `player_finished`, `casual_finished`, w Snajperze `sniper_target_started`, `sniper_missed`, `sniper_hit`, `sniper_skipped` i `sniper_finished`, w treningu checkoutów `checkout_triple_miss`). Stan da się zawsze odtworzyć z listy trafień albo logu rzutek z oznaczeniami i weryfikacjami (w treningu checkoutów z listy prób i pominięć, w Snajperze z rzutek trafionych albo nie, pominięć pól i zmian kolejności), więc serwer nie przechowuje go osobno.
+Silnik gry. Czysta logika X01, zabawy, treningu i turniejów, bez I/O, UI i czasu systemowego. Dostaje stan i trafienie, zwraca nowy stan i zdarzenia domenowe (`turn_completed`, `bust`, `turn_started`, `leg_won`, `match_won`, `player_finished`, `casual_finished`, w Snajperze `sniper_target_started`, `sniper_missed`, `sniper_hit`, `sniper_skipped` i `sniper_finished`, w treningu checkoutów `checkout_triple_miss`). Stan da się zawsze odtworzyć z listy trafień albo logu rzutek z oznaczeniami i weryfikacjami (w treningu checkoutów z listy prób i pominięć, w Snajperze z rzutek trafionych albo nie, pominięć pól i zmian kolejności), więc serwer nie przechowuje go osobno.
 
 Losowania też tu nie ma. Kto zaczyna, podaje wywołujący w konfiguracji (`firstPlayerIndex`). Ziarno celów treningu checkoutów (`seed`) i kolejność losowania turnieju (`order`) też podaje wywołujący.
 
@@ -9,6 +9,8 @@ Losowania też tu nie ma. Kto zaczyna, podaje wywołujący w konfiguracji (`firs
 Każda funkcja `apply*` i `replay*` zwraca `ApplyResult<S>`: `{ state, events }` (`apply-result.ts`). Trafienie ma typ `Hit` z `@autoscore/schema`.
 
 Zasady tury X01 (bust, zamknięcie, trzecia rzutka) są w jednym wewnętrznym module `x01-turn.ts`, wspólnym dla meczu 1v1, zabawy i Solo 501. Nie jest eksportowany.
+
+W tych trzech trybach rzutka, która zamyka turę, kończy swoje zdarzenia `turn_started` z następnym rzucającym i jego wynikiem, o ile gra trwa dalej. Nie ma go przed pierwszą rzutką gry, w otwartej turze, po rzutce kończącej grę ani w pozostałych trybach.
 
 Jedno wejście dla wszystkich typów gry (`game.ts`):
 
@@ -174,7 +176,7 @@ Testy liczą pokrycie (v8) i nie przechodzą, gdy spadnie ono poniżej progów w
 - `checkouts.test.ts`: powtarzalność celów, zakres, brak powtórki poprzedniego celu, rozkład na 10 000 celach, próby w obu zasadach, pominięcia, odtwarzanie mieszanych kroków.
 - `sniper.test.ts`: pełna gra 1 i 4 graczy, wynik pola, kolejność graczy, przejście do następnego pola, pominięcie (także od razu), koniec gry, kroki po końcu, ranking z remisem (1, 1, 3), z pominięciami i niepełnymi wynikami, odtwarzanie, konfiguracja, zmiana kolejności graczy i pól (tylko nierozpoczętych, `invalid_order`, zapowiedź nowego bieżącego pola, ranking po zmianie), flagi ruchomych graczy i pól.
 - `game.test.ts`: wspólne wejście, `countsToStats`, `isGameFinished`, `wrong_mode`, `openTurnDarts`, także dla Snajpera.
-- `replay-golden.test.ts`: odtworzenia meczu 1v1, zabawy, Solo 501, Free run i treningu checkoutów (także urwane w trakcie tury) porównane z migawką w `__snapshots__`, nagraną na silniku sprzed wspólnego rdzenia tury. Migawki się nie nadpisuje. Scenariusze są w `replay-golden.scenarios.ts`.
+- `replay-golden.test.ts`: odtworzenia meczu 1v1, zabawy, Solo 501, Free run i treningu checkoutów (także urwane w trakcie tury) porównane z migawką w `__snapshots__`, nagraną na silniku sprzed wspólnego rdzenia tury. Porównanie pomija `turn_started`, bo doszło po nagraniu. Migawki się nie nadpisuje. Scenariusze są w `replay-golden.scenarios.ts`.
 - `throw-log.test.ts`: zgodność z `replayGame` bez oznaczeń (także na scenariuszach migawek), rzutka czekająca wstrzymuje turę, czekające rzutki liczą się po weryfikacji, korekty zmieniające sumę, bust (poniżej zera, dokładnie 1, zamknięcie bez doubla) i zamknięcie z unieważnieniem czekających, oznaczenie zwycięskiej rzutki i ostatniej rzutki zamkniętej tury, druga oczekująca unieważniona bustem, 4. rzutka, każdy kod błędu, cofnięcie rzutki w każdym stanie, zabawa, Solo 501, Free run, tura krótsza niż 3 rzutki i rzutka po końcu meczu.
 - `tournament/round-robin.test.ts`: terminarz dla 3-10 graczy (każda para raz, gracz raz w rundzie, liczba rund, pauzy, brak meczów pod rząd od 5 graczy), wektory dla 3, 4, 5 i 6 graczy, zła liczba graczy i złe identyfikatory.
 - `tournament/standings.test.ts`: wiersze tabeli, średnia ważona rzutkami, każdy poziom rozstrzygania remisów, remisy trzech graczy rozstrzygane małą tabelą.

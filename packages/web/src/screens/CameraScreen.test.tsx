@@ -1,5 +1,5 @@
 import { CALIBRATION_BOARD_POINTS } from '@autoscore/vision';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { captureVideoFrame } from '../camera/capture-frame';
@@ -193,6 +193,15 @@ describe('CameraScreen pairing', () => {
     expect(screen.getByText('Na laptopie otwórz „Ustawienia”.')).toBeTruthy();
     expect(screen.getByText('W sekcji „Kamera” wybierz „Dodaj kamerę”.')).toBeTruthy();
     expect(calls).toHaveLength(0);
+  });
+
+  it('links the mark and the app name to the home page', () => {
+    render(<CameraScreen code={null} />);
+    const home = screen.getByRole('link', { name: 'Strona główna' });
+    expect(home.getAttribute('href')).toBe('#/');
+    expect(home.querySelector('svg')).not.toBeNull();
+    expect(within(home).getByText('AUTO Score')).toBeTruthy();
+    expect(within(home).queryByText('Kamera')).toBeNull();
   });
 });
 

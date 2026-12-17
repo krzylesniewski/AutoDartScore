@@ -2,7 +2,7 @@ import { STARTING_SCORES, type DomainEvent, type Hit, type Placement, type Start
 import type { ApplyResult } from './apply-result.js';
 import { EngineError } from './errors.js';
 import { replaySteps } from './replay-steps.js';
-import { applyX01Dart } from './x01-turn.js';
+import { applyX01Dart, turnStarted } from './x01-turn.js';
 
 // Zabawa: jeden leg X01 (double-out, straight-in) dla 2-4 graczy.
 // Kto zamknie leg, zajmuje kolejne wolne miejsce i wypada z kolejki. Ostatni gracz dostaje ostatnie miejsce bez zamknięcia.
@@ -136,8 +136,10 @@ export function applyCasualThrow(state: CasualMatchState, input: Hit): ApplyResu
         events: [],
       };
     case 'turn_completed':
-    case 'bust':
-      return { state: nextTurn(state, withIndex(state.remaining, player, result.remaining), dartsThrown), events: [result.event] };
+    case 'bust': {
+      const next = nextTurn(state, withIndex(state.remaining, player, result.remaining), dartsThrown);
+      return { state: next, events: [result.event, turnStarted(at(config.playerIds, next.currentPlayerIndex), next.turnStartRemaining)] };
+    }
     case 'checkout': {
       const place = state.placements.length + 1;
       const placements = [...state.placements, { playerId, place }];
@@ -155,7 +157,9 @@ export function applyCasualThrow(state: CasualMatchState, input: Hit): ApplyResu
           events,
         };
       }
-      return { state: nextTurn(state, remaining, dartsThrown, placements), events };
+      const next = nextTurn(state, remaining, dartsThrown, placements);
+      events.push(turnStarted(at(config.playerIds, next.currentPlayerIndex), next.turnStartRemaining));
+      return { state: next, events };
     }
   }
 }

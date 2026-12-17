@@ -1,5 +1,6 @@
 import { AppMark } from '../components/AppMark';
 import { CameraWizard } from '../components/CameraWizard';
+import { HomeLink } from '../components/HomeLink';
 import { ClockIcon } from '../components/icons';
 import { Notice } from '../components/Notice';
 import { useCameraPairing, type PairingFailure } from '../camera/use-camera-pairing';
@@ -61,10 +62,12 @@ export function CameraScreen({ code }: CameraScreenProps) {
   return (
     <div className="flex h-full flex-col">
       <header className="sc-appbar shrink-0 gap-2.5 border-b border-(--color-border) px-4 pt-[env(safe-area-inset-top)] sm:px-8">
-        <AppMark className="size-[26px]" />
-        <span className="flex h-12 items-center font-display text-[20px] font-extrabold tracking-[0.08em] whitespace-nowrap uppercase">
-          {pl.appName}
-        </span>
+        <HomeLink className="flex shrink-0 items-center gap-2.5">
+          <AppMark className="size-[26px]" />
+          <span className="flex h-12 items-center font-display text-[20px] font-extrabold tracking-[0.08em] whitespace-nowrap uppercase">
+            {pl.appName}
+          </span>
+        </HomeLink>
         <span className="inline-flex min-h-7 items-center rounded-(--radius-pill) bg-(--color-surface-soft) px-3 text-sm whitespace-nowrap text-(--color-text-sub) shadow-(--shadow-inset-line)">
           {pl.settingsCamera}
         </span>

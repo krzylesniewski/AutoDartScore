@@ -35,9 +35,10 @@ export interface MatchSummaryPanelProps {
   state: MatchSnapshot;
   summary: MatchSummary | null;
   error: boolean;
+  returnHref: string; // ekran, z którego otwarto grę
 }
 
-export function MatchSummaryPanel({ state, summary, error }: MatchSummaryPanelProps) {
+export function MatchSummaryPanel({ state, summary, error, returnHref }: MatchSummaryPanelProps) {
   const name = (playerId: string | null) => state.players.find((player) => player.id === playerId)?.name ?? '';
   // Podsumowanie sprzed ostatniej rzutki nie zawiera zamykającej tury, więc czekamy na aktualne.
   const current = summary && summary.eventSeq >= state.eventSeq ? summary : null;
@@ -65,9 +66,14 @@ export function MatchSummaryPanel({ state, summary, error }: MatchSummaryPanelPr
         <ScoreProgressChart progress={current.lastLegProgress} players={state.players} />
       )}
       {current && current.legs.length > 0 && <LegList summary={current} name={name} showDuration={state.type !== 'practice'} />}
-      <a href={NEW_GAME_HREF} className="sc-btn sc-btn--outline self-start">
-        {pl.newGame}
-      </a>
+      <div className="flex flex-wrap gap-3">
+        <a href={returnHref} className="sc-btn sc-btn--outline">
+          {pl.close}
+        </a>
+        <a href={NEW_GAME_HREF} className="sc-btn sc-btn--outline">
+          {pl.newGame}
+        </a>
+      </div>
     </section>
   );
 }

@@ -117,14 +117,16 @@ describe('achievement live messages', () => {
     await received(subscriber, 1);
 
     expect((await postThrow(t.app, id, hitEvent(id, S(20)))).statusCode).toBe(201);
-    const messages = (await received(subscriber, 6)).slice(1);
+    const messages = (await received(subscriber, 7)).slice(1);
     expect(messages.map((message) => message.type)).toEqual([
       'throw_registered',
       'turn_completed',
+      'turn_started',
       'achievement',
       'achievement',
       'state_updated',
     ]);
+    expect(messages[2]).toEqual({ type: 'turn_started', matchId: id, eventSeq: 3, playerId: bartek, remaining: 301 });
     expect(messages.every((message) => message.matchId === id && message.eventSeq === 3)).toBe(true);
     expect(achievementsIn(messages)).toEqual([
       { type: 'achievement', matchId: id, eventSeq: 3, playerId: anna, kind: 'first_100', value: 100, previous: null },
@@ -137,7 +139,10 @@ describe('achievement live messages', () => {
     const { id } = await match301([anna, bartek]);
     const [, , last] = await throwDarts(t.app, id, TON);
     expect(Object.keys(last!).sort()).toEqual(['events', 'state', 'throw']);
-    expect(last!.events.map((event: { type: string }) => event.type)).toEqual(['turn_completed']);
+    expect(last!.events).toMatchObject([
+      { type: 'turn_completed', playerId: anna },
+      { type: 'turn_started', playerId: bartek, remaining: 301 },
+    ]);
   });
 
   it('sends nothing to a guest', async () => {

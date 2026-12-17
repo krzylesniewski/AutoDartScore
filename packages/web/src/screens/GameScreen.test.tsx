@@ -155,6 +155,14 @@ function connect(state: MatchSnapshot = initial): FakeWebSocket {
   return ws;
 }
 
+function openedFromHistory(): void {
+  sessionStorage.setItem('autoscore.matchReturn', '#/history');
+}
+
+function linkTargets(name: string): (string | null)[] {
+  return screen.getAllByRole('link', { name }).map((link) => link.getAttribute('href'));
+}
+
 function flush(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
@@ -206,6 +214,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  sessionStorage.clear();
 });
 
 describe('GameScreen', () => {
@@ -516,22 +525,47 @@ describe('GameScreen', () => {
     expect(screen.queryByRole('heading', { name: 'Zabawa zakończona · ranking miejsc' })).toBeNull();
   });
 
+  const finishedSolo = snapshot({
+    id: MATCH_ID,
+    type: 'practice',
+    practiceMode: 'solo_501',
+    legsToWin: null,
+    eventSeq: 4,
+    finished: true,
+    currentPlayerId: null,
+    winnerId: 'p1',
+    players: [player('p1', 'Anna', { remaining: 0 })],
+  });
+
   it('keeps the summary panel without Rewanż in a finished Solo 501', () => {
-    connect(
-      snapshot({
-        id: MATCH_ID,
-        type: 'practice',
-        practiceMode: 'solo_501',
-        legsToWin: null,
-        eventSeq: 4,
-        finished: true,
-        currentPlayerId: null,
-        winnerId: 'p1',
-        players: [player('p1', 'Anna', { remaining: 0 })],
-      }),
-    );
+    connect(finishedSolo);
     expect(screen.getByText('Koniec meczu')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Rewanż' })).toBeNull();
+  });
+
+  const finishedMatch: MatchSnapshot = { ...initial, finished: true, status: 'finished', currentPlayerId: null, winnerId: 'p2' };
+
+  it.each([
+    ['1v1', finishedMatch],
+    ['casual game', finishedCasualGame],
+    ['Solo 501', finishedSolo],
+  ])('links Zamknij of a finished %s to the history it was opened from', (_name, state) => {
+    openedFromHistory();
+    connect(state);
+    expect(linkTargets('Zamknij')).toEqual(['#/history']);
+  });
+
+  it('links Zapisz i wyjdź of a finished 1v1 to the history it was opened from', () => {
+    openedFromHistory();
+    connect(finishedMatch);
+    expect(linkTargets('Zapisz i wyjdź')).toEqual(['#/history']);
+    expect(linkTargets('Nowy mecz')).toEqual(['#/']);
+  });
+
+  it('links Zamknij and Zapisz i wyjdź of a finished 1v1 to the start screen without a remembered screen', () => {
+    connect(finishedMatch);
+    expect(linkTargets('Zamknij')).toEqual(['#/']);
+    expect(linkTargets('Zapisz i wyjdź')).toEqual(['#/']);
   });
 });
 
@@ -806,7 +840,8 @@ describe('abandon and resume', () => {
     expect(screen.getByText('Porzucony')).toBeTruthy();
     expect(screen.getByText('Mecz porzucony. Tylko do odczytu.')).toBeTruthy();
     // Link w nagłówku i link obok komunikatu.
-    expect(screen.getAllByRole('link', { name: 'Ekran startowy' }).map((link) => link.getAttribute('href'))).toEqual(['#/', '#/']);
+    expect(screen.getByRole('link', { name: 'Strona główna' }).getAttribute('href')).toBe('#/');
+    expect(screen.getByRole('link', { name: 'Ekran startowy' }).getAttribute('href')).toBe('#/');
     expect(screen.getByRole<HTMLButtonElement>('button', { name: '20' }).disabled).toBe(true);
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Miss' }).disabled).toBe(true);
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Cofnij' }).disabled).toBe(true);
@@ -817,6 +852,14 @@ describe('abandon and resume', () => {
     expect(calls[0]).toEqual({ url: `/api/matches/${MATCH_ID}/resume`, body: { expectedSeq: 5 } });
     await vi.waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: '20' }).disabled).toBe(false));
     expect(screen.queryByText('Mecz porzucony. Tylko do odczytu.')).toBeNull();
+  });
+
+  it('keeps the abandoned game notice on the start screen when opened from the history', () => {
+    openedFromHistory();
+    connect(abandonedState);
+    expect(linkTargets('Strona główna')).toEqual(['#/']);
+    expect(linkTargets('Ekran startowy')).toEqual(['#/']);
+    expect(screen.queryByRole('link', { name: 'Zamknij' })).toBeNull();
   });
 
   it('shows a failed resume', async () => {
@@ -1176,7 +1219,8 @@ describe('end practice', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(await screen.findByText('Trening zakończony. Tylko do odczytu.')).toBeTruthy();
     expect(screen.getByText('Zakończony')).toBeTruthy();
-    expect(screen.getAllByRole('link', { name: 'Ekran startowy' }).map((link) => link.getAttribute('href'))).toEqual(['#/', '#/']);
+    expect(screen.getByRole('link', { name: 'Strona główna' }).getAttribute('href')).toBe('#/');
+    expect(screen.getByRole('link', { name: 'Ekran startowy' }).getAttribute('href')).toBe('#/');
     expect(screen.getByRole<HTMLButtonElement>('button', { name: '20' }).disabled).toBe(true);
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Miss' }).disabled).toBe(true);
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Cofnij' }).disabled).toBe(true);
@@ -1194,6 +1238,15 @@ describe('end practice', () => {
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(calls).toEqual([]);
+  });
+
+  it('links Zamknij of an ended Free run to the history it was opened from', () => {
+    openedFromHistory();
+    connect(endedState);
+    expect(linkTargets('Zamknij')).toEqual(['#/history']);
+    // Na stronę główną prowadzi tylko logo w nagłówku.
+    expect(linkTargets('Strona główna')).toEqual(['#/']);
+    expect(screen.queryByRole('link', { name: 'Ekran startowy' })).toBeNull();
   });
 
   it('closes the dialog when another device ends the session', () => {
@@ -1560,6 +1613,12 @@ describe('checkout practice', () => {
     expect(summaryCalls).toEqual([]);
   });
 
+  it('links Zamknij of an ended session to the history it was opened from', () => {
+    openedFromHistory();
+    connect(endedState);
+    expect(linkTargets('Zamknij')).toEqual(['#/history']);
+  });
+
   it('keeps the recent attempts under the scoreboard', () => {
     connect(tried);
     const recent = screen.getByRole('region', { name: 'Ostatnie próby' });
@@ -1592,23 +1651,27 @@ describe('voice', () => {
   const BATCH_SEQ = 5;
   const darts = [{ segment: 20, multiplier: 3 }] as const;
 
-  function sendBatch(ws: FakeWebSocket, event: LiveMessage): void {
-    ws.serverSend(event);
-    ws.serverSend({ type: 'state_updated', matchId: MATCH_ID, eventSeq: BATCH_SEQ, state: { ...initial, eventSeq: BATCH_SEQ } });
+  function sendBatch(ws: FakeWebSocket, events: LiveMessage[], state: MatchSnapshot = initial): void {
+    for (const event of events) {
+      ws.serverSend(event);
+    }
+    ws.serverSend({ type: 'state_updated', matchId: MATCH_ID, eventSeq: BATCH_SEQ, state: { ...state, eventSeq: BATCH_SEQ } });
   }
 
   function sendTurn(ws: FakeWebSocket): void {
-    sendBatch(ws, {
-      type: 'turn_completed',
-      matchId: MATCH_ID,
-      eventSeq: BATCH_SEQ,
-      playerId: 'p2',
-      legIndex: 0,
-      turnIndex: 1,
-      darts: [...darts],
-      total: 100,
-      remaining: 337,
-    });
+    sendBatch(ws, [
+      {
+        type: 'turn_completed',
+        matchId: MATCH_ID,
+        eventSeq: BATCH_SEQ,
+        playerId: 'p2',
+        legIndex: 0,
+        turnIndex: 1,
+        darts: [...darts],
+        total: 100,
+        remaining: 337,
+      },
+    ]);
   }
 
   function toggle(): HTMLElement {
@@ -1630,17 +1693,19 @@ describe('voice', () => {
 
   function sendZeroTurn(ws: FakeWebSocket): void {
     const miss = { segment: 0, multiplier: 0 } as const;
-    sendBatch(ws, {
-      type: 'turn_completed',
-      matchId: MATCH_ID,
-      eventSeq: BATCH_SEQ,
-      playerId: 'p2',
-      legIndex: 0,
-      turnIndex: 1,
-      darts: [miss, miss, miss],
-      total: 0,
-      remaining: 437,
-    });
+    sendBatch(ws, [
+      {
+        type: 'turn_completed',
+        matchId: MATCH_ID,
+        eventSeq: BATCH_SEQ,
+        playerId: 'p2',
+        legIndex: 0,
+        turnIndex: 1,
+        darts: [miss, miss, miss],
+        total: 0,
+        remaining: 437,
+      },
+    ]);
   }
 
   it('says only zero after a 0-point turn by default', async () => {
@@ -1665,6 +1730,55 @@ describe('voice', () => {
     expect(speak).not.toHaveBeenCalled();
   });
 
+  const requiredDuel: MatchSnapshot = {
+    ...initial,
+    currentPlayerId: 'p1',
+    players: [player('p1', 'Anna', { remaining: 24, legsWon: 0 }), player('p2', 'Bartek', { remaining: 337, legsWon: 0 })],
+  };
+  const requiredSolo = snapshot({
+    id: MATCH_ID,
+    type: 'practice',
+    practiceMode: 'solo_501',
+    legsToWin: null,
+    eventSeq: 4,
+    currentPlayerId: 'p1',
+    players: [player('p1', 'Anna', { remaining: 24 })],
+  });
+
+  it.each<[string, MatchSnapshot, string]>([
+    ['a 1v1 match', requiredDuel, 'p2'],
+    ['a tournament match', { ...requiredDuel, tournament: { id: 't1', name: 'Liga', fixtureId: 'g-1', label: 'Kolejka 1' } }, 'p2'],
+    ['Solo 501', requiredSolo, 'p1'],
+  ])('plays the required score after the total in %s', async (_name, state, throwerId) => {
+    const ws = connect(state);
+    sendBatch(
+      ws,
+      [
+        {
+          type: 'turn_completed',
+          matchId: MATCH_ID,
+          eventSeq: BATCH_SEQ,
+          playerId: throwerId,
+          legIndex: 0,
+          turnIndex: 1,
+          darts: [...darts],
+          total: 100,
+          remaining: throwerId === 'p1' ? 24 : 337,
+        },
+        { type: 'turn_started', matchId: MATCH_ID, eventSeq: BATCH_SEQ, playerId: 'p1', remaining: 24 },
+      ],
+      state,
+    );
+    const expected = ['/audio/pl/scores/100.mp3', '/audio/pl/events/required_prefix.mp3', '/audio/pl/scores/24.mp3'];
+    for (const [index, src] of expected.entries()) {
+      expect(FakeAudio.played).toEqual(expected.slice(0, index + 1));
+      FakeAudio.end(src);
+    }
+    await flush();
+    expect(FakeAudio.played).toEqual(expected);
+    expect(speak).not.toHaveBeenCalled();
+  });
+
   it('stays silent after the toggle is off', async () => {
     const ws = connect();
     fireEvent.click(toggle());
@@ -1677,18 +1791,20 @@ describe('voice', () => {
 
   it('plays a bust clip and a winner clip', () => {
     const ws = connect();
-    sendBatch(ws, {
-      type: 'bust',
-      matchId: MATCH_ID,
-      eventSeq: BATCH_SEQ,
-      playerId: 'p2',
-      legIndex: 0,
-      turnIndex: 1,
-      darts: [...darts],
-      remaining: 40,
-    });
+    sendBatch(ws, [
+      {
+        type: 'bust',
+        matchId: MATCH_ID,
+        eventSeq: BATCH_SEQ,
+        playerId: 'p2',
+        legIndex: 0,
+        turnIndex: 1,
+        darts: [...darts],
+        remaining: 40,
+      },
+    ]);
     expect(FakeAudio.played).toEqual([expect.stringMatching(/^\/audio\/pl\/events\/bust_[123]\.mp3$/)]);
-    sendBatch(ws, { type: 'match_won', matchId: MATCH_ID, eventSeq: BATCH_SEQ, playerId: 'p2', legsWon: { p1: 0, p2: 2 } });
+    sendBatch(ws, [{ type: 'match_won', matchId: MATCH_ID, eventSeq: BATCH_SEQ, playerId: 'p2', legsWon: { p1: 0, p2: 2 } }]);
     expect(FakeAudio.played).toEqual([
       expect.stringMatching(/bust_[123]\.mp3$/),
       expect.stringMatching(/^\/audio\/pl\/events\/winner_[12]\.mp3$/),
@@ -1697,7 +1813,9 @@ describe('voice', () => {
 
   it('plays Game shot on a leg win that does not end the match', () => {
     const ws = connect();
-    sendBatch(ws, { type: 'leg_won', matchId: MATCH_ID, eventSeq: BATCH_SEQ, playerId: 'p2', legIndex: 0, checkout: 40, dartsThrown: 15 });
+    sendBatch(ws, [
+      { type: 'leg_won', matchId: MATCH_ID, eventSeq: BATCH_SEQ, playerId: 'p2', legIndex: 0, checkout: 40, dartsThrown: 15 },
+    ]);
     expect(FakeAudio.played).toEqual(['/audio/pl/events/game_shot.mp3']);
   });
 
@@ -1709,7 +1827,7 @@ describe('voice', () => {
     await vi.waitFor(() => expect(spokenTexts()).toEqual(['sto']));
   });
 
-  it('loads the 16 event clips on mount', () => {
+  it('loads the 16 event clips and the required intro on mount', () => {
     connect();
     expect(FakeAudio.loaded).toEqual([
       '/audio/pl/events/bust_1.mp3',
@@ -1728,6 +1846,7 @@ describe('voice', () => {
       '/audio/pl/events/achievement_checkout_record.mp3',
       '/audio/pl/events/achievement_shortest_leg.mp3',
       '/audio/pl/events/achievement_longest_leg.mp3',
+      '/audio/pl/events/required_prefix.mp3',
     ]);
     expect(FakeAudio.played).toEqual([]);
   });
@@ -2534,6 +2653,19 @@ describe('Snajper', () => {
     expect(screen.getByText('7 ✗')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Pudło' })).toBeNull();
     expect(summaryCalls).toEqual([]);
+  });
+
+  it('links Zamknij of a finished game to the history it was opened from', () => {
+    openedFromHistory();
+    connect(ended);
+    expect(linkTargets('Zamknij')).toEqual(['#/history']);
+    expect(screen.queryByRole('link', { name: 'Na start' })).toBeNull();
+  });
+
+  it('links Na start of a finished game to the start screen without a remembered screen', () => {
+    connect(ended);
+    expect(linkTargets('Na start')).toEqual(['#/']);
+    expect(screen.queryByRole('link', { name: 'Zamknij' })).toBeNull();
   });
 
   it('brings the game view back after Cofnij on the end view', async () => {

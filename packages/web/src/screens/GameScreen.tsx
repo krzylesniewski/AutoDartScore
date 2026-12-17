@@ -32,6 +32,7 @@ import { checkoutCardShown } from '../game/checkout-card-shown';
 import { checkoutControls } from '../game/checkout-practice';
 import { readCheckoutHintsEnabled } from '../game/checkout-hints';
 import { checkoutRoute } from '../game/checkout-route';
+import { HOME_HREF, readMatchReturnHref } from '../game/match-return';
 import { resolvedNoticeText } from '../game/resolved-notice';
 import { reviewTurn } from '../game/review-turn';
 import { formatCountdown } from '../game/undo-window';
@@ -39,7 +40,6 @@ import { useUndoWindow } from '../game/use-undo-window';
 import { pl } from '../i18n/pl';
 
 const NEW_GAME_HREF = '#/';
-const HOME_HREF = '#/';
 
 const noticeLink = 'ml-auto inline-flex min-h-11 items-center underline text-(--color-text)';
 
@@ -84,6 +84,7 @@ export function GameScreen({ matchId }: { matchId: string }) {
   const frequentHits = useFrequentHits(state && !state.finished && !checkoutMode && !sniperMode ? state.currentPlayerId : null);
   // Podpowiedzi wyłącza się na ekranie „Ustawienia”, który nigdy nie stoi obok gry, więc wystarcza odczyt przy montowaniu.
   const [checkoutHints] = useState(readCheckoutHintsEnabled);
+  const [returnHref] = useState(readMatchReturnHref);
   const [abandoning, setAbandoning] = useState(false);
   const closeDialog = useCallback(() => setAbandoning(false), []);
   const [ending, setEnding] = useState(false);
@@ -268,6 +269,7 @@ export function GameScreen({ matchId }: { matchId: string }) {
         effectsEnabled={audio.effectsEnabled}
         onEffectsChange={audio.setEffectsEnabled}
         achievements={achievements}
+        returnHref={returnHref}
       />
     );
   }
@@ -292,6 +294,7 @@ export function GameScreen({ matchId }: { matchId: string }) {
             undoLocked={undoLocked}
             undoCountdown={undoCountdown}
             onUndo={sendUndo}
+            returnHref={returnHref}
           />
         ) : (
           <SniperGameView
@@ -373,7 +376,7 @@ export function GameScreen({ matchId }: { matchId: string }) {
             {state?.finished && !checkoutMode && (
               <UndoButton onUndo={sendUndo} disabled={undoDisabled} countdown={undoCountdown} className="h-14" />
             )}
-            {state?.finished && <MatchSummaryPanel state={state} summary={stats.summary} error={stats.error} />}
+            {state?.finished && <MatchSummaryPanel state={state} summary={stats.summary} error={stats.error} returnHref={returnHref} />}
             {/* Od lg dok znika z układu, a komunikaty nakładają się na górę prawej kolumny, żeby nie przesuwać klawiatury. */}
             <div className="sticky bottom-0 z-10 mt-auto flex flex-col gap-3 bg-(--color-bg) pt-3 max-lg:order-2 pb-[calc(12px_+_env(safe-area-inset-bottom))] sm:pb-[calc(var(--space-page)_+_env(safe-area-inset-bottom))] lg:contents">
               <div className="flex flex-col gap-3 empty:hidden lg:absolute lg:inset-x-0 lg:top-0 lg:z-20">
@@ -414,8 +417,8 @@ export function GameScreen({ matchId }: { matchId: string }) {
                 )}
                 {ended && (
                   <Notice text={pl.practiceEndedReadOnly} tone="status" appearance="raised">
-                    <a href={HOME_HREF} className={noticeLink}>
-                      {pl.home}
+                    <a href={returnHref} className={noticeLink}>
+                      {returnHref === HOME_HREF ? pl.home : pl.close}
                     </a>
                   </Notice>
                 )}
