@@ -1,0 +1,140 @@
+# AutoScore Dart: trening „Finisher” (zamykanie wybranych zakończeń 2-170, gra jak Snajper, 1-6 graczy) jako seria PR-ów Z1-Z6.
+# Źródło: CLAUDE.md, design/plan-finisher.md (decyzje autora 2026-12-17).
+# Opis pól: ~/.claude/skills/rollout/docs/manifest.html
+# Ten plik jest w repo; ~/.rollouts/autoscore-finisher/manifest.yaml to dowiązanie do niego.
+# Stan rolloutu (ledger, logi, inbox, briefy) zostaje w ~/.rollouts/autoscore-finisher/.
+#
+# Nagrania głosu do Z5 generuje Claude w głównej sesji po scaleniu Z5 (klucz ElevenLabs nie jest dla agentów).
+rollout: autoscore-finisher
+model: opus
+claudeBin: ~/.nvm/versions/node/v24.22.2/bin/claude
+
+repo:
+  path: ~/Documents/00_Nauka/AutoScoreDart
+  github: krzylesniewski/AutoDartScore
+  # Gałąź integracyjna Finishera: do main wchodzi PR-em po decyzji autora.
+  base: feat/finisher
+  public: true
+  pathPrepend: [~/.nvm/versions/node/v24.22.2/bin]
+  install: pnpm install --frozen-lockfile
+  requiredChecks: ['test', 'typecheck', 'lint', 'build', 'smoke', 'e2e'] # joby z .github/workflows/ci.yml
+  maintainers: [KrzysztofLesniewski]
+  merge: { method: squash, admin: false }
+  # Plan, decyzje, zestaw testowy, źródła wyglądu i nagrania lektorów trzyma człowiek; agenci ich nie zmieniają.
+  forbid:
+    - auto-score-dart-pomysly.md
+    - CLAUDE.md
+    - 'rollout/**'
+    - 'fixtures/**'
+    - design/plan-snajper.md
+    - design/plan-finisher.md
+    - feedback-graczy.md
+    - 'design/scena/**'
+    - 'design/mockups/**'
+    - 'packages/web/public/audio/**'
+  alwaysInScope:
+    - pnpm-lock.yaml
+  denylist: [/Users/]
+  verify:
+    common:
+      - pnpm install --frozen-lockfile
+      - pnpm test
+      - pnpm typecheck
+      - pnpm lint
+
+briefing:
+  sources:
+    - title: CLAUDE.md (zasady, stack, typy gier, front, konwencje; wiążące)
+      path: ~/Documents/00_Nauka/AutoScoreDart-finisher/CLAUDE.md
+      kind: markdown
+    - title: Finisher, zasady gry, ekrany i plan PR-ów Z1-Z6 (wiążący)
+      path: ~/Documents/00_Nauka/AutoScoreDart-finisher/design/plan-finisher.md
+      kind: markdown
+    - title: Snajper, plan gry wzorcowej (tło; pierwszeństwo mają plan Finishera i kod na gałęzi)
+      path: ~/Documents/00_Nauka/AutoScoreDart-finisher/design/plan-snajper.md
+      kind: markdown
+    # Tylko dla PR-ów z briefTags: [web].
+    - title: RWD ekranów, wspólne zasady układu (wiążące dla zmian we froncie)
+      path: ~/Documents/00_Nauka/AutoScoreDart-finisher/design/rwd.md
+      kind: markdown
+      tag: web
+    - title: Design system „Scena”, zasady użycia tokenów i komponentów (wiążące dla wyglądu)
+      path: ~/Documents/00_Nauka/AutoScoreDart-finisher/design/scena/README.md
+      kind: markdown
+      tag: web
+
+policy:
+  concurrency: 3
+  # Jak w etapach 3-5 i przy telefonie: auto do gałęzi integracyjnej, do main tylko PR-em autora.
+  merge: auto
+  # Agent odpowiada na pytania z briefu tylko tym, co rozstrzyga plan; reszta trafia do autora.
+  delegate: {}
+
+# Małe kroki: plik spoza zakresu PR-a wraca do implementera przed weryfikacją.
+gates:
+  preVerify:
+    scope: true
+
+prs:
+  - id: Z1
+    branch: feat/finisher-engine
+    title: 'feat(engine): Finisher practice, attempts per chosen checkout, and up to 6 players in Snajper'
+    brief: briefs/Z1.md
+    priority: 90
+    effort: { brief: high, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/engine/**', 'packages/schema/**', 'packages/server/src/**', 'packages/web/src/**', 'packages/audio/src/**', 'e2e/**', 'README.md', 'packages/*/README.md']
+
+  - id: Z2
+    branch: feat/finisher-server
+    title: 'feat(server): Finisher games, attempts and skips in the log, snapshot and history'
+    brief: briefs/Z2.md
+    deps: [Z1]
+    priority: 85
+    effort: { brief: high, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/server/**', 'packages/schema/**', 'packages/web/src/test/**', 'packages/web/src/**/*.test.ts', 'packages/web/src/**/*.test.tsx', 'README.md', 'packages/*/README.md']
+
+  - id: Z3
+    branch: feat/finisher-wizard
+    title: 'feat(web): Finisher in the new game wizard with the checkout picker and 6 players'
+    brief: briefs/Z3.md
+    deps: [Z2]
+    priority: 80
+    effort: { brief: high, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/web/**', 'e2e/**', 'README.md', 'packages/*/README.md']
+    briefTags: [web]
+
+  - id: Z4
+    branch: feat/finisher-game-screen
+    title: 'feat(web): Finisher game screen, end table and the layout for 6 players'
+    brief: briefs/Z4.md
+    deps: [Z2]
+    priority: 80
+    effort: { brief: high, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/web/**', 'e2e/**', 'README.md', 'packages/*/README.md']
+    briefTags: [web]
+
+  - id: Z5
+    branch: feat/finisher-voice
+    title: 'feat(audio): Finisher announcements, required score, failed attempt, checkout with attempts'
+    brief: briefs/Z5.md
+    deps: [Z4]
+    priority: 70
+    effort: { brief: high, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/audio/**', 'packages/web/src/**', 'spikes/voice/lines.mjs', 'spikes/voice/generate.mjs', 'README.md', 'packages/*/README.md']
+    briefTags: [web]
+
+  - id: Z6
+    branch: docs/finisher-readme-e2e
+    title: 'docs: Finisher in the README and a full end-to-end run'
+    brief: briefs/Z6.md
+    deps: [Z3, Z4, Z5]
+    priority: 40
+    effort: { brief: medium, implement: medium, verify: high }
+    changeset: none
+    scope: ['e2e/**', 'packages/web/**', 'README.md', 'packages/*/README.md']
+    briefTags: [web]
