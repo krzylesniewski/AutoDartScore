@@ -1,5 +1,6 @@
 import { BULL_SEGMENT, MAX_SNIPER_TARGETS, MIN_SNIPER_TARGETS, type SniperTarget } from '@autoscore/schema';
 import { moveItem } from './move-item';
+import { drawCount, drawTargets, removeTarget } from './target-list';
 
 const SEGMENTS = Array.from({ length: 20 }, (_, index) => index + 1);
 
@@ -23,32 +24,17 @@ export function addSniperTarget(targets: readonly SniperTarget[], target: Sniper
 }
 
 export function removeSniperTarget(targets: readonly SniperTarget[], index: number): readonly SniperTarget[] {
-  if (!Number.isInteger(index) || index < 0 || index >= targets.length) {
-    return targets;
-  }
-  return targets.filter((_, position) => position !== index);
+  return removeTarget(targets, index);
 }
 
 export function moveSniperTarget(targets: readonly SniperTarget[], index: number, offset: -1 | 1): readonly SniperTarget[] {
   return moveItem(targets, index, offset);
 }
 
-// Losowanie z pustej listy daje 4 pola, inaczej zachowuje liczbę wybranych, ale nie mniej niż minimum gry.
 export function sniperDrawCount(selected: number): number {
-  return selected === 0 ? 4 : Math.max(MIN_SNIPER_TARGETS, selected);
+  return drawCount(selected, MIN_SNIPER_TARGETS);
 }
 
-// Częściowy Fisher-Yates na kopii puli: count różnych pól w losowej kolejności.
-export function drawSniperTargets(count: number, random: () => number = Math.random): SniperTarget[] {
-  const pool = [...SNIPER_TARGET_POOL];
-  const drawn = Math.min(count, pool.length);
-  for (let index = 0; index < drawn; index += 1) {
-    const remaining = pool.length - index;
-    // random() bliskie 1 po zaokrągleniu mogłoby wyjść poza zakres.
-    const pick = index + Math.min(remaining - 1, Math.floor(random() * remaining));
-    const current = pool[index] as SniperTarget;
-    pool[index] = pool[pick] as SniperTarget;
-    pool[pick] = current;
-  }
-  return pool.slice(0, drawn);
+export function drawSniperTargets(count: number, random?: () => number): SniperTarget[] {
+  return drawTargets(SNIPER_TARGET_POOL, count, random);
 }

@@ -1,6 +1,6 @@
 import { sniperTargetLabel, type Player } from '@autoscore/schema';
 import { useEffect, useId, useRef } from 'react';
-import type { GameSetup } from '../game/game-setup';
+import { isTargetPractice, type GameSetup } from '../game/game-setup';
 import { avatarRingClasses } from '../game/avatar-ring';
 import { pl } from '../i18n/pl';
 import { Avatar } from './Avatar';
@@ -9,7 +9,7 @@ import { CornerRings } from './CornerRings';
 export interface GameSetupSummaryProps {
   setup: GameSetup;
   players: readonly Player[]; // w kolejności gry
-  // Tylko Snajper pokazuje strzałki kolejności.
+  // Tylko Snajper i Finisher pokazują strzałki kolejności.
   onPlayerMove?(playerId: string, offset: -1 | 1): void;
 }
 
@@ -32,6 +32,14 @@ function rows(setup: GameSetup): readonly [string, string][] {
       [pl.summaryRules, pl.rulesSniper],
     ];
   }
+  if (setup.type === 'practice' && setup.practiceMode === 'finisher') {
+    return [
+      [pl.summaryType, pl.typePractice],
+      [pl.summaryMode, pl.finisher],
+      [pl.finisherTargets, setup.finisherTargets.length > 0 ? setup.finisherTargets.join(' · ') : pl.noFinisherTargets],
+      [pl.summaryRules, pl.rulesFinisher],
+    ];
+  }
   if (setup.type === 'practice') {
     return [
       [pl.summaryType, pl.typePractice],
@@ -48,10 +56,9 @@ function rows(setup: GameSetup): readonly [string, string][] {
   ];
 }
 
-// Widok stanu formularza. Nic tu nie trafia do serwera, a kolejność graczy Snajpera zmienia rodzic przez onPlayerMove.
+// Widok stanu formularza. Nic tu nie trafia do serwera, a kolejność graczy Snajpera i Finishera zmienia rodzic przez onPlayerMove.
 export function GameSetupSummary({ setup, players, onPlayerMove }: GameSetupSummaryProps) {
   const [first, second] = players;
-  const sniper = setup.type === 'practice' && setup.practiceMode === 'sniper';
   return (
     <section aria-labelledby="setup-summary" className="sc-panel px-4.5 py-4 sm:px-5.5 sm:py-5">
       <CornerRings className="-top-22.5 -right-20 size-65" />
@@ -59,7 +66,7 @@ export function GameSetupSummary({ setup, players, onPlayerMove }: GameSetupSumm
         {pl.setupSummary}
       </h2>
       {players.length === 0 && <p className="relative text-xl text-(--color-text-muted)">{pl.noPlayersSelected}</p>}
-      {sniper ? (
+      {isTargetPractice(setup) ? (
         players.length > 0 && <ThrowOrder players={players} onMove={onPlayerMove} />
       ) : players.length === 2 && first && second ? (
         <div className="relative flex items-center justify-between gap-3">
@@ -146,7 +153,7 @@ function ThrowOrder({ players, onMove }: ThrowOrderProps) {
   return (
     <div className="relative flex flex-col gap-2">
       <h3 id={headingId} className={label}>
-        {pl.sniperSetupThrowOrder}
+        {pl.targetPracticeThrowOrder}
       </h3>
       <ol aria-labelledby={headingId} className="flex flex-col gap-1">
         {players.map((player, index) => (

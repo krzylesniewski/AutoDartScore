@@ -36,15 +36,24 @@ Po lewej formularz nowej gry:
 - Najpierw typ: „Mecz 1v1”, „Zabawa”, „Trening” albo „Turniej”.
 - Potem gracze, od ostatnio aktywnego, z przyciskiem „+ Nowy gracz”. Nowy gracz ma imię, avatar emoji i jeden z 16 kolorów. Bez wyboru kolor jest dobrany automatycznie.
 - Emoji wybiera się z siatki 3 grup po 10: „Film i gry”, „Sport”, „Postaci”. Można też wpisać jedno własne w polu „Inne emoji”, a „Bez emoji” zostawia inicjał.
-- Opcje zależne od typu: punkty startowe, liczba legów albo tryb treningu (Free run, Solo 501, Końcówki, Snajper). Przy „Końcówkach” dochodzi przedział „2-50” albo „51-100” (domyślnie 2-50).
-- Trening poza Snajperem ma jednego gracza, więc wybór innego gracza zastępuje poprzedniego. Snajper przyjmuje od 1 do 4 graczy, a kolejność rzucania w każdym polu to kolejność wyboru, nie kolejność na liście. Gracz dodany przez „+ Nowy gracz” jest od razu wybrany.
+- Opcje zależne od typu: punkty startowe, liczba legów albo tryb treningu (Free run, Solo 501, Końcówki, Snajper, Finisher). Przy „Końcówkach” dochodzi przedział „2-50” albo „51-100” (domyślnie 2-50).
+- Trening poza Snajperem i Finisherem ma jednego gracza, więc wybór innego gracza zastępuje poprzedniego. Snajper i Finisher przyjmują od 1 do 6 graczy. Kolejność rzucania to kolejność wyboru, a zmieniają ją strzałki w liście „Kolejność rzucania” w podsumowaniu. Gracz dodany przez „+ Nowy gracz” jest od razu wybrany.
 - Snajper ma kartę „Pola do trafienia” z licznikiem „N z 6”:
   - 6 miejsc na pola w kolejności gry. Każde wybrane pole ma przycisk usuwania („Usuń pole D20”), a puste miejsce jest przerywaną ramką,
   - przełącznik mnożnika S/D/T, od lg z pełnymi nazwami „Single”, „Double” i „Treble”. Mnożnik zostaje po dodaniu pola,
   - siatkę z 1-20 w wybranym mnożniku oraz „25” i „Bull”, które od mnożnika nie zależą. Pole już wybrane i cała siatka przy 6 polach są nieaktywne,
   - „Losuj”, który zastępuje listę losowymi polami: tyle, ile jest wybranych (co najmniej 2), a przy pustej liście 4,
   - „Wyczyść”, który czyści listę.
+- Finisher ma kartę „Zakończenia” z licznikiem „N z 6”:
+  - 6 miejsc na zakończenia w kolejności gry. Każde wybrane zakończenie ma przycisk usuwania („Usuń zakończenie 121”) i strzałki zmiany kolejności,
+  - pole „Zakończenie (2–170)” z przyciskiem „Dodaj”. Enter w polu działa jak „Dodaj” i nie startuje gry. Po dodaniu pole jest puste i ma fokus. Przy 6 zakończeniach pole i „Dodaj” są nieaktywne, a fokus po dodaniu szóstego przechodzi na nagłówek karty,
+  - komunikat przy polu, gdy liczba jest spoza 2–170, nie da się jej zamknąć trzema rzutkami (na przykład 159) albo jest już na liście. Znika przy pisaniu i przy zmianie listy,
+  - „Zakres losowania”: „2–50”, „51–100”, „101–170” albo „Wszystkie” (domyślnie). Zmiana zakresu nie zmienia listy,
+  - „Losuj” i „Wyczyść” jak w Snajperze. „Losuj” bierze tylko zakończenia z zakresu, które da się zamknąć trzema rzutkami.
+- Snajper i Finisher pamiętają swoje listy przy zmianie trybu i typu gry.
 - W Snajperze podsumowanie po prawej ma wiersze „Pola” (wybrane pola po kolei albo „Nie wybrano pól”) i „Zasady”. Linia w pasku ze „Start gry” (od sm) mówi „Wybierz jeszcze 2 pola” albo „Wybierz jeszcze 1 pole”, dopóki nie ma 2 pól, a potem na przykład „4 pola · 3 graczy · bez limitu rzutek · pole można pominąć (✗)”. „Start gry” działa od 2 pól i co najmniej jednego gracza.
+- W Finisherze podsumowanie ma wiersze „Zakończenia” (na przykład „121 · 40 · 87” albo „Nie wybrano zakończeń”) i „Zasady”. Linia w pasku mówi „Wybierz jeszcze 2 zakończenia” albo „Wybierz jeszcze 1 zakończenie”, a od 2 zakończeń na przykład „4 zakończenia · 3 graczy · bez limitu podejść · zakończenie można pominąć (✗)”. „Start gry” działa od 2 zakończeń i co najmniej jednego gracza.
+- Od lg kolumna z podsumowaniem i „Gry do dokończenia” w Snajperze i Finisherze się przewija. Podsumowanie z 6 graczami jest wtedy całe, a lista gier ma co najmniej 200 px wysokości.
 - Turniej ma własny wybór graczy, osobny od pozostałych typów, więc przełączanie kafli go nie zmienia. „Mecz 1v1”, „Zabawa” i „Trening” dzielą jeden wybór, a zmiana typu przycina go do limitu nowego typu.
 
 „Turniej” ma własne pola:

@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { abandonMatchByApi, createFinisherByApi, createPlayerByApi, finisherAttemptByApi, getMatchByApi, loginByApi } from './helpers/api';
-import { boxOf, expectInViewport, expectNoHorizontalScroll, expectNoVerticalScroll } from './helpers/layout';
+import { addPlayer } from './helpers/game';
+import { boxOf, expectInViewport, expectNoHorizontalScroll, expectNoOverlap, expectNoVerticalScroll, type Box } from './helpers/layout';
 import { uniqueName, useToken } from './helpers/session';
 
 const VIEWPORTS = [
@@ -10,9 +11,16 @@ const VIEWPORTS = [
   { width: 1920, height: 1080 },
 ] as const;
 
-// Od lg (1024 px) ekran gry ma dwie kolumny i nie przewija się w pionie.
+// Formularz ma przy 1024 px najwęższą prawą kolumnę.
+const WIZARD_VIEWPORTS = [...VIEWPORTS, { width: 1024, height: 768 }] as const;
+
+// Najwęższe okno, w którym przełącznik trybu mógłby stanąć w jednym rzędzie (próg sm).
+const SM_VIEWPORT = { width: 640, height: 900 } as const;
+
+// Od lg (1024 px) ekran gry ma dwie kolumny i nie przewija się w pionie, a formularz ma osobną kolumnę z podsumowaniem.
 const LG = 1024;
 const MIN_TOUCH = 44;
+const MIN_UNFINISHED_HEIGHT = 200;
 const SIX_NAMES = ['Ala', 'Bartek', 'Celina', 'Damian', 'Ewa', 'Filip'];
 // Trasy na trzy rzutki z treblami są najszersze. Pierwsze jest 170, czyli „T20 T20 Bull”.
 const SIX_TARGETS = [170, 121, 167, 160, 100, 87];
@@ -33,6 +41,76 @@ async function expectThrower(page: Page, target: string, name: string): Promise<
 
 function resultRow(page: Page, name: string): Locator {
   return page.getByRole('table', { name: 'Wyniki gry' }).getByRole('row').filter({ hasText: name });
+}
+
+function checkoutCard(page: Page): Locator {
+  return page.getByRole('region', { name: 'Zakończenia', exact: true });
+}
+
+function checkoutField(page: Page): Locator {
+  return checkoutCard(page).getByRole('textbox', { name: 'Zakończenie (2–170)' });
+}
+
+function startBar(page: Page): Locator {
+  return page.getByRole('region', { name: 'Rozpoczęcie gry' });
+}
+
+async function openPractice(page: Page, mode: 'Finisher' | 'Snajper'): Promise<void> {
+  await page.goto('/#/');
+  await page.getByRole('button', { name: /^Trening/ }).click();
+  const button = page.getByRole('button', { name: mode, exact: true });
+  await button.click();
+  await expect(button).toHaveAttribute('aria-pressed', 'true');
+}
+
+// Pudełko elementu bez obramowania i dopełnienia.
+async function contentBoxOf(element: Locator): Promise<Box> {
+  return element.evaluate((node) => {
+    const rect = node.getBoundingClientRect();
+    const style = getComputedStyle(node);
+    const left = parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+    const right = parseFloat(style.borderRightWidth) + parseFloat(style.paddingRight);
+    const top = parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop);
+    const bottom = parseFloat(style.borderBottomWidth) + parseFloat(style.paddingBottom);
+    return { x: rect.x + left, y: rect.y + top, width: rect.width - left - right, height: rect.height - top - bottom };
+  });
+}
+
+function expectInside(inner: Box, outer: Box, what: string): void {
+  const where = `${what}: box ${JSON.stringify(inner)} in ${JSON.stringify(outer)}`;
+  // Ułamki pikseli z zaokrągleń układu nie są wystawaniem.
+  const tolerance = 0.5;
+  expect(inner.x, where).toBeGreaterThanOrEqual(outer.x - tolerance);
+  expect(inner.y, where).toBeGreaterThanOrEqual(outer.y - tolerance);
+  expect(inner.x + inner.width, where).toBeLessThanOrEqual(outer.x + outer.width + tolerance);
+  expect(inner.y + inner.height, where).toBeLessThanOrEqual(outer.y + outer.height + tolerance);
+}
+
+// Fieldset nie kurczy się poniżej treści, więc przy za szerokim przełączniku jego scrollWidth równa się clientWidth.
+async function expectModesInsidePanel(page: Page, where: string): Promise<void> {
+  const group = page.getByRole('group', { name: 'Tryb treningu' });
+  const panel = await contentBoxOf(group.locator('xpath=..'));
+  const modes = await group.getByRole('button').all();
+  expect(modes).toHaveLength(5);
+  for (const mode of modes) {
+    expectInside(await boxOf(mode), panel, `${(await mode.textContent()) ?? ''} at ${where}`);
+  }
+}
+
+async function expectFinisherCard(page: Page, where: string): Promise<void> {
+  const card = checkoutCard(page);
+  const content = await contentBoxOf(card);
+  const ranges = await card.getByRole('group', { name: 'Zakres losowania' }).getByRole('button').all();
+  expect(ranges).toHaveLength(4);
+  for (const range of ranges) {
+    expectInside(await boxOf(range), content, `${(await range.textContent()) ?? ''} at ${where}`);
+  }
+  const arrows = await card.getByRole('button', { name: /^Przesuń .+ w (lewo|prawo)$/ }).all();
+  expect(arrows).toHaveLength(12);
+  const buttons = ['Dodaj', 'Losuj', 'Wyczyść'].map((name) => card.getByRole('button', { name, exact: true }));
+  for (const control of [checkoutField(page), ...buttons, ...ranges, ...arrows]) {
+    expect((await boxOf(control)).height, `${control.toString()} at ${where}`).toBeGreaterThanOrEqual(MIN_TOUCH);
+  }
 }
 
 test('plays a Finisher game with failed attempts, a success, a skip, Cofnij and Jeszcze raz', async ({ page, context, request }) => {
@@ -252,3 +330,126 @@ test('keeps the Finisher edit mode in the viewport with 6 players and 6 checkout
     }
   }
 });
+
+test('starts a Finisher game from the wizard with both orders set by arrows', async ({ page, context, request }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const token = await loginByApi(request);
+  await useToken(context, token);
+  const [a, b] = [uniqueName('A'), uniqueName('B')] as const;
+
+  await openPractice(page, 'Finisher');
+  await addPlayer(page, b);
+  await addPlayer(page, a);
+  const order = page.getByRole('region', { name: 'Podsumowanie' }).getByRole('list', { name: 'Kolejność rzucania' });
+  await order.getByRole('button', { name: `Przesuń w górę: ${a}`, exact: true }).click();
+  await expect(order.getByRole('listitem')).toContainText([a, b]);
+
+  const card = checkoutCard(page);
+  const field = checkoutField(page);
+  const add = card.getByRole('button', { name: 'Dodaj', exact: true });
+  const placed = card.getByRole('list').getByRole('button', { name: /^Usuń zakończenie / });
+  const placedNames = () => placed.evaluateAll((removes) => removes.map((remove) => remove.getAttribute('aria-label')));
+
+  await field.fill('121');
+  await field.press('Enter');
+  await expect(card).toContainText('1 z 6');
+  await expect(page).toHaveURL(/\/#\/$/);
+  await expect(field).toHaveValue('');
+  await expect(field).toBeFocused();
+
+  await field.fill('40');
+  await add.click();
+  await expect(card).toContainText('2 z 6');
+  await expect(field).toHaveValue('');
+  await expect(field).toBeFocused();
+
+  await field.fill('159');
+  await field.press('Enter');
+  await expect(card.getByRole('alert')).toHaveText('159 nie da się zamknąć trzema rzutkami.');
+  await expect(card).toContainText('2 z 6');
+
+  // Przy dwóch zakończeniach „Start gry” już działa, a Enter w polu dalej tylko dodaje.
+  await field.fill('87');
+  await expect(card.getByRole('alert')).toHaveCount(0);
+  await field.press('Enter');
+  await expect(card).toContainText('3 z 6');
+  await expect(page).toHaveURL(/\/#\/$/);
+  await card.getByRole('button', { name: 'Przesuń 87 w lewo', exact: true }).click();
+  await expect.poll(placedNames).toEqual(['Usuń zakończenie 121', 'Usuń zakończenie 87', 'Usuń zakończenie 40']);
+
+  await page.getByRole('button', { name: 'Start gry' }).click();
+  await expect(page).toHaveURL(/#\/matches\/[^/]+$/);
+  const id = new URL(page.url()).hash.replace('#/matches/', '');
+  const created = await getMatchByApi(request, token, id);
+  try {
+    expect(created.practiceMode).toBe('finisher');
+    expect(created.players.map((player) => player.name)).toEqual([a, b]);
+    expect(created.finisher?.targets).toEqual([121, 87, 40]);
+  } finally {
+    // Trwająca gra nie zostaje we wspólnej bazie dla następnych specy.
+    const [first] = created.players;
+    if (first) {
+      await abandonMatchByApi(request, token, id, first.id);
+    }
+  }
+});
+
+for (const mode of ['Finisher', 'Snajper'] as const) {
+  test(`keeps the ${mode} wizard in its panels with 6 players and 6 targets`, async ({ page, context, request }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const token = await loginByApi(request);
+    await useToken(context, token);
+    const players = await Promise.all(SIX_NAMES.map((name) => createPlayerByApi(request, token, uniqueName(name))));
+
+    await openPractice(page, mode);
+    for (const player of players) {
+      const tile = page.getByRole('button', { name: player.name, exact: true });
+      await tile.click();
+      await expect(tile).toHaveAttribute('aria-pressed', 'true');
+    }
+    if (mode === 'Finisher') {
+      for (const score of SIX_TARGETS) {
+        await checkoutField(page).fill(String(score));
+        await checkoutField(page).press('Enter');
+      }
+      await expect(checkoutCard(page)).toContainText('6 z 6');
+      await expect(checkoutCard(page).getByRole('heading', { name: 'Zakończenia' })).toBeFocused();
+    } else {
+      const card = page.getByRole('region', { name: 'Pola do trafienia' });
+      for (const field of ['S1', 'S2', 'S3', 'S4', '25', 'Bull']) {
+        await card.getByRole('button', { name: field, exact: true }).click();
+      }
+      await expect(card).toContainText('6 z 6');
+    }
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
+
+    const start = page.getByRole('button', { name: 'Start gry' });
+    await expect(start).toBeEnabled();
+    for (const viewport of WIZARD_VIEWPORTS) {
+      await page.setViewportSize(viewport);
+      const where = `${viewport.width}×${viewport.height}`;
+      await expectNoHorizontalScroll(page);
+      await expectInViewport(await boxOf(start), page);
+
+      const count = await boxOf(startBar(page).getByText('6 graczy', { exact: true }));
+      expectInside(count, await contentBoxOf(startBar(page)), `„6 graczy” at ${where}`);
+      expectNoOverlap(count, await boxOf(start));
+
+      await expectModesInsidePanel(page, where);
+      if (mode === 'Finisher') {
+        await expectFinisherCard(page, where);
+      }
+      if (viewport.width >= LG) {
+        const clipped = await page.getByRole('region', { name: 'Podsumowanie' }).evaluate((node) => node.scrollHeight - node.clientHeight);
+        expect(clipped, `clipped summary at ${where}`).toBeLessThanOrEqual(1);
+        const unfinished = await boxOf(page.getByRole('region', { name: /^Gry do dokończenia/ }));
+        expect(unfinished.height, `unfinished games at ${where}`).toBeGreaterThanOrEqual(MIN_UNFINISHED_HEIGHT);
+      }
+    }
+
+    await page.setViewportSize(SM_VIEWPORT);
+    await expectModesInsidePanel(page, `${SM_VIEWPORT.width}×${SM_VIEWPORT.height}`);
+  });
+}

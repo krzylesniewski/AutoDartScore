@@ -225,7 +225,7 @@ describe('HomeScreen: new game form', () => {
       within(screen.getByRole('group', { name: 'Tryb treningu' }))
         .getAllByRole('button')
         .map((segment) => segment.textContent),
-    ).toEqual(['Free run', 'Solo 501', 'Końcówki', 'Snajper']);
+    ).toEqual(['Free run', 'Solo 501', 'Końcówki', 'Snajper', 'Finisher']);
   });
 
   it('shows the checkout range group only for Końcówki, with 2-50 preselected', async () => {
@@ -482,7 +482,7 @@ describe('HomeScreen: Snajper', () => {
 
   it('allows 1 to 6 players in pick order and explains the throwing order', async () => {
     await sniper();
-    expect(screen.getByText('Wybierz od 1 do 4 graczy.')).toBeTruthy();
+    expect(screen.getByText('Wybierz od 1 do 6 graczy.')).toBeTruthy();
     fireEvent.click(button('Celina'));
     expect(
       screen.getByText(
@@ -667,6 +667,160 @@ describe('HomeScreen: Snajper', () => {
     await vi.waitFor(() => expect(window.location.hash).toBe('#/matches/m_7'));
     const request = calls.find((call) => call.url === '/api/matches');
     expect(request?.body).toEqual({ type: 'practice', playerIds: ['p2'], practiceMode: 'solo_501' });
+  });
+});
+
+describe('HomeScreen: Finisher', () => {
+  async function finisher(): Promise<void> {
+    render(<HomeScreen />);
+    await chips();
+    fireEvent.click(button('Trening'));
+    fireEvent.click(button('Finisher'));
+  }
+
+  function field(): HTMLInputElement {
+    return screen.getByRole<HTMLInputElement>('textbox', { name: 'Zakończenie (2–170)' });
+  }
+
+  function addCheckouts(...scores: number[]): void {
+    for (const score of scores) {
+      fireEvent.change(field(), { target: { value: String(score) } });
+      fireEvent.click(button('Dodaj'));
+    }
+  }
+
+  it('shows the checkout card only in Finisher', async () => {
+    render(<HomeScreen />);
+    await chips();
+    fireEvent.click(button('Trening'));
+    for (const mode of ['Free run', 'Solo 501', 'Końcówki', 'Snajper']) {
+      fireEvent.click(button(mode));
+      expect(screen.queryByRole('region', { name: 'Zakończenia' })).toBeNull();
+    }
+    fireEvent.click(button('Finisher'));
+    expect(pressed('Finisher')).toBe('true');
+    expect(screen.getByRole('region', { name: 'Zakończenia' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Pola do trafienia' })).toBeNull();
+    fireEvent.click(button('Zabawa'));
+    expect(screen.queryByRole('region', { name: 'Zakończenia' })).toBeNull();
+  });
+
+  it('explains the player limit and the throwing order', async () => {
+    await finisher();
+    expect(screen.getByText('Wybierz od 1 do 6 graczy.')).toBeTruthy();
+    fireEvent.click(button('Celina'));
+    expect(
+      screen.getByText(
+        'Wybrano 1 z 6 graczy. Kolejność rzucania w każdym zakończeniu to kolejność na liście w podsumowaniu. Zmienisz ją strzałkami.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it.each(['Snajper', 'Finisher'])('picks 6 players in %s and disables the 7th tile', async (mode) => {
+    const extra = ['Filip', 'Gosia'].map((name, index) => ({
+      id: `p${index + 6}`,
+      name,
+      avatar: null,
+      color: index + 8,
+      guest: false,
+      archivedAt: null,
+      createdAt,
+    }));
+    respond = (call) => (call.url === '/api/players' && call.method === 'GET' ? Promise.resolve(json(200, [...players, ...extra])) : null);
+    render(<HomeScreen />);
+    await chips();
+    fireEvent.click(button('Trening'));
+    fireEvent.click(button(mode));
+    const six = ['Filip', 'Anna', 'Bartek', 'Celina', 'Darek', 'Ela'];
+    for (const name of six) {
+      fireEvent.click(button(name));
+    }
+    expect(throwOrder()).toEqual(six);
+    expect(button('Gosia').disabled).toBe(true);
+    expect(within(startBar()).getByText('6 graczy')).toBeTruthy();
+  });
+
+  it('enables Start only with a player and 2 checkouts', async () => {
+    await finisher();
+    addCheckouts(121, 40);
+    expect(button('Start gry').disabled).toBe(true);
+    fireEvent.click(button('Anna'));
+    expect(button('Start gry').disabled).toBe(false);
+    fireEvent.click(button('Usuń zakończenie 40'));
+    expect(button('Start gry').disabled).toBe(true);
+  });
+
+  it('shows the checkouts and the players in the start bar line', async () => {
+    await finisher();
+    expect(within(startBar()).getByText('Wybierz jeszcze 2 zakończenia')).toBeTruthy();
+    addCheckouts(121);
+    expect(within(startBar()).getByText('Wybierz jeszcze 1 zakończenie')).toBeTruthy();
+    addCheckouts(40, 87, 32);
+    for (const name of ['Anna', 'Bartek', 'Celina']) {
+      fireEvent.click(button(name));
+    }
+    expect(within(startBar()).getByText('4 zakończenia · 3 graczy · bez limitu podejść · zakończenie można pominąć (✗)')).toBeTruthy();
+  });
+
+  it('summarises the mode, the checkouts and the rules', async () => {
+    await finisher();
+    const rules = ['Zasady', 'Do zamknięcia (double-out), bez limitu podejść, zakończenie można pominąć (✗)'];
+    expect(summaryRows()).toEqual([['Typ', 'Trening'], ['Tryb', 'Finisher'], ['Zakończenia', 'Nie wybrano zakończeń'], rules]);
+    addCheckouts(121, 40, 87);
+    fireEvent.click(button('Bartek'));
+    fireEvent.click(button('Anna'));
+    expect(summaryRows()).toEqual([['Typ', 'Trening'], ['Tryb', 'Finisher'], ['Zakończenia', '121 · 40 · 87'], rules]);
+    expect(summary().textContent).not.toContain('vs');
+    expect(throwOrder()).toEqual(['Bartek', 'Anna']);
+  });
+
+  it('posts no game when the checkout field is submitted', async () => {
+    await finisher();
+    fireEvent.click(button('Anna'));
+    addCheckouts(121, 40);
+    fireEvent.change(field(), { target: { value: '87' } });
+    const form = field().form;
+    expect(form && fireEvent.submit(form)).toBe(false);
+    expect(summaryRows()[2]).toEqual(['Zakończenia', '121 · 40 · 87']);
+    expect(button('Start gry').disabled).toBe(false);
+    expect(calls.filter((call) => call.method === 'POST')).toEqual([]);
+    expect(window.location.hash).toBe('#/');
+  });
+
+  it('posts players and checkouts in the order set with the arrows', async () => {
+    await finisher();
+    for (const name of ['Celina', 'Anna', 'Darek']) {
+      fireEvent.click(button(name));
+    }
+    fireEvent.click(button('Przesuń w górę: Darek'));
+    addCheckouts(121, 40, 87);
+    fireEvent.click(button('Przesuń 87 w lewo'));
+    fireEvent.click(button('Start gry'));
+
+    await vi.waitFor(() => expect(window.location.hash).toBe('#/matches/m_7'));
+    const request = calls.find((call) => call.url === '/api/matches');
+    expect(request?.method).toBe('POST');
+    expect(CreateMatchRequest.safeParse(request?.body).success).toBe(true);
+    expect(request?.body).toEqual({
+      type: 'practice',
+      playerIds: ['p3', 'p4', 'p1'],
+      practiceMode: 'finisher',
+      finisherTargets: [121, 87, 40],
+    });
+  });
+
+  it('keeps the Snajper fields and the checkouts when the mode changes', async () => {
+    await finisher();
+    addCheckouts(121, 40);
+    fireEvent.click(button('Snajper'));
+    fireEvent.click(button('S7'));
+    fireEvent.click(button('Bull'));
+    expect(summaryRows()[2]).toEqual(['Pola', 'S7 · Bull']);
+    fireEvent.click(button('Finisher'));
+    expect(summaryRows()[2]).toEqual(['Zakończenia', '121 · 40']);
+    fireEvent.click(button('Snajper'));
+    expect(summaryRows()[2]).toEqual(['Pola', 'S7 · Bull']);
+    expect(button('Usuń pole S7')).toBeTruthy();
   });
 });
 
