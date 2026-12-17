@@ -531,6 +531,72 @@ describe('createAnnouncer with Snajper', () => {
   });
 });
 
+describe('createAnnouncer with Finisher', () => {
+  const meta = (eventSeq: number) => ({ matchId: MATCH_ID, eventSeq });
+  const failed = (eventSeq: number): LiveMessage => ({
+    type: 'finisher_failed',
+    ...meta(eventSeq),
+    playerId: 'anna',
+    targetIndex: 0,
+    attempts: 1,
+  });
+  const closed = (eventSeq: number): LiveMessage => ({
+    type: 'finisher_closed',
+    ...meta(eventSeq),
+    playerId: 'anna',
+    targetIndex: 0,
+    attempts: 3,
+  });
+  const skipped = (eventSeq: number): LiveMessage => ({
+    type: 'finisher_skipped',
+    ...meta(eventSeq),
+    playerId: 'anna',
+    targetIndex: 0,
+    attempts: 1,
+  });
+  const started = (eventSeq: number): LiveMessage => ({ type: 'finisher_target_started', ...meta(eventSeq), targetIndex: 1, target: 40 });
+  const finished = (eventSeq: number): LiveMessage => ({
+    type: 'finisher_finished',
+    ...meta(eventSeq),
+    ranking: [{ playerId: 'anna', place: 1, targetsClosed: 2, attempts: 5 }],
+  });
+  const SPOKEN_FAILED = 'speak:events/finisher_failed_1.mp3|Nie tym razem';
+  let effects: FakeEffectPlayer;
+
+  beforeEach(() => {
+    effects = new FakeEffectPlayer(EFFECT_MS);
+    announcer = createAnnouncer(speaker, effects, firstVariant);
+  });
+
+  it('speaks a success that ends the checkout once, with the three parts in order', () => {
+    send([closed(5), started(5), stateUpdated(5)]);
+    expect(speaker.calls).toEqual([
+      'cancel',
+      'speak:events/finisher_closed.mp3|Zamknięte + scores/3.mp3|trzy + required/40.mp3|Wymagane czterdzieści',
+    ]);
+  });
+
+  it('speaks nothing new on an undo batch after a spoken failed attempt', () => {
+    send([failed(5), stateUpdated(5)]);
+    send([stateUpdated(6)]);
+    expect(speaker.calls).toEqual(['cancel', SPOKEN_FAILED]);
+  });
+
+  it('speaks nothing for a skip alone', () => {
+    send([skipped(5), stateUpdated(5)]);
+    expect(speaker.calls).toEqual([]);
+  });
+
+  it('plays no effect for Finisher batches', () => {
+    send([failed(5), stateUpdated(5)]);
+    send([closed(6), started(6), stateUpdated(6)]);
+    send([skipped(7), stateUpdated(7)]);
+    send([closed(8), finished(8), stateUpdated(8)]);
+    expect(effects.calls.filter((call) => call.startsWith('play:'))).toEqual([]);
+    expect(speaker.calls.filter((call) => call.startsWith('speak:'))).toHaveLength(3);
+  });
+});
+
 describe('createAnnouncer with checkout practice', () => {
   const tripleMiss = (eventSeq: number): LiveMessage => ({ type: 'checkout_triple_miss', matchId: MATCH_ID, eventSeq, playerId: 'anna' });
   let effects: FakeEffectPlayer;

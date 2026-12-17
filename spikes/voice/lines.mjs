@@ -3,6 +3,7 @@
 // Liczby i teksty komunikatów bierzemy wprost z packages/audio (Node 24 sam zdejmuje typy z plików .ts),
 // więc nagrania mówią to samo co odczyt tekstowy w aplikacji.
 import { en } from '../../packages/audio/src/en.ts';
+import { FINISHER_CLOSED_CLIP, FINISHER_FAILED_CLIPS } from '../../packages/audio/src/finisher-speech.ts';
 import { pl } from '../../packages/audio/src/pl.ts';
 import { requiredClip, requiredScores, requiredText } from '../../packages/audio/src/required-speech.ts';
 import { allSniperTargets, sniperTargetClip, sniperTargetText } from '../../packages/audio/src/sniper-speech.ts';
@@ -136,6 +137,17 @@ export function requiredLinesFor(voice) {
   return requiredScores().map((score) => ({ file: requiredClip(score), text: `${requiredText(score, texts, spoken)}.` }));
 }
 
+// Finisher: dwa warianty nieudanego podejścia, grane na zmianę, i zamknięcie. Wymagany wynik, liczbę podejść i koniec gry
+// czytają klipy required/, scores/ i events/sniper_game_over.mp3.
+export function finisherLinesFor(voice) {
+  const { texts } = LANGUAGES[languageOf(voice)];
+  return [
+    { file: FINISHER_FAILED_CLIPS[0], text: `${texts.finisherFailed}.` },
+    { file: FINISHER_FAILED_CLIPS[1], text: `[sighs] ${texts.finisherFailed}...` },
+    { file: FINISHER_CLOSED_CLIP, text: `[excited] ${texts.finisherClosed}!` },
+  ];
+}
+
 // Humor po liczbie z pierwszej wersji spike'u. Aplikacja ich nie gra, więc nie wchodzą do zestawu all; tylko po polsku.
 const comments = {
   disappointed: [
@@ -159,8 +171,8 @@ export const commentLines = Object.entries(comments).flatMap(([name, lines]) =>
 const SAMPLE = ['scores/7.mp3', 'scores/26.mp3', 'scores/60.mp3', 'scores/100.mp3', 'scores/140.mp3', 'scores/180.mp3', 'events/bust_1.mp3'];
 
 // Zestawy klipów jednego głosu: all to wszystko, co gra aplikacja (172 sumy, 16 zdarzeń, 66 klipów Snajpera,
-// 2 klipy treningu checkoutów i 162 klipy wymaganego wyniku), sniper to tylko klipy Snajpera, checkouts tylko klipy treningu
-// checkoutów, a required tylko klipy wymaganego wyniku.
+// 2 klipy treningu checkoutów, 162 klipy wymaganego wyniku i 3 klipy Finishera), sniper to tylko klipy Snajpera, checkouts
+// tylko klipy treningu checkoutów, required tylko klipy wymaganego wyniku, a finisher tylko klipy Finishera.
 export function linesFor(voice, set) {
   const all = [
     ...scoresFor(voice),
@@ -168,6 +180,7 @@ export function linesFor(voice, set) {
     ...sniperLinesFor(voice),
     ...checkoutLinesFor(voice),
     ...requiredLinesFor(voice),
+    ...finisherLinesFor(voice),
   ];
   switch (set) {
     case 'all':
@@ -178,6 +191,8 @@ export function linesFor(voice, set) {
       return checkoutLinesFor(voice);
     case 'required':
       return requiredLinesFor(voice);
+    case 'finisher':
+      return finisherLinesFor(voice);
     case 'comments':
       return languageOf(voice) === 'pl' ? commentLines : [];
     default:

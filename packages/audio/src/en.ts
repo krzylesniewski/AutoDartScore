@@ -26,4 +26,6 @@ export const en = {
   sniperGameOver: 'Game over',
   checkoutTripleMiss: 'Triple miss',
   required: 'Required',
+  finisherFailed: 'Not this time',
+  finisherClosed: 'Checked out',
 } as const satisfies AnnouncerTexts;
