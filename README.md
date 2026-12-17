@@ -6,15 +6,16 @@ AUTO Score automatycznie liczy wynik w darcie. Trafienia wpisuje się ręcznie n
 
 Działa dziś:
 
-- Typy gier: mecz 1v1 (X01, best of 1, 3 lub 5), zabawa dla 2-4 graczy z rankingiem miejsc i trening. Trening ma cztery tryby:
+- Typy gier: mecz 1v1 (X01, best of 1, 3 lub 5), zabawa dla 2-4 graczy z rankingiem miejsc i trening. Trening ma pięć trybów:
   - Free run: swobodne rzucanie z licznikiem sesji, bez statystyk,
   - Solo 501: zejście z 501 do zera na zasadach X01,
   - „Końcówki”: losowe końcówki z przedziału 2-50 albo 51-100, z podpowiedzią trasy i przyciskami „Udało się”, „Nie udało się”, „Potrójne pudło” (skrót T, liczy się jak „Nie udało się”, a lektor mówi „Potrójne pudło!”) i „Nowa końcówka”. Po pudle końcówka zostaje do ponownej próby,
-  - „Snajper”: 1-4 graczy rzuca w 2-6 wybranych pól, w każde aż do trafienia. Pole można pominąć, a tabela pokazuje wtedy ✗. Wygrywa najmniejsza liczba rzutek, a równe wyniki dzielą miejsce (ex aequo). Snajper nie liczy się do statystyk. Zasady są w sekcji [Snajper w skrócie](#snajper-w-skrócie).
-- Formularz nowej gry na ekranie startowym: typ gry, gracze, dodawanie gracza (imię, avatar emoji, kolor, gość), punkty startowe, liczba legów, tryb treningu, przedział końcówek, a w Snajperze karta „Pola do trafienia”. Obok lista gier do dokończenia.
+  - „Snajper”: 1-6 graczy rzuca w 2-6 wybranych pól, w każde aż do trafienia. Pole można pominąć, a tabela pokazuje wtedy ✗. Wygrywa najmniejsza liczba rzutek, a równe wyniki dzielą miejsce (ex aequo). Snajper nie liczy się do statystyk. Zasady są w sekcji [Snajper w skrócie](#snajper-w-skrócie),
+  - „Finisher”: 1-6 graczy zamyka 2-6 wybranych wyników z przedziału 2-170, każdy aż do zamknięcia, w podejściach do 3 rzutek. Zakończenie można pominąć, a tabela pokazuje wtedy ✗. Wygrywa najmniejsza liczba podejść, a równe wyniki dzielą miejsce (ex aequo). Finisher nie liczy się do statystyk. Zasady są w sekcji [Finisher w skrócie](#finisher-w-skrócie).
+- Formularz nowej gry na ekranie startowym: typ gry, gracze, dodawanie gracza (imię, avatar emoji, kolor, gość), punkty startowe, liczba legów, tryb treningu, przedział końcówek, w Snajperze karta „Pola do trafienia”, a w Finisherze karta „Zakończenia”. Obok lista gier do dokończenia.
 - Ekran gry: pasek wyników z kolejką rzutów, trzy sloty rzutek, suma tury, karta zamknięcia, klawiatura (1-20, 25, Bull, Miss, „Reszta Miss”, S/D/T) ze skrótami klawiszowymi, „Cofnij”, panel lega z historią tur i przełączniki głosu i efektów. Rzutka do weryfikacji ma slot „do potwierdzenia” i okno niepewnej lotki z kandydatami, „Pudło lub odbita” i „Inne pole”, a „Do weryfikacji” w menu gry oznacza rzutkę ostatniej tury. Gdy rzutkę pierwsze rozstrzygnie inne urządzenie, na przykład telefon, okno znika, a ekran pokazuje „Lotka N: wybrano … na innym urządzeniu.”
 - Stan na żywo przez WebSocket, z ponownym połączeniem po zerwaniu.
-- Głosowy odczyt wyniku tury, komunikaty „Bust” i „Zwycięzca”, komunikaty osiągnięć i efekty dźwiękowe. W grach X01 lektor mówi po turze, ile potrzebuje następny gracz, na przykład „Wymagane dwadzieścia cztery”, gdy da się to zamknąć w jednej turze. W Snajperze lektor zapowiada kolejne pola, mówi „Pudło”, „Trafione” z liczbą rzutek i „Koniec gry”.
+- Głosowy odczyt wyniku tury, komunikaty „Bust” i „Zwycięzca”, komunikaty osiągnięć i efekty dźwiękowe. W grach X01 lektor mówi po turze, ile potrzebuje następny gracz, na przykład „Wymagane dwadzieścia cztery”, gdy da się to zamknąć w jednej turze. W Snajperze lektor zapowiada kolejne pola, mówi „Pudło”, „Trafione” z liczbą rzutek i „Koniec gry”. W Finisherze mówi „Nie tym razem”, „Zamknięte” z liczbą podejść, „Wymagane …” przed następnym zakończeniem i „Koniec gry”.
 - Statystyki: ranking graczy z kafelkami rekordów, karta gracza z profilem, wykres formy, bilans 1v1 (head-to-head) i widok „Overall” ze wszystkimi grami liczonymi do statystyk razem. Ranking i karta gracza mają filtr typu gier, a wszystkie te widoki filtr okresu.
 - Historia wszystkich gier z filtrem typu.
 - Porzucanie i wznawianie gry.
@@ -375,7 +376,7 @@ Serwer musi działać na `http://localhost:3000`. Identyfikatory z odpowiedzi ws
 
 ```
 packages/
-  engine/   silnik gry: czysta logika X01, zabawy, treningów (w tym Snajpera) i turniejów
+  engine/   silnik gry: czysta logika X01, zabawy, treningów (w tym Snajpera i Finishera) i turniejów
   schema/   kontrakt: schematy Zod i typy wspólne dla wszystkich pakietów
   server/   API REST i WebSocket, log zdarzeń w SQLite
   web/      front React (ekran startowy, ekran gry z klawiaturą, statystyki, historia, ustawienia, turnieje z widokiem TV i publicznym linkiem)
@@ -436,7 +437,7 @@ Pełne zasady są w [CLAUDE.md](CLAUDE.md).
 
 ## Snajper w skrócie
 
-- Snajper to czwarty tryb treningu: Trening › „Snajper”. W przeciwieństwie do pozostałych trybów treningu gra w niego od 1 do 4 graczy.
+- Snajper to czwarty tryb treningu: Trening › „Snajper”. Gra w niego od 1 do 6 graczy, tak jak w Finishera, a pozostałe tryby treningu są dla jednego gracza.
 - Gra ma od 2 do 6 pól, każde najwyżej raz: S, D albo T z 1-20, 25 (Outer Bull) i Bull. Kolejność startowa to kolejność pól na karcie, domyślnie kolejność wyboru. Strzałki ← i → na miejscu pola w formularzu przestawiają pola bez odznaczania. „Losuj” losuje tyle pól, ile jest wybranych (co najmniej 2), a przy pustej liście 4. „Wyczyść” czyści listę. „Start gry” działa od 2 pól.
 - Gra idzie pole po polu. Gracze zaczynają w kolejności z listy „Kolejność rzucania” w podsumowaniu formularza. Lista zaczyna się w kolejności wyboru, a strzałki ↑ i ↓ ją zmieniają. Gracz rzuca, aż trafi, a potem rzuca następny. Gdy wszyscy skończą, gra przechodzi do następnego pola. W trakcie gry `POST /matches/:id/sniper/order` zmienia kolejność graczy albo pól, ale tylko tego, co się jeszcze nie zaczęło. Nowa kolejność graczy obowiązuje do końca gry. Bez takiej zmiany gracze rzucają w każdym polu w tej samej kolejności.
 - Na ekranie gry „Zmień kolejność” pod tytułem włącza tryb zmiany kolejności. Gracze, którzy nie rzucali w bieżącym polu, dostają strzałki ↑ i ↓, a pola, w które nikt nie rzucał, ← i →. Każda strzałka od razu wysyła nową kolejność. W tym trybie „Pudło”, „Potrójne pudło” i „Trafione …” są wyłączone, a „Gotowe” kończy tryb.
@@ -455,6 +456,29 @@ Pełne zasady są w [CLAUDE.md](CLAUDE.md).
 - Ekran końca gry pokazuje „Snajper · koniec gry”, tytuł „X wygrywa” albo „X i Y ex aequo”, tabelę wyników z ramką przy najlepszym trafieniu w każdym polu, trzy kafelki („Najszybciej trafione pole”, „Najtrudniejsze pole”, „Razem rzutek”) i przyciski „Na start” oraz „Jeszcze raz: te same pola”. Gdy grę otwarto z innego ekranu niż startowy, zamiast „Na start” jest „Zamknij” i wraca na tamten ekran.
 
 Szczegóły ekranów są w [packages/web/README.md](packages/web/README.md). Endpointy Snajpera (`POST /matches/:id/sniper/darts`, `POST /matches/:id/sniper/skip`, `POST /matches/:id/sniper/order`, `POST /matches/:id/undo`) opisuje tabela API wyżej.
+
+## Finisher w skrócie
+
+- Finisher to piąty tryb treningu: Trening › „Finisher”. Gra w niego od 1 do 6 graczy. Zasady są takie jak w Snajperze, tylko celem jest zakończenie, a liczą się podejścia zamiast rzutek.
+- Gra ma od 2 do 6 różnych zakończeń, czyli wyników z przedziału 2-170. Wyników 159, 162, 163, 165, 166, 168 i 169 nie da się zamknąć trzema rzutkami, więc aplikacja ich nie przyjmuje. Zamknięcie to double-out.
+- Karta „Zakończenia” w formularzu ma pole „Zakończenie (2–170)”. Wpisany wynik dodaje „Dodaj” albo Enter, a Enter w tym polu nie zaczyna gry. Strzałki ← i → przestawiają zakończenia. „Zakres losowania” ma „2–50”, „51–100”, „101–170” i „Wszystkie” (domyślnie). „Losuj” losuje tyle zakończeń, ile jest wybranych (co najmniej 2), a przy pustej liście 4. „Wyczyść” czyści listę. „Start gry” działa od 2 zakończeń.
+- Gra idzie zakończenie po zakończeniu. Gracze rzucają w kolejności z listy „Kolejność rzucania” w podsumowaniu formularza. Gracz ma kolejne podejścia do 3 rzutek, każde od pełnego wyniku, aż zamknie zakończenie albo je pominie. Potem rzuca następny. Gdy wszyscy skończą, gra przechodzi do następnego zakończenia.
+- Po całym podejściu gracz wpisuje tylko „Nie udało się” albo „Udało się …”. Aplikacja nie zapisuje pól ani liczby rzutek, a „Potrójne pudło” tu nie istnieje. Karta bieżącego zakończenia zawsze pokazuje podpowiedzianą trasę.
+- Nie ma limitu podejść. „Pomiń zakończenie (✗)” po potwierdzeniu kończy bieżące zakończenie gracza bez zamknięcia. Tabela pokazuje wtedy ✗ z liczbą nieudanych podejść, na przykład „✗ (4)” po 4 nieudanych.
+- Wynik zakończenia to liczba podejść z udanym włącznie: zamknięcie w trzecim podejściu daje 3.
+- Ranking: najpierw gracze, którzy zamknęli wszystko, od najmniejszej sumy podejść. Za nimi gracze z co najmniej jednym ✗, od największej liczby zamkniętych zakończeń, potem od najmniejszej sumy podejść (nieudane podejścia do pominiętych zakończeń też się liczą). Równe wyniki dzielą miejsce, a następne miejsce przepada (1., 1., 3.).
+- Przykład remisu na 4 zakończeniach: A ma 2, 1, 2 i 1 podejście, czyli 6. B ma 3, 1, 1 i 1, też 6. C ma 1, ✗ po 2 podejściach, 1 i 1, czyli 5. A i B zajmują ex aequo 1. miejsce, a C jest 3., bo pominął zakończenie, choć ma najmniejszą sumę.
+- „Zmień kolejność” działa jak w Snajperze. Przesunąć można tylko graczy, którzy nie zaczęli bieżącego zakończenia, i zakończenia, których nikt nie zaczął. Nowa kolejność graczy obowiązuje do końca gry. W tym trybie „Nie udało się” i „Udało się …” są wyłączone, a „Gotowe” kończy tryb.
+- „Cofnij” cofa ostatni krok (podejście, pominięcie albo zmianę kolejności), także przez granicę gracza i zakończenia. Po końcu gry działa jeszcze przez `AUTOSCORE_MATCH_LOCK_MINUTES` (domyślnie 5 min).
+- Skróty na ekranie gry: Spacja to „Nie udało się”, Enter to „Udało się …”. Nie działają przy otwartym oknie ani w trybie „Zmień kolejność”.
+- Głos: lektor mówi „Nie tym razem” po nieudanym podejściu i „Zamknięte” z liczbą podejść po udanym („Zamknięte. Trzy”). Na początku każdego zakończenia poza pierwszym mówi „Wymagane …”, a na końcu gry „Koniec gry”. Gdy gra jest już w drugim albo dalszym zakończeniu, a zmiana kolejności podmienia bieżące, lektor zapowiada nowe. Pominięcie i „Cofnij” same są ciche.
+- Nagrania: głos `og` ma w Finisherze własne nagrania tylko do „Wymagane …”. Pozostałe komunikaty Finishera, razem z liczbą podejść, czyta przy nim syntezator mowy przeglądarki. Cztery głosy ElevenLabs mają nagrania Finishera, a gdy pliku brakuje, komunikat czyta syntezator.
+- Finisher nie przyjmuje pojedynczych trafień. Trafienie wysłane do gry dostaje 409 `throws_not_allowed` i jej nie zmienia. Sparowany telefon nigdy nie dostaje Finishera jako aktywnej gry, więc trafienie z jego tokenem kończy się 403 `camera_forbidden`.
+- W interfejsie nie ma przy Finisherze „Porzuć” ani „Zakończ trening”. Niedokończona gra czeka w „Gry do dokończenia”, aż ktoś ją dokończy.
+- Finisher nie liczy się do statystyk graczy, średnich ani % doubli (`countsToStats: false`). Jest w historii gier, a strona gry pokazuje tabelę wyników. Tryb kibica (`/spectator`) go nie pokazuje.
+- Ekran końca gry pokazuje „Finisher · koniec gry” i tytuł „X wygrywa” albo „X i Y ex aequo”, a przy jednym graczu imię z liczbą podejść. Pod nim jest tabela wyników z ramką przy najmniejszej liczbie podejść do każdego zakończenia i trzy kafelki: „Najszybciej zamknięte”, „Najtrudniejsze zakończenie” i „Razem podejść”. Przyciski to „Na start” i „Jeszcze raz: te same zakończenia”. Gdy grę otwarto z innego ekranu niż startowy, zamiast „Na start” jest „Zamknij”.
+
+Szczegóły ekranów są w [packages/web/README.md](packages/web/README.md). Endpointy Finishera (`POST /matches/:id/finisher/attempts`, `POST /matches/:id/finisher/skip`, `POST /matches/:id/finisher/order`, `POST /matches/:id/undo`) opisuje tabela API wyżej.
 
 ## Motyw i makiety
 
