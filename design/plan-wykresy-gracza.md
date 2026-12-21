@@ -13,7 +13,7 @@ Kolejność: W1, potem W2, potem W3 (każdy czeka na poprzedni).
 - % doubli to trafione duble do prób na dublu z całego dnia, ta sama definicja co „% doubli” w karcie statystyk.
 - Wygląd wykresów ma być ładniejszy niż dziś; bez osobnej makiety, opis w sekcji „Wygląd” poniżej jest wiążący.
 
-## Ustalenia planu (założenia Claude, autor może je zmienić)
+## Ustalenia planu (potwierdzone przez autora 2026-12-21)
 
 - **Okno:** dziś i 6 poprzednich dni kalendarzowych w strefie `STATS_TIME_ZONE` (jak okres „Dziś”, nie ostatnie 168 godzin). Stała `TREND_DAYS = 7` w `packages/schema`. „Dziś” to zegar serwera.
 - **Dzień gry** to dzień jej `createdAt` w tej strefie (tak samo filtr „Okres” przypisuje grę do okresu). Gra zaczęta przed północą i skończona po niej liczy się do dnia rozpoczęcia.
