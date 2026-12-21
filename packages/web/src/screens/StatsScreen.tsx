@@ -252,7 +252,7 @@ function RankingContent({ data }: { data: RankingData }) {
   return data.view === 'overall' ? <OverallBoard overall={data.overall} /> : <RankingBoard rankings={data.rankings} />;
 }
 
-// Okres zawęża statystyki, formę i bilans 1v1, a historia gier zostaje pełna.
+// Okres zawęża kartę statystyk, zamknięcia na double i bilans 1v1. Forma ma własne okno 7 dni, a historia gier zostaje pełna.
 function PlayerCard({ playerId, period, onPeriodChange }: { playerId: string } & PeriodProps) {
   // Zmiana profilu zwiększa version, co odświeża chipy graczy, profil i historię z nowym imieniem.
   // Lista graczy zostaje na ekranie w trakcie odświeżania, więc profil i wybrany rywal nie znikają.
@@ -262,7 +262,7 @@ function PlayerCard({ playerId, period, onPeriodChange }: { playerId: string } &
   const statsKey = requestKey(playerId, filter, period);
   const [settledStats, setSettledStats] = useState<{ key: string; result: Settled<PlayerStats> } | null>(null);
   const stats: Loaded<PlayerStats> = settledStats?.key === statsKey ? settledStats.result : { status: 'loading' };
-  const form = useLoaded<PlayerForm>(requestKey(playerId, filter, period), () => getPlayerForm(playerId, filter, period), pl.formFailed);
+  const form = useLoaded<PlayerForm>(requestKey(playerId, filter), () => getPlayerForm(playerId, filter), pl.formFailed);
   const history = useLoaded<MatchListItem[]>(requestKey(playerId, version), () => listMatches({ playerId }), pl.loadMatchesFailed);
   const known = players.status === 'ready' ? players.value : [];
   const current = known.find((player) => player.id === playerId);

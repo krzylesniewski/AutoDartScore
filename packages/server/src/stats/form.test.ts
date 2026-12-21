@@ -1,4 +1,3 @@
-import { FORM_GAMES } from '@autoscore/schema';
 import { describe, expect, it } from 'vitest';
 import { buildForm, type FormGame } from './form.js';
 
@@ -28,17 +27,10 @@ describe('buildForm', () => {
     expect(buildForm([game(1, [60]), game(2, []), game(3, [45])]).map((point) => point.matchId)).toEqual(['m1', 'm3']);
   });
 
-  it(`keeps the newest ${FORM_GAMES} games`, () => {
-    const games = Array.from({ length: FORM_GAMES + 5 }, (_, index) => game(index, [index]));
+  it('keeps every game, oldest first', () => {
+    const games = Array.from({ length: 25 }, (_, index) => game(index, [index + 1]));
     const points = buildForm(games);
-    expect(points).toHaveLength(FORM_GAMES);
-    expect(points[0]?.matchId).toBe('m5');
-    expect(points.at(-1)?.matchId).toBe(`m${FORM_GAMES + 4}`);
-  });
-
-  it('counts only games with a completed leg towards the cut', () => {
-    const games = [...Array.from({ length: FORM_GAMES }, (_, index) => game(index, [50])), game(FORM_GAMES, [])];
-    expect(buildForm(games)).toHaveLength(FORM_GAMES);
-    expect(buildForm(games)[0]?.matchId).toBe('m0');
+    expect(points).toHaveLength(25);
+    expect(points.map((point) => point.matchId)).toEqual(games.map((entry) => entry.matchId));
   });
 });

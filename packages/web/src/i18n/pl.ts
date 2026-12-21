@@ -1,4 +1,4 @@
-import { FORM_GAMES, MIN_DOUBLE_ATTEMPTS_FOR_RANKING, MIN_GAMES_FOR_WIN_RATE, MIN_LEGS_FOR_AVERAGE } from '@autoscore/schema';
+import { MIN_DOUBLE_ATTEMPTS_FOR_RANKING, MIN_GAMES_FOR_WIN_RATE, MIN_LEGS_FOR_AVERAGE, TREND_DAYS } from '@autoscore/schema';
 import type { StatsPeriod } from '@autoscore/schema';
 
 // Polska odmiana po liczbie: 1, 2-4 (bez 12-14), reszta.
@@ -544,7 +544,7 @@ export const pl = {
   playerSaved: 'Zapisano',
   savePlayerFailed: 'Nie udało się zapisać gracza',
   form: 'Forma',
-  formSubtitle: `Średnia na 3 rzutki z ukończonych legów, ostatnie ${FORM_GAMES} gier`,
+  formSubtitle: `Średnia na 3 rzutki z ukończonych legów, ostatnie ${TREND_DAYS} dni`,
   formEmpty: 'Brak ukończonych legów.',
   formChart: (gameCount: number, last: string) => `Wykres formy: ${games(gameCount)}, ostatnia średnia ${last}`,
   formPoint: (game: number, average: string) => `Gra ${game}: ${average}`,

@@ -189,9 +189,9 @@ beforeEach(() => {
         const query = new URL(url, 'http://localhost').searchParams;
         return Promise.resolve(json(200, { ...rankings, filter: query.get('type'), period: query.get('period') }));
       }
-      const formRequest = /^\/api\/players\/([^/]+)\/form\?type=(\w+)&period=(\w+)$/.exec(url);
+      const formRequest = /^\/api\/players\/([^/]+)\/form\?type=(\w+)$/.exec(url);
       if (formRequest) {
-        return Promise.resolve(json(200, { playerId: formRequest[1], filter: formRequest[2], period: formRequest[3], points: form }));
+        return Promise.resolve(json(200, { playerId: formRequest[1], filter: formRequest[2], points: form }));
       }
       const headToHeadRequest = /\/head-to-head\/([^/?]+)\?period=(\w+)$/.exec(url);
       if (headToHeadRequest) {
@@ -791,7 +791,7 @@ describe('StatsScreen: form chart', () => {
   it('shows an empty state without completed legs', async () => {
     render(<StatsScreen playerId="p1" />);
     expect(await screen.findByText('Brak ukończonych legów.')).toBeTruthy();
-    expect(urls).toContain('/api/players/p1/form?type=all&period=all');
+    expect(urls).toContain('/api/players/p1/form?type=all');
     expect(screen.queryByRole('img')).toBeNull();
   });
 
@@ -820,16 +820,16 @@ describe('StatsScreen: form chart', () => {
     expect(chart.querySelectorAll('circle')).toHaveLength(1);
     expect(chart.querySelector('path')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Mecze 1v1' }));
-    await vi.waitFor(() => expect(urls).toContain('/api/players/p1/form?type=match&period=all'));
+    await vi.waitFor(() => expect(urls).toContain('/api/players/p1/form?type=match'));
   });
 
   it('sends type=tournament for the Turniej filter', async () => {
     render(<StatsScreen playerId="p1" />);
-    await vi.waitFor(() => expect(urls).toContain('/api/players/p1/form?type=all&period=all'));
+    await vi.waitFor(() => expect(urls).toContain('/api/players/p1/form?type=all'));
     // Rola button, bo w nawigacji jest też link „Turniej”.
     fireEvent.click(screen.getByRole('button', { name: 'Turniej' }));
     expect(screen.getByRole('button', { name: 'Turniej' }).getAttribute('aria-pressed')).toBe('true');
-    await vi.waitFor(() => expect(urls).toContain('/api/players/p1/form?type=tournament&period=all'));
+    await vi.waitFor(() => expect(urls).toContain('/api/players/p1/form?type=tournament'));
     expect(urls).toContain('/api/players/p1/stats?type=tournament&period=all');
   });
 });
@@ -972,21 +972,24 @@ describe('StatsScreen: period', () => {
     expect(pressed('30 dni')).toBe('true');
   });
 
-  it('narrows stats, form and head-to-head on the player card but not the history', async () => {
+  it('narrows stats and head-to-head on the player card but not the form or the history', async () => {
     render(<StatsScreen playerId="p1" />);
     const panel = await screen.findByRole('region', { name: 'Bilans 1v1' });
     expect(pressed('Cały czas')).toBe('true');
     fireEvent.click(within(panel).getByRole('button', { name: 'Bartek' }));
     await vi.waitFor(() => expect(urls).toContain('/api/players/p1/head-to-head/p2?period=all'));
     await vi.waitFor(() => expect(urls).toContain('/api/matches?playerId=p1'));
+    await vi.waitFor(() => expect(urls).toContain('/api/players/p1/form?type=all'));
+    const formRequests = () => urls.filter((url) => url === '/api/players/p1/form?type=all').length;
+    const formBefore = formRequests();
 
     fireEvent.click(periodButton('30 dni'));
     expect(pressed('30 dni')).toBe('true');
     await vi.waitFor(() => {
       expect(urls).toContain('/api/players/p1/stats?type=all&period=30d');
-      expect(urls).toContain('/api/players/p1/form?type=all&period=30d');
       expect(urls).toContain('/api/players/p1/head-to-head/p2?period=30d');
     });
+    expect(formRequests()).toBe(formBefore);
     expect(
       within(screen.getByRole('region', { name: 'Bilans 1v1' }))
         .getByRole('button', { name: 'Bartek' })
@@ -1010,7 +1013,7 @@ describe('StatsScreen: period', () => {
 
     rerender(<StatsScreen playerId="p1" />);
     await vi.waitFor(() => expect(urls).toContain('/api/players/p1/stats?type=all&period=30d'));
-    expect(urls).toContain('/api/players/p1/form?type=all&period=30d');
+    expect(urls).toContain('/api/players/p1/form?type=all');
     expect(pressed('30 dni')).toBe('true');
 
     rerender(<StatsScreen playerId={null} />);

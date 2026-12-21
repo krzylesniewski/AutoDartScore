@@ -8,6 +8,7 @@ import type {
   LegProgress,
   MatchLegs,
   MatchSummary,
+  PlayerDailyStats,
   PlayerForm,
   PlayerStats,
   StatsFilter,
@@ -20,6 +21,7 @@ import type { MatchReplay, ReplayCache } from './replay-cache.js';
 import { closedPauses, type ReplayedMatch } from './replay.js';
 import { checkoutSession } from './snapshot.js';
 import { completedPlayerLegs } from './stats/completed-legs.js';
+import { buildDaily, type DailyGame } from './stats/daily.js';
 import { buildForm, type FormGame } from './stats/form.js';
 import { countFinishingDoubles, finishingDarts, type FinishingDart } from './stats/finishing-doubles.js';
 import { buildFrequentHits } from './stats/frequent-hits.js';
@@ -28,7 +30,7 @@ import { legDurations } from './stats/leg-durations.js';
 import { buildLegProgress } from './stats/leg-progress.js';
 import { buildMatchLegs } from './stats/match-legs.js';
 import { buildOverall } from './stats/overall.js';
-import { periodStart } from './stats/period.js';
+import { periodStart, trendDays, trendStart } from './stats/period.js';
 import { buildRankings, type RankedGame } from './stats/rankings.js';
 import { EMPTY_TOTALS, mergeTotals, tallyGame, threeDartAverage, toStatLine, winRatePercent } from './stats/tally.js';
 import type { MatchFilter, Store, StoredMatch } from './store/store.js';
@@ -41,7 +43,9 @@ export interface StatsService {
   rankings(filter: StatsFilter, period: StatsPeriod): Promise<StatsRankings>;
   overall(period: StatsPeriod): Promise<StatsOverall>;
   headToHead(playerId: string, opponentId: string, period: StatsPeriod): Promise<HeadToHead>;
-  playerForm(playerId: string, filter: StatsFilter, period: StatsPeriod): Promise<PlayerForm>;
+  // Forma i statystyki dzienne mają własne okno TREND_DAYS dni zamiast okresu.
+  playerForm(playerId: string, filter: StatsFilter): Promise<PlayerForm>;
+  playerDaily(playerId: string, filter: StatsFilter): Promise<PlayerDailyStats>;
   frequentHits(playerId: string): Promise<FrequentHitsResponse>;
   // Bez playerId liczy zamknięcia wszystkich zapisanych graczy, bez gości.
   finishingDoubles(filter: StatsFilter, period: StatsPeriod, playerId: string | null): Promise<FinishingDoubles>;
@@ -50,7 +54,7 @@ export interface StatsService {
 interface Dependencies {
   readonly store: Store;
   readonly cache: ReplayCache;
-  readonly now: () => number; // zegar serwera, od którego liczy się okres statystyk
+  readonly now: () => number; // zegar serwera, od którego liczy się okres statystyk i okno formy
 }
 
 // Mecz turniejowy jest zapisany jako match, więc filtr match obejmuje też mecze z turniejów.
@@ -103,7 +107,16 @@ export function createStatsService({ store, cache, now }: Dependencies): StatsSe
   // Gry gracza, które wchodzą do statystyk, w kolejności utworzenia.
   // Okres filtruje już zapytanie, więc starsze gry nie są wczytywane ani odtwarzane.
   function statsMatches(playerId: string, filter: StatsFilter, period: StatsPeriod): Promise<StoredMatch[]> {
-    return store.listMatches({ playerId, ...FILTER_MATCHES[filter], countsToStats: true, createdFrom: periodStart(period, now()) });
+    return statsMatchesFrom(playerId, filter, periodStart(period, now()));
+  }
+
+  function statsMatchesFrom(playerId: string, filter: StatsFilter, createdFrom: string | null): Promise<StoredMatch[]> {
+    return store.listMatches({ playerId, ...FILTER_MATCHES[filter], countsToStats: true, createdFrom });
+  }
+
+  // Gry gracza z okna formy, liczonego od at.
+  async function trendGames(playerId: string, filter: StatsFilter, at: number): Promise<MatchReplay[]> {
+    return cache.many(await statsMatchesFrom(playerId, filter, trendStart(at)));
   }
 
   async function statsGames(playerId: string, filter: StatsFilter, period: StatsPeriod): Promise<MatchReplay[]> {
@@ -244,15 +257,28 @@ export function createStatsService({ store, cache, now }: Dependencies): StatsSe
       return { ...buildHeadToHead({ playerId, opponentId, games }), period, lastPlayedAt: playedAt.sort().at(-1) ?? null };
     },
 
-    async playerForm(playerId, filter, period) {
+    async playerForm(playerId, filter) {
       await requirePlayer(playerId);
       const games: FormGame[] = [];
-      for (const { match, replay } of await statsGames(playerId, filter, period)) {
+      for (const { match, replay } of await trendGames(playerId, filter, now())) {
         const { playerIds, events } = replayed(match, replay);
         const legs = completedPlayerLegs(match.type, playerIds, events).filter((leg) => leg.playerId === playerId);
         games.push({ matchId: match.id, type: match.type, createdAt: match.createdAt, legs });
       }
-      return { playerId, filter, period, points: buildForm(games) };
+      return { playerId, filter, points: buildForm(games) };
+    },
+
+    async playerDaily(playerId, filter) {
+      await requirePlayer(playerId);
+      // Jeden odczyt zegara, żeby wczytane gry i lista dni dotyczyły tego samego okna.
+      const at = now();
+      const games: DailyGame[] = [];
+      for (const { match, replay } of await trendGames(playerId, filter, at)) {
+        const { playerIds, events, tally } = replayed(match, replay);
+        const legs = completedPlayerLegs(match.type, playerIds, events).filter((leg) => leg.playerId === playerId);
+        games.push({ createdAt: match.createdAt, legs, totals: tally.players.get(playerId) ?? EMPTY_TOTALS });
+      }
+      return { playerId, filter, days: buildDaily(trendDays(at), games) };
     },
 
     async frequentHits(playerId) {

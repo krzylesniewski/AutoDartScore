@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  FORM_GAMES,
   FREQUENT_HITS_LIMIT,
   FinishingDoubles,
   FinishingDoublesQuery,
@@ -19,6 +18,8 @@ import {
   MatchSummaryLeg,
   OverallPlayer,
   OverallQuery,
+  PlayerDailyStats,
+  PlayerDailyStatsQuery,
   PlayerForm,
   PlayerFormQuery,
   PlayerStats,
@@ -466,28 +467,81 @@ describe('PlayerForm', () => {
   });
 
   it('parses the form points', () => {
-    const form = { playerId: 'p1', filter: 'all', period: 'all', points: [point(1), { ...point(2), type: 'practice', legs: 1 }] };
+    const form = { playerId: 'p1', filter: 'all', points: [point(1), { ...point(2), type: 'practice', legs: 1 }] };
     expect(PlayerForm.parse(form)).toEqual(form);
   });
 
-  it(`rejects more than ${FORM_GAMES} points`, () => {
-    const points = Array.from({ length: FORM_GAMES + 1 }, (_, index) => point(index));
-    expect(PlayerForm.safeParse({ playerId: 'p1', filter: 'all', period: 'all', points }).success).toBe(false);
-    expect(PlayerForm.safeParse({ playerId: 'p1', filter: 'all', period: 'all', points: points.slice(1) }).success).toBe(true);
+  it('accepts more than 20 points', () => {
+    const points = Array.from({ length: 25 }, (_, index) => point(index));
+    expect(PlayerForm.safeParse({ playerId: 'p1', filter: 'all', points }).success).toBe(true);
   });
 
   it('rejects a point without a completed leg', () => {
-    expect(PlayerForm.safeParse({ playerId: 'p1', filter: 'all', period: 'all', points: [{ ...point(1), legs: 0 }] }).success).toBe(false);
+    expect(PlayerForm.safeParse({ playerId: 'p1', filter: 'all', points: [{ ...point(1), legs: 0 }] }).success).toBe(false);
   });
 
-  it('keeps the last 20 games and defaults the filter to all', () => {
-    expect(FORM_GAMES).toBe(20);
-    expect(PlayerFormQuery.parse({})).toEqual({ type: 'all', period: 'all' });
+  it('takes only the type and defaults it to all', () => {
+    expect(PlayerFormQuery.parse({})).toEqual({ type: 'all' });
+    expect(PlayerFormQuery.parse({ period: '7d' })).toEqual({ type: 'all' });
     expect(PlayerFormQuery.safeParse({ type: 'bogus' }).success).toBe(false);
   });
 
   it('accepts the tournament filter', () => {
-    expect(PlayerFormQuery.parse({ type: 'tournament' })).toEqual({ type: 'tournament', period: 'all' });
+    expect(PlayerFormQuery.parse({ type: 'tournament' })).toEqual({ type: 'tournament' });
+  });
+});
+
+describe('PlayerDailyStats', () => {
+  const day = (date: string) => ({
+    date,
+    games: 2,
+    average: 45.5,
+    t20Hits: 4,
+    t19Hits: 1,
+    t18Hits: 0,
+    doubleAttempts: 3,
+    doublesHit: 1,
+    doublesPercent: 33.3,
+  });
+  const days = (count: number) => Array.from({ length: count }, (_, index) => day(`2026-11-${String(10 + index)}`));
+  const stats = (list: unknown[]) => ({ playerId: 'p1', filter: 'all', days: list });
+
+  it('parses seven days', () => {
+    const valid = stats(days(7));
+    expect(PlayerDailyStats.parse(valid)).toEqual(valid);
+  });
+
+  it('accepts an empty day', () => {
+    const empty = {
+      ...day('2026-11-09'),
+      games: 0,
+      average: null,
+      t20Hits: 0,
+      t19Hits: 0,
+      doubleAttempts: 0,
+      doublesHit: 0,
+      doublesPercent: null,
+    };
+    expect(PlayerDailyStats.safeParse(stats([empty, ...days(6)])).success).toBe(true);
+  });
+
+  it.each([6, 8])('rejects %i days', (count) => {
+    expect(PlayerDailyStats.safeParse(stats(days(count))).success).toBe(false);
+  });
+
+  it('rejects a bad date', () => {
+    const [first, ...rest] = days(7);
+    expect(PlayerDailyStats.safeParse(stats([{ ...first, date: '2026-11-32' }, ...rest])).success).toBe(false);
+  });
+
+  it('rejects a doubles percent over 100', () => {
+    const [first, ...rest] = days(7);
+    expect(PlayerDailyStats.safeParse(stats([{ ...first, doublesPercent: 100.1 }, ...rest])).success).toBe(false);
+  });
+
+  it('takes only the type and defaults it to all', () => {
+    expect(PlayerDailyStatsQuery.parse({})).toEqual({ type: 'all' });
+    expect(PlayerDailyStatsQuery.safeParse({ type: 'bogus' }).success).toBe(false);
   });
 });
 
@@ -500,7 +554,6 @@ describe('StatsPeriod', () => {
   describe.each([
     ['PlayerStatsQuery', PlayerStatsQuery],
     ['RankingsQuery', RankingsQuery],
-    ['PlayerFormQuery', PlayerFormQuery],
     ['OverallQuery', OverallQuery],
     ['HeadToHeadQuery', HeadToHeadQuery],
   ] as const)('%s', (_name, query) => {
@@ -565,7 +618,6 @@ describe('StatsPeriod', () => {
         lastPlayedAt: null,
       },
     ],
-    ['PlayerForm', PlayerForm, { playerId: 'p1', filter: 'all', points: [] }],
   ] as const)('%s requires the period', (_name, schema, response) => {
     expect(schema.safeParse({ ...response, period: 'all' }).success).toBe(true);
     expect(schema.safeParse(response).success).toBe(false);

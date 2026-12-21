@@ -264,7 +264,7 @@ Uszkodzona gra (log, którego nie da się odtworzyć, albo brak wymaganego pola 
   - `public.ts`: trzy publiczne trasy `GET` turnieju bez tokenu (`PUBLIC_TOURNAMENT_ROUTES`, z nich korzysta `access.ts`) z limitem żądań w osobnym zakresie Fastify.
   - `command-body.ts`: parser body komend, które czytają tylko `expectedSeq`, wspólny dla gier i turniejów.
   - `live.ts`: WebSocket gry (`/matches/:id/live`) i turnieju (`/tournaments/:id/live`) z wiadomością `auth` i pingiem.
-  - `stats.ts`: statystyki gracza, `GET /players/:id/head-to-head/:opponentId`, `GET /players/:id/form`, `GET /players/:id/frequent-hits`, podsumowanie meczu, historia legów meczu 1v1 (`GET /matches/:id/legs`), ranking graczy, `GET /stats/overall` i `GET /stats/finishing-doubles`. Statystyki gracza, bilans, forma, ranking i `GET /stats/overall` przyjmują `?period=today`, `7d`, `30d` albo `all` (domyślnie `all`). Statystyki gracza, forma i ranking przyjmują też `?type=tournament`, czyli tylko mecze 1v1 z turniejów.
+  - `stats.ts`: statystyki gracza, `GET /players/:id/head-to-head/:opponentId`, `GET /players/:id/form`, `GET /players/:id/daily`, `GET /players/:id/frequent-hits`, podsumowanie meczu, historia legów meczu 1v1 (`GET /matches/:id/legs`), ranking graczy, `GET /stats/overall` i `GET /stats/finishing-doubles`. Statystyki gracza, bilans, ranking i `GET /stats/overall` przyjmują `?period=today`, `7d`, `30d` albo `all` (domyślnie `all`). Forma i statystyki dzienne przyjmują tylko `?type=` i liczą gry z ostatnich 7 dni kalendarzowych. Statystyki gracza, forma, statystyki dzienne i ranking przyjmują też `?type=tournament`, czyli tylko mecze 1v1 z turniejów.
 - `src/match-service.ts`: komendy gry (utworzenie, rzutka, reszta tury jako Miss, próba i pominięcie checkoutu, rzutka, pominięcie pola i zmiana kolejności w Snajperze, próba, pominięcie i zmiana kolejności w Finisherze, cofnięcie, oznaczenie i weryfikacja rzutki, kolejka weryfikacji, porzucenie, wznowienie, zakończenie treningu, lista, subskrypcja), sprawdzenie `expectedSeq` opisane w „Powtórzone komendy” i `publishState`, czyli wysyłka stanu gry bez brania kolejki, dla wycofania gracza z turnieju.
 - `src/replay.ts`: kroki silnika z wpisów rzutek, cofnięć, oznaczeń i weryfikacji, próby i pominięcia checkoutu oraz kroki Snajpera i Finishera, które się liczą, konfiguracja gry z wiersza, opis weryfikacji każdej rzutki, stan porzucenia, czas zakończenia treningu i odtworzenie stanu w silniku. `replayLog` daje z wczytanego logu cały wynik odtworzenia (`ReplayedMatch`), a z niezapisanymi krokami (`extra`) sprawdza komendę przed zapisem.
 - `src/sniper-targets.ts`: zapis pól Snajpera w kolumnach `sniper_targets` i `sniper_order` oraz ich odczyt.
@@ -272,20 +272,21 @@ Uszkodzona gra (log, którego nie da się odtworzyć, albo brak wymaganego pola 
 - `src/replay-cache.ts`: pamięć podręczna odtworzeń dla list i statystyk (`createReplayCache`, `REPLAY_CACHE_MAX_MATCHES`), opisana wyżej w „Lista gier i statystyki”.
 - `src/snapshot.ts`: budowa `MatchSnapshot` ze stanu silnika.
 - `src/leg-turns.ts`: `buildLegTurns`, czyli zamknięte tury bieżącego lega (`legTurns`) ze zdarzeń odtworzenia, a w Free run z pełnych podejść po 3 rzutki. `legTurnsOf` daje zamknięte tury dowolnego lega.
-- `src/stats-service.ts` i `src/stats/`: statystyki liczone z odtworzenia logu. Gry spoza okresu odrzuca już zapytanie w `store.ts`, więc nie są odtwarzane. Średnia na 3 rzutki na karcie gracza, w rankingu, w bilansie i na wykresie formy liczy tylko ukończone legi. W `src/stats/` są:
+- `src/stats-service.ts` i `src/stats/`: statystyki liczone z odtworzenia logu. Gry spoza okresu albo okna formy odrzuca już zapytanie w `store.ts`, więc nie są odtwarzane. Średnia na 3 rzutki na karcie gracza, w rankingu, w bilansie i na wykresie formy liczy tylko ukończone legi. W `src/stats/` są:
   - `tally.ts`: sumy gracza w grze, także trafienia T20.
   - `completed-legs.ts`: punkty i rzutki w ukończonych legach.
   - `rankings.ts`: ranking graczy, rekordy oraz listy procentu wygranych, skuteczności na double i trafień T20, T19, T18, T5, T1, Bull i Outer Bull.
   - `overall.ts`: łączna liczba lotek, średnia ze średnich graczy, gracze powyżej i poniżej niej.
   - `head-to-head.ts`: bilans dwóch graczy z ukończonych meczów 1v1, także turniejowych.
-  - `form.ts`: średnia z każdej z ostatnich gier.
+  - `form.ts`: średnia z każdej gry okna 7 dni.
+  - `daily.ts`: statystyki gracza dzień po dniu w oknie 7 dni: gry, średnia z ukończonych legów dnia, trafienia T20, T19, T18 i double.
   - `frequent-hits.ts`: do 6 najczęstszych trafień gracza bez Miss, według liczby, potem punktów, potem segmentu.
   - `finishing-doubles.ts`: double zamykające legi (ostatnia rzutka tury, która zeszła do zera), wszystkie, według liczby, potem segmentu.
   - `leg-progress.ts`: pozostały wynik po każdej rzutce ostatniego lega z zamkniętych tur, do podsumowania gry.
   - `match-legs.ts`: historia legów meczu 1v1 do `GET /matches/:id/legs`, czyli zaczynający, zwycięzca, zamknięcie, rzutki, średnia graczy w legu i zamknięte tury.
   - `leg-durations.ts`: czas każdego wygranego lega z rzutek, które się liczą, bez przerw przyciętych do lega.
   - `achievements.ts`: rekordy gracza i wykrywanie osiągnięć.
-  - `period.ts`: `periodStart`, czyli najstarsze `createdAt` gry w okresie statystyk liczone od zegara serwera z `AppOptions.now`.
+  - `period.ts`: `periodStart`, czyli najstarsze `createdAt` gry w okresie statystyk liczone od zegara serwera z `AppOptions.now`, oraz okno formy: `dayKey` (dzień chwili w `Europe/Warsaw`), `trendDays` (7 dni, ostatni to dzisiaj) i `trendStart` (północ najstarszego dnia, poprawna także przy zmianie czasu w oknie).
 - `src/achievement-reference.ts`: rekordy gracza z ukończonych meczów 1v1 do wykrywania osiągnięć. Osiągnięcia (`achievement` na WebSocket) dotyczą tylko meczów 1v1 i zapisanych profili, od drugiego ukończonego meczu 1v1 gracza. Liczymy je z logu, z pamięcią podręczną w procesie, i niczego nie zapisujemy.
 - `src/tournament-service.ts`: komendy turnieju (utworzenie, lista, odczyt, statystyki, ponowne losowanie, start meczu, archiwizacja, wycofanie gracza, korekta wyniku, przełączenie udostępniania, subskrypcja), blokada cofnięcia końca meczu (`guardUndo`) i wysyłka widoku po zmianie legów w meczu turnieju.
 - `src/public-tournament-service.ts`: publiczne odczyty turnieju, jego statystyk i jednego meczu, ze wspólną odpowiedzią 404.
