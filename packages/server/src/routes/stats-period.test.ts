@@ -1,13 +1,4 @@
-import {
-  ApiError,
-  HeadToHead,
-  PlayerForm,
-  PlayerStats,
-  StatsOverall,
-  StatsRankings,
-  type MatchType,
-  type StatsFilter,
-} from '@autoscore/schema';
+import { ApiError, HeadToHead, PlayerStats, StatsOverall, StatsRankings, type MatchType, type StatsFilter } from '@autoscore/schema';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LEG_301, backdateMatch, createGame, createPlayers, setup, throwDarts, type TestApp } from '../test-helpers.js';
 
@@ -89,14 +80,6 @@ const routes: readonly Route[] = [
         opponentAverage: null,
         lastPlayedAt: null,
       });
-    },
-  },
-  {
-    name: 'GET /players/:id/form',
-    path: () => `/players/${anna}/form`,
-    included: (body) => PlayerForm.parse(body).points.length,
-    empty: (body) => {
-      expect(PlayerForm.parse(body).points).toEqual([]);
     },
   },
   {

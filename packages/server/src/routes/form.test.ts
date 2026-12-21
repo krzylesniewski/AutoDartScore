@@ -1,6 +1,6 @@
 import { ApiError, PlayerForm } from '@autoscore/schema';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { D, LEG_301, T, createGame, createPlayers, setup, throwDarts, type TestApp } from '../test-helpers.js';
+import { D, LEG_301, T, backdateMatch, createGame, createPlayers, setup, throwDarts, type TestApp } from '../test-helpers.js';
 
 let t: TestApp;
 let anna: string;
@@ -44,14 +44,37 @@ describe('GET /players/:id/form', () => {
     expect(await form(anna)).toEqual({
       playerId: anna,
       filter: 'all',
-      period: 'all',
       points: [
         { matchId: first.id, type: 'match', createdAt: '2026-10-18T10:01:00.000Z', average: 150.5, legs: 1 },
         { matchId: solo.id, type: 'practice', createdAt: '2026-10-18T10:04:00.000Z', average: 167, legs: 1 },
       ],
     });
     expect((await form(anna, 'match')).points.map((point) => point.matchId)).toEqual([first.id]);
-    expect(await form(bartek, 'practice')).toEqual({ playerId: bartek, filter: 'practice', period: 'all', points: [] });
+    expect(await form(bartek, 'practice')).toEqual({ playerId: bartek, filter: 'practice', points: [] });
+  });
+
+  it('covers today and the six previous days in Warsaw, from local midnight', async () => {
+    at(0);
+    const start = Date.parse('2026-10-11T22:00:00.000Z');
+    const edge = await createGame(t.app, { type: 'match', playerIds: [anna, bartek], startingScore: 301, bestOf: 1 });
+    await throwDarts(t.app, edge.id, LEG_301);
+    await backdateMatch(t.db, edge.id, start);
+    const before = await createGame(t.app, { type: 'match', playerIds: [anna, bartek], startingScore: 301, bestOf: 1 });
+    await throwDarts(t.app, before.id, LEG_301);
+    await backdateMatch(t.db, before.id, start - 1);
+
+    expect((await form(anna)).points.map((point) => [point.matchId, point.createdAt])).toEqual([[edge.id, '2026-10-11T22:00:00.000Z']]);
+  });
+
+  it('ignores the period of an older client', async () => {
+    at(1);
+    const game = await createGame(t.app, { type: 'match', playerIds: [anna, bartek], startingScore: 301, bestOf: 1 });
+    await throwDarts(t.app, game.id, LEG_301);
+    for (const period of ['bogus', '7d']) {
+      const response = await t.app.inject({ method: 'GET', url: `/players/${anna}/form?period=${period}` });
+      expect(response.statusCode).toBe(200);
+      expect(PlayerForm.parse(response.json()).points.map((point) => point.matchId)).toEqual([game.id]);
+    }
   });
 
   it('answers 404 for an unknown player', async () => {

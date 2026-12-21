@@ -1,4 +1,4 @@
-import { FORM_GAMES, type MatchType, type PlayerFormPoint } from '@autoscore/schema';
+import type { MatchType, PlayerFormPoint } from '@autoscore/schema';
 import type { PlayerLeg } from './completed-legs.js';
 import { threeDartAverage } from './tally.js';
 
@@ -11,7 +11,7 @@ export interface FormGame {
   readonly legs: readonly PlayerLeg[]; // ukończone legi tego gracza
 }
 
-// games w kolejności utworzenia. Wynik też od najstarszej gry, najwyżej FORM_GAMES najnowszych.
+// games w kolejności utworzenia, wszystkie gry okna. Wynik też od najstarszej gry.
 export function buildForm(games: readonly FormGame[]): PlayerFormPoint[] {
   const points: PlayerFormPoint[] = [];
   for (const game of games) {
@@ -26,5 +26,5 @@ export function buildForm(games: readonly FormGame[]): PlayerFormPoint[] {
     }
     points.push({ matchId: game.matchId, type: game.type, createdAt: game.createdAt, average, legs: game.legs.length });
   }
-  return points.slice(-FORM_GAMES);
+  return points;
 }

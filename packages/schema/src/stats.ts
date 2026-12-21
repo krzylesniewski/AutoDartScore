@@ -240,10 +240,11 @@ export const HeadToHead = z.object({
 });
 export type HeadToHead = z.infer<typeof HeadToHead>;
 
-// Forma gracza: średnia na 3 rzutki z ukończonych legów każdej z ostatnich gier.
-export const FORM_GAMES = 20;
+// Okno formy i statystyk dziennych: dzisiaj i poprzednie dni kalendarzowe w strefie STATS_TIME_ZONE.
+export const TREND_DAYS = 7;
 
-export const PlayerFormQuery = z.object({ type: StatsFilter.default('all'), period: StatsPeriod.default('all') });
+// Forma gracza: średnia na 3 rzutki z ukończonych legów każdej gry z ostatnich TREND_DAYS dni.
+export const PlayerFormQuery = z.object({ type: StatsFilter.default('all') });
 export type PlayerFormQuery = z.infer<typeof PlayerFormQuery>;
 
 export const PlayerFormPoint = z.object({
@@ -258,10 +259,33 @@ export type PlayerFormPoint = z.infer<typeof PlayerFormPoint>;
 export const PlayerForm = z.object({
   playerId: PlayerId,
   filter: StatsFilter,
-  period: StatsPeriod,
-  points: z.array(PlayerFormPoint).max(FORM_GAMES), // od najstarszej gry
+  points: z.array(PlayerFormPoint), // od najstarszej gry
 });
 export type PlayerForm = z.infer<typeof PlayerForm>;
+
+// Statystyki gracza dzień po dniu z ostatnich TREND_DAYS dni.
+export const PlayerDailyStatsQuery = z.object({ type: StatsFilter.default('all') });
+export type PlayerDailyStatsQuery = z.infer<typeof PlayerDailyStatsQuery>;
+
+export const PlayerDay = z.object({
+  date: z.iso.date(), // dzień kalendarzowy w strefie STATS_TIME_ZONE
+  games: Count,
+  average: Average, // tylko ukończone legi tego dnia
+  t20Hits: Count,
+  t19Hits: Count,
+  t18Hits: Count,
+  doubleAttempts: Count,
+  doublesHit: Count,
+  doublesPercent: z.number().min(0).max(100).nullable(),
+});
+export type PlayerDay = z.infer<typeof PlayerDay>;
+
+export const PlayerDailyStats = z.object({
+  playerId: PlayerId,
+  filter: StatsFilter,
+  days: z.array(PlayerDay).length(TREND_DAYS), // od najstarszego dnia, ostatni to dzisiaj
+});
+export type PlayerDailyStats = z.infer<typeof PlayerDailyStats>;
 
 // Najczęstsze trafienia gracza z zamkniętych tur gier liczonych do statystyk, bez Miss.
 export const FREQUENT_HITS_LIMIT = 6;
