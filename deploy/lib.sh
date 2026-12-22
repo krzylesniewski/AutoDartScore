@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Helpers for deploy.sh, backup.sh and pull-backup.sh. Sourced, so it sets no
-# shell options.
+# Helpers for deploy.sh, backup.sh, pull-backup.sh and mail-backup.sh. Sourced,
+# so it sets no shell options.
 
 # Prints the value of KEY from a systemd env file, or nothing when KEY is
 # missing. The file is never sourced, because the password may contain shell
@@ -28,6 +28,30 @@ env_file_value() {
 
 utc_stamp() {
   date -u +%Y%m%dT%H%M%SZ
+}
+
+# Days since 1970-01-01 for a Gregorian date (days_from_civil). Plain
+# arithmetic works the same on GNU and BSD, unlike the flags of date.
+days_from_civil() {
+  local y="$1" m="$2" d="$3" era yoe doy doe
+  if [ "$m" -le 2 ]; then
+    y=$((y - 1))
+    doy=$(((153 * (m + 9) + 2) / 5 + d - 1))
+  else
+    doy=$(((153 * (m - 3) + 2) / 5 + d - 1))
+  fi
+  era=$((y / 400))
+  yoe=$((y - era * 400))
+  doe=$((yoe * 365 + yoe / 4 - yoe / 100 + doy))
+  echo $((era * 146097 + doe - 719468))
+}
+
+# Epoch seconds for a stamp like 20261115T031500Z. 10# keeps fields such as 08
+# and 09 from being read as invalid octal.
+stamp_epoch() {
+  local s="$1" days
+  days=$(days_from_civil "$((10#${s:0:4}))" "$((10#${s:4:2}))" "$((10#${s:6:2}))")
+  echo $((days * 86400 + 10#${s:9:2} * 3600 + 10#${s:11:2} * 60 + 10#${s:13:2}))
 }
 
 # Keeps the newest files by name. The names start with a UTC timestamp, so

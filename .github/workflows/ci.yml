@@ -176,6 +176,7 @@ jobs:
       - run: bash deploy/test-migrate-db.sh
       - run: bash deploy/test-deploy.sh
       - run: bash deploy/test-pull-backup.sh
+      - run: bash deploy/test-mail-backup.sh
 
   audit:
     name: audit
