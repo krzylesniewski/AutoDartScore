@@ -366,22 +366,20 @@ function PlayerCard({ playerId, period, onPeriodChange }: { playerId: string } &
           <div className="flex min-w-0 flex-col gap-5 sm:gap-6">
             <StatsCard stats={stats} />
 
-            {/* 704 px to dwa panele po 340 px i odstęp 24 px. */}
-            <div className="@container">
-              <div className="grid grid-cols-1 gap-5 sm:gap-6 @min-[704px]:grid-cols-2">
-                <TrendPanel id="player-form" title={pl.form} subtitle={pl.formSubtitle} data={form}>
-                  {(value) => <FormChart points={value.points} />}
-                </TrendPanel>
-                <TrendPanel id="player-daily-average" title={pl.dailyAverage} subtitle={pl.dailyAverageSubtitle} data={daily}>
-                  {(value) => <DailyAverageChart days={value.days} />}
-                </TrendPanel>
-                <TrendPanel id="player-daily-triples" title={pl.dailyTriples} subtitle={pl.dailyTriplesSubtitle} data={daily}>
-                  {(value) => <DailyTriplesChart days={value.days} />}
-                </TrendPanel>
-                <TrendPanel id="player-daily-doubles" title={pl.statDoubles} subtitle={pl.dailyDoublesSubtitle} data={daily}>
-                  {(value) => <DailyDoublesChart days={value.days} />}
-                </TrendPanel>
-              </div>
+            {/* Zawsze jeden pod drugim: szeroki wykres czyta się łatwiej niż dwa wąskie obok siebie (decyzja 2026-12-22). */}
+            <div className="flex flex-col gap-5 sm:gap-6">
+              <TrendPanel id="player-form" title={pl.form} subtitle={pl.formSubtitle} data={form}>
+                {(value) => <FormChart points={value.points} />}
+              </TrendPanel>
+              <TrendPanel id="player-daily-average" title={pl.dailyAverage} subtitle={pl.dailyAverageSubtitle} data={daily}>
+                {(value) => <DailyAverageChart days={value.days} />}
+              </TrendPanel>
+              <TrendPanel id="player-daily-triples" title={pl.dailyTriples} subtitle={pl.dailyTriplesSubtitle} data={daily}>
+                {(value) => <DailyTriplesChart days={value.days} />}
+              </TrendPanel>
+              <TrendPanel id="player-daily-doubles" title={pl.statDoubles} subtitle={pl.dailyDoublesSubtitle} data={daily}>
+                {(value) => <DailyDoublesChart days={value.days} />}
+              </TrendPanel>
             </div>
 
             <FinishingDoublesPanel

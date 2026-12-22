@@ -5,10 +5,10 @@ import { boxOf, expectNoHorizontalScroll, expectNoOverlap, type Box } from './he
 import { uniqueName, useToken } from './helpers/session';
 
 const VIEWPORTS = [
-  { width: 390, height: 844, columns: 1 },
-  { width: 768, height: 1024, columns: 2 },
-  { width: 1180, height: 820, columns: 2 },
-  { width: 1440, height: 810, columns: 2 },
+  { width: 390, height: 844 },
+  { width: 768, height: 1024 },
+  { width: 1180, height: 820 },
+  { width: 1440, height: 810 },
 ] as const;
 
 const FORM = 'Forma';
@@ -67,12 +67,6 @@ async function expectApart(labels: Locator): Promise<void> {
   }
 }
 
-function expectBeside(left: Box, right: Box): void {
-  const where = `boxes ${JSON.stringify(left)} and ${JSON.stringify(right)}`;
-  expect(Math.abs(left.y - right.y), where).toBeLessThanOrEqual(1);
-  expect(right.x, where).toBeGreaterThanOrEqual(left.x + left.width);
-}
-
 function expectBelow(upper: Box, lower: Box): void {
   expect(lower.y, `boxes ${JSON.stringify(upper)} and ${JSON.stringify(lower)}`).toBeGreaterThanOrEqual(upper.y + upper.height);
 }
@@ -105,7 +99,7 @@ async function serveSevenDays(page: Page): Promise<void> {
   });
 }
 
-for (const { columns, ...viewport } of VIEWPORTS) {
+for (const viewport of VIEWPORTS) {
   const size = `${viewport.width}×${viewport.height}`;
 
   test(`the four charts show today and fit the player card at ${size}`, async ({ page }) => {
@@ -125,13 +119,13 @@ for (const { columns, ...viewport } of VIEWPORTS) {
     const average = await boxOf(panelOf(page, AVERAGE));
     const triples = await boxOf(panelOf(page, TRIPLES));
     const doubles = await boxOf(panelOf(page, DOUBLES));
+    // Zawsze jedna kolumna: każdy panel stoi pod poprzednim i ma tę samą szerokość.
+    expectBelow(form, average);
     expectBelow(average, triples);
-    if (columns === 2) {
-      expectBeside(form, average);
-      expectBeside(triples, doubles);
-    } else {
-      expectBelow(form, average);
-      expectBelow(triples, doubles);
+    expectBelow(triples, doubles);
+    for (const box of [average, triples, doubles]) {
+      expect(Math.abs(box.width - form.width)).toBeLessThanOrEqual(1);
+      expect(Math.abs(box.x - form.x)).toBeLessThanOrEqual(1);
     }
 
     for (const name of [FORM, AVERAGE, DOUBLES]) {
