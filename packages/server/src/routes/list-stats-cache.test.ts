@@ -50,6 +50,7 @@ function endpoints(playerIds: readonly string[], matchIds: readonly string[]): s
     ...playerIds.flatMap((id) => [
       ...TYPES.map((type) => `/players/${id}/stats?type=${type}`),
       ...TYPES.map((type) => `/players/${id}/form?type=${type}`),
+      ...TYPES.map((type) => `/players/${id}/daily?type=${type}`),
       `/players/${id}/frequent-hits`,
     ]),
     `/players/${anna}/head-to-head/${bartek}`,

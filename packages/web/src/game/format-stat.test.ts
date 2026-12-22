@@ -10,6 +10,7 @@ import {
   formatLegDifference,
   formatMegabytes,
   formatNumber,
+  formatWholePercent,
   formatPercent,
 } from './format-stat';
 
@@ -105,6 +106,14 @@ describe('formatDoubles', () => {
 
   it('renders a dash without attempts', () => {
     expect(formatDoubles({ doublesPercent: null, doublesHit: 0, doubleAttempts: 0 })).toBe('—');
+  });
+});
+
+describe('formatWholePercent', () => {
+  it('rounds to a whole percent', () => {
+    expect(formatWholePercent(33.3)).toBe('33%');
+    expect(formatWholePercent(66.7)).toBe('67%');
+    expect(formatWholePercent(0)).toBe('0%');
   });
 });
 

@@ -19,6 +19,7 @@ import {
   MatchSummary,
   PairCameraResponse,
   Player,
+  PlayerDailyStats,
   PlayerForm,
   PlayerStats,
   PublicTournamentMatch,
@@ -319,8 +320,12 @@ export function getHeadToHead(playerId: string, opponentId: string, period: Stat
   );
 }
 
-export function getPlayerForm(playerId: string, filter: StatsFilter, period: StatsPeriod): Promise<PlayerForm> {
-  return request(withQuery(`/players/${encodeURIComponent(playerId)}/form`, { type: filter, period }), PlayerForm);
+export function getPlayerForm(playerId: string, filter: StatsFilter): Promise<PlayerForm> {
+  return request(withQuery(`/players/${encodeURIComponent(playerId)}/form`, { type: filter }), PlayerForm);
+}
+
+export function getPlayerDaily(playerId: string, filter: StatsFilter): Promise<PlayerDailyStats> {
+  return request(withQuery(`/players/${encodeURIComponent(playerId)}/daily`, { type: filter }), PlayerDailyStats);
 }
 
 export function getFrequentHits(playerId: string): Promise<FrequentHitsResponse> {

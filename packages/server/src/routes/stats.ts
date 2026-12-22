@@ -1,4 +1,12 @@
-import { FinishingDoublesQuery, HeadToHeadQuery, OverallQuery, PlayerFormQuery, PlayerStatsQuery, RankingsQuery } from '@autoscore/schema';
+import {
+  FinishingDoublesQuery,
+  HeadToHeadQuery,
+  OverallQuery,
+  PlayerDailyStatsQuery,
+  PlayerFormQuery,
+  PlayerStatsQuery,
+  RankingsQuery,
+} from '@autoscore/schema';
 import type { FastifyInstance } from 'fastify';
 import { invalidRequest } from '../errors.js';
 import type { StatsService } from '../stats-service.js';
@@ -29,7 +37,15 @@ export function statsRoutes(app: FastifyInstance, stats: StatsService): void {
     if (!parsed.success) {
       throw invalidRequest(parsed.error.issues);
     }
-    return stats.playerForm(request.params.id, parsed.data.type, parsed.data.period);
+    return stats.playerForm(request.params.id, parsed.data.type);
+  });
+
+  app.get<IdParams>('/players/:id/daily', async (request) => {
+    const parsed = PlayerDailyStatsQuery.safeParse(request.query);
+    if (!parsed.success) {
+      throw invalidRequest(parsed.error.issues);
+    }
+    return stats.playerDaily(request.params.id, parsed.data.type);
   });
 
   app.get<IdParams>('/players/:id/frequent-hits', async (request) => stats.frequentHits(request.params.id));

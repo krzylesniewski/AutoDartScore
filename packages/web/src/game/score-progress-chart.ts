@@ -1,5 +1,5 @@
 import { DARTS_PER_TURN, type LegProgress } from '@autoscore/schema';
-import type { ChartSize, ChartTick } from './form-chart';
+import type { ChartSize, ChartTick } from './line-chart';
 
 export interface ProgressChartPoint {
   readonly x: number;
