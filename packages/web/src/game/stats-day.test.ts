@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatStatsDay, statsDayKey } from './stats-day';
+import { formatStatsDay, formatStatsWeekday, statsDayKey } from './stats-day';
 
 describe('statsDayKey', () => {
   it('moves a late December evening in UTC to the next Warsaw day (UTC+1)', () => {
@@ -25,5 +25,16 @@ describe('formatStatsDay', () => {
   it('shows another day as zero-padded DD.MM', () => {
     expect(formatStatsDay('2026-12-05', '2026-12-21')).toBe('05.12');
     expect(formatStatsDay('2026-01-09', '2026-12-21')).toBe('09.01');
+  });
+});
+
+describe('formatStatsWeekday', () => {
+  it('names today without a weekday', () => {
+    expect(formatStatsWeekday('2026-12-21', '2026-12-21')).toBe('dziś');
+  });
+
+  it('puts the weekday before the date', () => {
+    expect(formatStatsWeekday('2026-12-18', '2026-12-21')).toBe('pt 18.12');
+    expect(formatStatsWeekday('2026-12-20', '2026-12-21')).toBe('nd 20.12');
   });
 });

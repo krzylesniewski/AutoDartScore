@@ -1,6 +1,7 @@
 import type {
   MatchListItem,
   Player,
+  PlayerDailyStats,
   PlayerForm,
   PlayerStats,
   StatsFilter,
@@ -8,11 +9,23 @@ import type {
   StatsPeriod,
   StatsRankings,
 } from '@autoscore/schema';
-import { Fragment, useEffect, useEffectEvent, useState } from 'react';
-import { ApiRequestError, getOverall, getPlayerForm, getPlayerStats, getRankings, listMatches, listPlayers } from '../api/client';
+import { Fragment, useEffect, useEffectEvent, useState, type ReactNode } from 'react';
+import {
+  ApiRequestError,
+  getOverall,
+  getPlayerDaily,
+  getPlayerForm,
+  getPlayerStats,
+  getRankings,
+  listMatches,
+  listPlayers,
+} from '../api/client';
 import { requestKey } from '../api/request-key';
 import { AppNav } from '../components/AppNav';
 import { Avatar } from '../components/Avatar';
+import { DailyAverageChart } from '../components/DailyAverageChart';
+import { DailyDoublesChart } from '../components/DailyDoublesChart';
+import { DailyTriplesChart } from '../components/DailyTriplesChart';
 import { FinishingDoublesPanel } from '../components/FinishingDoublesPanel';
 import { FormChart } from '../components/FormChart';
 import { HeadToHeadPanel } from '../components/HeadToHeadPanel';
@@ -252,7 +265,7 @@ function RankingContent({ data }: { data: RankingData }) {
   return data.view === 'overall' ? <OverallBoard overall={data.overall} /> : <RankingBoard rankings={data.rankings} />;
 }
 
-// Okres zawęża kartę statystyk, zamknięcia na double i bilans 1v1. Forma ma własne okno 7 dni, a historia gier zostaje pełna.
+// Okres zawęża kartę statystyk, zamknięcia na double i bilans 1v1. Cztery wykresy mają własne okno 7 dni, a historia gier zostaje pełna.
 function PlayerCard({ playerId, period, onPeriodChange }: { playerId: string } & PeriodProps) {
   // Zmiana profilu zwiększa version, co odświeża chipy graczy, profil i historię z nowym imieniem.
   // Lista graczy zostaje na ekranie w trakcie odświeżania, więc profil i wybrany rywal nie znikają.
@@ -263,6 +276,7 @@ function PlayerCard({ playerId, period, onPeriodChange }: { playerId: string } &
   const [settledStats, setSettledStats] = useState<{ key: string; result: Settled<PlayerStats> } | null>(null);
   const stats: Loaded<PlayerStats> = settledStats?.key === statsKey ? settledStats.result : { status: 'loading' };
   const form = useLoaded<PlayerForm>(requestKey(playerId, filter), () => getPlayerForm(playerId, filter), pl.formFailed);
+  const daily = useLoaded<PlayerDailyStats>(requestKey(playerId, filter), () => getPlayerDaily(playerId, filter), pl.dailyFailed);
   const history = useLoaded<MatchListItem[]>(requestKey(playerId, version), () => listMatches({ playerId }), pl.loadMatchesFailed);
   const known = players.status === 'ready' ? players.value : [];
   const current = known.find((player) => player.id === playerId);
@@ -352,17 +366,23 @@ function PlayerCard({ playerId, period, onPeriodChange }: { playerId: string } &
           <div className="flex min-w-0 flex-col gap-5 sm:gap-6">
             <StatsCard stats={stats} />
 
-            <section aria-labelledby="player-form" className="sc-panel">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <h2 id="player-form" className={panelHeading}>
-                  {pl.form}
-                </h2>
-                <span className="text-sm text-(--color-text-muted)">{pl.formSubtitle}</span>
+            {/* 704 px to dwa panele po 340 px i odstęp 24 px. */}
+            <div className="@container">
+              <div className="grid grid-cols-1 gap-5 sm:gap-6 @min-[704px]:grid-cols-2">
+                <TrendPanel id="player-form" title={pl.form} subtitle={pl.formSubtitle} data={form}>
+                  {(value) => <FormChart points={value.points} />}
+                </TrendPanel>
+                <TrendPanel id="player-daily-average" title={pl.dailyAverage} subtitle={pl.dailyAverageSubtitle} data={daily}>
+                  {(value) => <DailyAverageChart days={value.days} />}
+                </TrendPanel>
+                <TrendPanel id="player-daily-triples" title={pl.dailyTriples} subtitle={pl.dailyTriplesSubtitle} data={daily}>
+                  {(value) => <DailyTriplesChart days={value.days} />}
+                </TrendPanel>
+                <TrendPanel id="player-daily-doubles" title={pl.statDoubles} subtitle={pl.dailyDoublesSubtitle} data={daily}>
+                  {(value) => <DailyDoublesChart days={value.days} />}
+                </TrendPanel>
               </div>
-              {form.status === 'loading' && <p className="text-(--color-text-muted)">{pl.loading}</p>}
-              {form.status === 'error' && <ErrorText text={form.message} />}
-              {form.status === 'ready' && <FormChart points={form.value.points} />}
-            </section>
+            </div>
 
             <FinishingDoublesPanel
               filter={filter}
@@ -395,6 +415,30 @@ function PlayerCard({ playerId, period, onPeriodChange }: { playerId: string } &
         </div>
       </div>
     </main>
+  );
+}
+
+interface TrendPanelProps<T> {
+  id: string;
+  title: string;
+  subtitle: string;
+  data: Loaded<T>;
+  children(value: T): ReactNode;
+}
+
+function TrendPanel<T>({ id, title: heading, subtitle, data, children }: TrendPanelProps<T>) {
+  return (
+    <section aria-labelledby={id} className="sc-panel min-w-0">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 id={id} className={panelHeading}>
+          {heading}
+        </h2>
+        <span className="text-sm text-(--color-text-muted)">{subtitle}</span>
+      </div>
+      {data.status === 'loading' && <p className="text-(--color-text-muted)">{pl.loading}</p>}
+      {data.status === 'error' && <ErrorText text={data.message} />}
+      {data.status === 'ready' && children(data.value)}
+    </section>
   );
 }
 

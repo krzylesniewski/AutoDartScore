@@ -43,6 +43,11 @@ export function formatPercent(value: number | null): string {
   return value === null ? NO_VALUE : `${formatDecimal(value, 1)}%`;
 }
 
+// Bez miejsc po przecinku, bo nad punktami wykresu musi się zmieścić siedem etykiet obok siebie.
+export function formatWholePercent(value: number): string {
+  return `${Math.round(value)}%`;
+}
+
 export function formatDoublesParts(line: Pick<PlayerStatLine, 'doublesPercent' | 'doublesHit' | 'doubleAttempts'>): {
   value: string;
   detail: string | null;

@@ -69,6 +69,64 @@ describe('LineChart', () => {
     expect(items[1]?.textContent).toBe('Miejsce 2: T20 2.0, T19 —, T18 1.0');
   });
 
+  it('shows the slot text once when every series is empty at the slot', () => {
+    const { container } = renderChart({
+      series: three.map((entry) => ({ ...entry, values: [1, null, 2] })),
+      slots: slots(3).map((slot) => ({ ...slot, noValueText: 'brak gier' })),
+    });
+    const items = within(container.querySelector('ol') as HTMLElement).getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Miejsce 1: T20 1.0, T19 1.0, T18 1.0',
+      'Miejsce 2: brak gier',
+      'Miejsce 3: T20 2.0, T19 2.0, T18 2.0',
+    ]);
+    fireEvent.keyDown(plot(container), { key: 'ArrowLeft' });
+    expect(readout(container)).toBe('D2 · brak gier');
+  });
+
+  it('keeps the empty text for one series without a value while another has one', () => {
+    const { container } = renderChart({ series: three, slots: slots(3).map((slot) => ({ ...slot, noValueText: 'brak gier' })) });
+    fireEvent.keyDown(plot(container), { key: 'ArrowLeft' });
+    expect(readout(container)).toBe('D2 · T20 2.0 · T19 — · T18 1.0');
+  });
+
+  it('puts the detail after the value in the readout and in the list', () => {
+    const { container } = renderChart({
+      series: [{ id: 'a', label: 'A', values: [33, 50], style: 'accent' }],
+      slots: slots(2).map((slot, index) => (index === 1 ? { ...slot, detail: '4/12' } : slot)),
+    });
+    expect(readout(container)).toBe('D2 · 50.0 · 4/12');
+    const items = within(screen.getByRole('list')).getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual(['Miejsce 1: 33.0', 'Miejsce 2: 50.0, 4/12']);
+  });
+
+  it('renders one axis label per slot without a short version', () => {
+    const { container } = renderChart();
+    const labels = [...container.querySelectorAll('[data-axis-label]')];
+    expect(labels.map((label) => label.textContent)).toEqual(['D1', 'D2', 'D3', 'D4']);
+    for (const label of labels) {
+      expect(label.className).not.toContain('hidden');
+    }
+  });
+
+  it('renders both versions of an axis label and hides every second long one on a narrow chart', () => {
+    const { container } = renderChart({
+      series: [{ id: 'a', label: 'A', values: [1, 2, 3, 4, 5, 6, 7], style: 'accent' }],
+      slots: slots(7).map((slot, index) => ({ ...slot, axisLabel: `Dzień ${index + 1}`, axisLabelShort: `K${index + 1}` })),
+    });
+    const labels = [...container.querySelectorAll('[data-axis-label]')];
+    const short = labels.filter((label) => label.textContent?.startsWith('K'));
+    const long = labels.filter((label) => label.textContent?.startsWith('Dzień'));
+    expect(short.map((label) => label.textContent)).toEqual(['K1', 'K2', 'K3', 'K4', 'K5', 'K6', 'K7']);
+    expect(short.every((label) => label.classList.contains('sm:hidden'))).toBe(true);
+    expect(long.every((label) => label.classList.contains('max-sm:hidden'))).toBe(true);
+    expect(long.filter((label) => label.classList.contains('sm:@max-xl:hidden')).map((label) => label.textContent)).toEqual([
+      'Dzień 2',
+      'Dzień 4',
+      'Dzień 6',
+    ]);
+  });
+
   it('starts the readout at the last slot with data, without a guide', () => {
     const { container } = renderChart();
     expect(readout(container)).toBe('D3 · 50.0');

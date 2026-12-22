@@ -3,6 +3,7 @@ import type {
   HeadToHead,
   MatchListItem,
   Player,
+  PlayerDay,
   PlayerFormPoint,
   PlayerStats,
   RankingEntry,
@@ -12,7 +13,7 @@ import type {
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pl } from '../i18n/pl';
-import { listItem, player, statLine } from '../test/snapshots';
+import { listItem, player, playerDays, statLine } from '../test/snapshots';
 import { StatsScreen } from './StatsScreen';
 
 function json(status: number, body: unknown): Response {
@@ -118,6 +119,7 @@ let rankings: StatsRankings;
 let overall: (period: string) => Response;
 let profiles: Player[];
 let form: PlayerFormPoint[];
+let daily: PlayerDay[] | null; // null to błąd serwera
 let headToHead: (opponentId: string) => HeadToHead;
 let finishing: FinishingDoubles['doubles'];
 let history: MatchListItem[];
@@ -131,6 +133,7 @@ beforeEach(() => {
   overall = (period) => json(200, { ...overallFixture, period });
   profiles = players;
   form = [];
+  daily = playerDays();
   headToHead = (opponentId) => ({ ...emptyHeadToHead, opponentId });
   finishing = [
     { segment: 1, count: 124 },
@@ -192,6 +195,14 @@ beforeEach(() => {
       const formRequest = /^\/api\/players\/([^/]+)\/form\?type=(\w+)$/.exec(url);
       if (formRequest) {
         return Promise.resolve(json(200, { playerId: formRequest[1], filter: formRequest[2], points: form }));
+      }
+      const dailyRequest = /^\/api\/players\/([^/]+)\/daily\?type=(\w+)$/.exec(url);
+      if (dailyRequest) {
+        return Promise.resolve(
+          daily === null
+            ? json(500, { error: 'internal', message: 'boom' })
+            : json(200, { playerId: dailyRequest[1], filter: dailyRequest[2], days: daily }),
+        );
       }
       const headToHeadRequest = /\/head-to-head\/([^/?]+)\?period=(\w+)$/.exec(url);
       if (headToHeadRequest) {
@@ -835,6 +846,76 @@ describe('StatsScreen: form chart', () => {
   });
 });
 
+describe('StatsScreen: daily charts', () => {
+  const DAILY_PANELS = ['Średnia dnia', 'T20 / T19 / T18', '% doubli'] as const;
+
+  function region(name: string): HTMLElement {
+    return screen.getByRole('region', { name });
+  }
+
+  function dailyRequests(): string[] {
+    return urls.filter((url) => url.includes('/daily'));
+  }
+
+  it('puts the four charts after the stats card and before the finishing doubles', async () => {
+    render(<StatsScreen playerId="p1" />);
+    await vi.waitFor(() => expect(document.querySelector('dl')).not.toBeNull());
+    const names = ['Forma', ...DAILY_PANELS, 'Zamknięcia na double'];
+    const titles = screen.getAllByRole('region').map((panel) => panel.querySelector('h2')?.textContent ?? '');
+    expect(titles.filter((name) => names.includes(name))).toEqual(names);
+    expect(card().compareDocumentPosition(region('Forma')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('gives every panel a subtitle with the 7-day window', async () => {
+    render(<StatsScreen playerId="p1" />);
+    for (const name of ['Forma', ...DAILY_PANELS]) {
+      expect(within(region(name)).getByText(/ostatnie 7 dni$/)).toBeTruthy();
+    }
+    await vi.waitFor(() => expect(within(region('% doubli')).queryByText(pl.loading)).toBeNull());
+  });
+
+  it('draws the three charts from one request, with a day without games in the middle', async () => {
+    daily = playerDays({
+      18: { average: 45.5, t20Hits: 3, t19Hits: 2, t18Hits: 1, doubleAttempts: 12, doublesHit: 4, doublesPercent: 33.3 },
+      20: { average: 60.25, t20Hits: 5, t19Hits: 0, t18Hits: 2, doubleAttempts: 4, doublesHit: 2, doublesPercent: 50 },
+    });
+    render(<StatsScreen playerId="p1" />);
+    expect(await screen.findByRole('img', { name: 'Wykres średniej dnia, ostatnia średnia 60,25' })).toBeTruthy();
+    expect(within(region('Średnia dnia')).getByText('nd 20.12 · 60,25')).toBeTruthy();
+    expect(within(region('T20 / T19 / T18')).getByText('nd 20.12 · T20 5 · T19 0 · T18 2')).toBeTruthy();
+    expect(within(region('% doubli')).getByText('nd 20.12 · 50% · 2/4')).toBeTruthy();
+    for (const name of DAILY_PANELS) {
+      expect(within(region(name)).getByText('sb 19.12: brak gier')).toBeTruthy();
+    }
+    expect(dailyRequests()).toEqual(['/api/players/p1/daily?type=all']);
+  });
+
+  it('shows a text without a chart for an empty window', async () => {
+    render(<StatsScreen playerId="p1" />);
+    for (const name of DAILY_PANELS) {
+      expect(await within(region(name)).findByText('Brak gier w ostatnich 7 dniach.')).toBeTruthy();
+      expect(within(region(name)).queryByRole('img')).toBeNull();
+    }
+  });
+
+  it('shows the error in the three daily panels and keeps the form', async () => {
+    daily = null;
+    form = [{ matchId: 'm1', type: 'match', createdAt: '2026-10-15T18:30:00.000Z', average: 45.5, legs: 1 }];
+    render(<StatsScreen playerId="p1" />);
+    for (const name of DAILY_PANELS) {
+      expect(await within(region(name)).findByText('Nie udało się pobrać statystyk dziennych')).toBeTruthy();
+    }
+    expect(await within(region('Forma')).findByRole('img', { name: /^Wykres formy: 1 gra/ })).toBeTruthy();
+  });
+
+  it('requests the days again with the new type filter', async () => {
+    render(<StatsScreen playerId="p1" />);
+    await vi.waitFor(() => expect(dailyRequests()).toEqual(['/api/players/p1/daily?type=all']));
+    fireEvent.click(screen.getByRole('button', { name: 'Mecze 1v1' }));
+    await vi.waitFor(() => expect(dailyRequests()).toEqual(['/api/players/p1/daily?type=all', '/api/players/p1/daily?type=match']));
+  });
+});
+
 describe('StatsScreen: head-to-head', () => {
   function panel(): HTMLElement {
     return screen.getByRole('region', { name: 'Bilans 1v1' });
@@ -973,7 +1054,7 @@ describe('StatsScreen: period', () => {
     expect(pressed('30 dni')).toBe('true');
   });
 
-  it('narrows stats and head-to-head on the player card but not the form or the history', async () => {
+  it('narrows stats and head-to-head on the player card but not the charts or the history', async () => {
     render(<StatsScreen playerId="p1" />);
     const panel = await screen.findByRole('region', { name: 'Bilans 1v1' });
     expect(pressed('Cały czas')).toBe('true');
@@ -983,6 +1064,8 @@ describe('StatsScreen: period', () => {
     await vi.waitFor(() => expect(urls).toContain('/api/players/p1/form?type=all'));
     const formRequests = () => urls.filter((url) => url === '/api/players/p1/form?type=all').length;
     const formBefore = formRequests();
+    const dailyRequests = () => urls.filter((url) => url.includes('/daily'));
+    await vi.waitFor(() => expect(dailyRequests()).toEqual(['/api/players/p1/daily?type=all']));
 
     fireEvent.click(periodButton('30 dni'));
     expect(pressed('30 dni')).toBe('true');
@@ -991,6 +1074,7 @@ describe('StatsScreen: period', () => {
       expect(urls).toContain('/api/players/p1/head-to-head/p2?period=30d');
     });
     expect(formRequests()).toBe(formBefore);
+    expect(dailyRequests()).toEqual(['/api/players/p1/daily?type=all']);
     expect(
       within(screen.getByRole('region', { name: 'Bilans 1v1' }))
         .getByRole('button', { name: 'Bartek' })
