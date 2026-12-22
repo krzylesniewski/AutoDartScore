@@ -22,3 +22,13 @@ export function formatStatsDay(key: string, todayKey: string): string {
   const [, month = '', day = ''] = key.split('-');
   return `${pad(day, 2)}.${pad(month, 2)}`;
 }
+
+// Dzień z dniem tygodnia: „dziś” albo „pt 18.12”. Date.UTC i getUTCDay uniezależniają wynik od strefy urządzenia.
+export function formatStatsWeekday(key: string, todayKey: string): string {
+  const label = formatStatsDay(key, todayKey);
+  if (key === todayKey) {
+    return label;
+  }
+  const [year = 0, month = 1, day = 1] = key.split('-').map(Number);
+  return `${pl.weekdaysShort[new Date(Date.UTC(year, month - 1, day)).getUTCDay()] ?? ''} ${label}`;
+}

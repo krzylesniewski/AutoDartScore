@@ -1,4 +1,4 @@
-import { useId, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { Fragment, useId, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import {
   lineChart,
   nearestSlot,
@@ -42,25 +42,52 @@ const LOOKS: Record<LineChartStyle, SeriesLook> = {
 };
 
 // Liczby osi są w HTML, bo tekst w SVG z preserveAspectRatio="none" rozciągnąłby się razem z wykresem.
-const axisNumber = 'font-display text-sm leading-none font-semibold text-(--color-text-muted) tabular-nums sm:text-base';
+// Rozmiar zależy od szerokości wykresu, a nie ekranu. Poniżej 19rem siedem etykiet w text-sm nachodziłoby na siebie.
+const axisNumber =
+  'font-display text-sm leading-none font-semibold text-(--color-text-muted) tabular-nums @max-[19rem]:text-xs @md:text-base';
 // Bez forced-color-adjust-none przeglądarka w trybie wymuszonych kolorów zamienia tło znacznika na tło strony i znacznik znika.
 const forcedMarker = 'forced-color-adjust-none forced-colors:bg-[CanvasText]';
 const forcedHalo = 'forced-color-adjust-none forced-colors:bg-[Canvas]';
+// Siedem etykiet z dniem tygodnia nie mieści się obok siebie na wykresie węższym niż 36rem.
+const alternateLabel = 'sm:@max-xl:hidden';
 const triangle = '[clip-path:polygon(50%_0,100%_100%,0_100%)]';
 
 function percent(value: number, total: number): string {
   return `${(value / total) * 100}%`;
 }
 
+// Szerokość w ch, czyli w cyfrach. Znak % jest szerszy od cyfry, więc liczy się podwójnie.
+function textWidth(text: string): number {
+  return text.length + text.split('%').length - 1;
+}
+
 // Tekst wyśrodkowany na x zatrzymuje się w szerokości wykresu, żeby nie wyszedł poza kartę.
 function clampedLeft(x: number, text: string): string {
-  const half = `${text.length / 2}ch`;
+  const half = `${textWidth(text) / 2}ch`;
   return `clamp(${half}, ${percent(x, SIZE.width)}, calc(100% - ${half}))`;
 }
 
 // Liczba osi y jest wyśrodkowana na linii, ale przy górnej i dolnej krawędzi zatrzymuje się w wysokości wykresu.
 function axisTop(position: number): string {
   return `clamp(0.5em, ${percent(position, SIZE.height)}, calc(100% - 0.5em))`;
+}
+
+interface AxisLabelProps {
+  x: number;
+  text: string;
+  className?: string;
+}
+
+function AxisLabel({ x, text, className = '' }: AxisLabelProps) {
+  return (
+    <span
+      data-axis-label
+      className={`absolute top-0 -translate-x-1/2 whitespace-nowrap ${axisNumber} ${className}`}
+      style={{ left: clampedLeft(x, text) }}
+    >
+      {text}
+    </span>
+  );
 }
 
 interface MarkerProps {
@@ -146,13 +173,16 @@ function LineChartView({
   const several = series.length > 1;
 
   function slotValues(index: number, separator: string): string {
-    return series
-      .map((entry) => {
-        const value = entry.values[index] ?? null;
-        const text = value === null ? emptySlotText : formatValue(value);
-        return several ? `${entry.label} ${text}` : text;
-      })
-      .join(separator);
+    const slot = slots[index];
+    if (slot?.noValueText !== undefined && series.every((entry) => (entry.values[index] ?? null) === null)) {
+      return slot.noValueText;
+    }
+    const texts = series.map((entry) => {
+      const value = entry.values[index] ?? null;
+      const text = value === null ? emptySlotText : formatValue(value);
+      return several ? `${entry.label} ${text}` : text;
+    });
+    return [...texts, ...(slot?.detail === undefined ? [] : [slot.detail])].join(separator);
   }
 
   function pick(event: PointerEvent<HTMLDivElement>): void {
@@ -175,7 +205,7 @@ function LineChartView({
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="@container flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <p aria-live="polite" data-readout className="font-display text-lg font-semibold text-(--color-text) tabular-nums sm:text-xl">
           {`${slots[active]?.readoutLabel ?? ''} · ${slotValues(active, ' · ')}`}
@@ -327,7 +357,7 @@ function LineChartView({
                   key={`${series[index]?.id ?? index}-${point.index}`}
                   aria-hidden="true"
                   data-value-label
-                  className={`pointer-events-none absolute -translate-x-1/2 ${below ? 'translate-y-2.5' : '-translate-y-[calc(100%+0.625rem)]'} font-display text-sm leading-none font-semibold whitespace-nowrap text-(--color-text) tabular-nums sm:text-base`}
+                  className={`pointer-events-none absolute -translate-x-1/2 ${below ? 'translate-y-2.5' : '-translate-y-[calc(100%+0.625rem)]'} font-display text-sm leading-none font-semibold whitespace-nowrap text-(--color-text) tabular-nums @max-[19rem]:text-xs @md:text-base`}
                   style={{ left: clampedLeft(point.x, text), top: percent(point.y, SIZE.height) }}
                 >
                   {text}
@@ -338,16 +368,17 @@ function LineChartView({
         </div>
         <div aria-hidden="true" className="relative col-start-2">
           <span className={`invisible block ${axisNumber}`}>0</span>
-          {layout.axisLabels.map((tick) => {
-            const text = slots[tick.value]?.axisLabel ?? '';
+          {layout.axisLabels.map((tick, position) => {
+            const { axisLabel = '', axisLabelShort } = slots[tick.value] ?? {};
+            if (axisLabelShort === undefined) {
+              return <AxisLabel key={tick.value} x={tick.position} text={axisLabel} />;
+            }
+            const alternate = position % 2 === 1 && position < layout.axisLabels.length - 1;
             return (
-              <span
-                key={tick.value}
-                className={`absolute top-0 -translate-x-1/2 ${axisNumber}`}
-                style={{ left: clampedLeft(tick.position, text) }}
-              >
-                {text}
-              </span>
+              <Fragment key={tick.value}>
+                <AxisLabel x={tick.position} text={axisLabelShort} className="sm:hidden" />
+                <AxisLabel x={tick.position} text={axisLabel} className={alternate ? `max-sm:hidden ${alternateLabel}` : 'max-sm:hidden'} />
+              </Fragment>
             );
           })}
         </div>

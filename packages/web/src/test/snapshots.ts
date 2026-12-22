@@ -14,6 +14,7 @@ import type {
   MatchSummary,
   MatchSummaryPlayer,
   Player,
+  PlayerDay,
   PlayerStatLine,
   PublicMatch,
   PublicTournamentMatch,
@@ -315,6 +316,22 @@ export function statLine(overrides: Partial<PlayerStatLine> = {}): PlayerStatLin
     legsWon: 0,
     ...overrides,
   };
+}
+
+// Siedem dni od wtorku 15.12 do dzisiaj, czyli poniedziałku 21.12.2026. Klucz to dzień miesiąca, a dzień bez wpisu nie ma gier.
+export function playerDays(byDay: Readonly<Record<number, Partial<PlayerDay>>> = {}): PlayerDay[] {
+  return [15, 16, 17, 18, 19, 20, 21].map((day) => ({
+    date: `2026-12-${day}`,
+    games: byDay[day] === undefined ? 0 : 1,
+    average: null,
+    t20Hits: 0,
+    t19Hits: 0,
+    t18Hits: 0,
+    doubleAttempts: 0,
+    doublesHit: 0,
+    doublesPercent: null,
+    ...byDay[day],
+  }));
 }
 
 export function summaryPlayer(playerId: string, overrides: Partial<PlayerStatLine> = {}): MatchSummaryPlayer {

@@ -26,8 +26,11 @@ export type LineChartStyle = 'accent' | 'text' | 'muted';
 // Dane miejsca dla komponentu wykresu. Etykieta osi pokaże się tylko, jeśli układ ją zachowa.
 export interface LineChartSlot {
   readonly axisLabel?: string;
+  readonly axisLabelShort?: string; // tekst osi poniżej sm
   readonly readoutLabel: string;
   readonly srLabel: string;
+  readonly noValueText?: string; // zastępuje wartości, gdy żadna seria nie ma tu wartości
+  readonly detail?: string; // tekst za wartościami w odczycie i na liście dla czytników ekranu
 }
 
 export interface LineChartSeries {
