@@ -42,9 +42,9 @@ const LOOKS: Record<LineChartStyle, SeriesLook> = {
 };
 
 // Liczby osi są w HTML, bo tekst w SVG z preserveAspectRatio="none" rozciągnąłby się razem z wykresem.
-// Rozmiar zależy od szerokości wykresu, a nie ekranu. Poniżej 19rem siedem etykiet w text-sm nachodziłoby na siebie.
+// Rozmiar zależy od szerokości wykresu, a nie ekranu. Poniżej 20rem siedem etykiet w text-sm nachodziłoby na siebie.
 const axisNumber =
-  'font-display text-sm leading-none font-semibold text-(--color-text-muted) tabular-nums @max-[19rem]:text-xs @md:text-base';
+  'font-display text-sm leading-none font-semibold text-(--color-text-muted) tabular-nums @max-[20rem]:text-xs @md:text-base';
 // Bez forced-color-adjust-none przeglądarka w trybie wymuszonych kolorów zamienia tło znacznika na tło strony i znacznik znika.
 const forcedMarker = 'forced-color-adjust-none forced-colors:bg-[CanvasText]';
 const forcedHalo = 'forced-color-adjust-none forced-colors:bg-[Canvas]';
@@ -357,7 +357,7 @@ function LineChartView({
                   key={`${series[index]?.id ?? index}-${point.index}`}
                   aria-hidden="true"
                   data-value-label
-                  className={`pointer-events-none absolute -translate-x-1/2 ${below ? 'translate-y-2.5' : '-translate-y-[calc(100%+0.625rem)]'} font-display text-sm leading-none font-semibold whitespace-nowrap text-(--color-text) tabular-nums @max-[19rem]:text-xs @md:text-base`}
+                  className={`pointer-events-none absolute -translate-x-1/2 ${below ? 'translate-y-2.5' : '-translate-y-[calc(100%+0.625rem)]'} font-display text-sm leading-none font-semibold whitespace-nowrap text-(--color-text) tabular-nums @max-[20rem]:text-xs @md:text-base`}
                   style={{ left: clampedLeft(point.x, text), top: percent(point.y, SIZE.height) }}
                 >
                   {text}
