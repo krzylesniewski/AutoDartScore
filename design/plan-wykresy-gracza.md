@@ -76,7 +76,7 @@ Jeden wspólny komponent wykresu liniowego dla wszystkich czterech paneli. Zasad
    - **„T20 / T19 / T18”**: liczba trafień na dzień, trzy serie z legendą, skala od zera, odczyt z trzema liczbami;
    - **„% doubli”**: trafione do prób na dublu na dzień, jedna seria, w odczycie także „trafione/próby” (np. „33% · 4/12”).
    Podtytuł każdego panelu kończy się na „ostatnie 7 dni”.
-3. **Układ:** cztery panele wykresów stoją razem pod kartą statystyk w lewej kolumnie, w kolejności: Forma, Średnia dnia, T20 / T19 / T18, % doubli. Siatka przez container queries: dwie kolumny (2×2), gdy kolumna ma miejsce na dwa wykresy po co najmniej 340 px, inaczej jedna kolumna. „Zamknięcia na double” zostają pod wykresami. Bez poziomego przewijania przy 390, 768, 1180 i 1440 px.
+3. **Układ:** cztery panele wykresów stoją razem pod kartą statystyk w lewej kolumnie, w kolejności: Forma, Średnia dnia, T20 / T19 / T18, % doubli. Siatka przez container queries: dwie kolumny (2×2), gdy kolumna ma miejsce na dwa wykresy po co najmniej 340 px, inaczej jedna kolumna. „Zamknięcia na double” zostają pod wykresami. **Zmiana 2026-12-22 (decyzja autora po obejrzeniu):** wykresy stoją zawsze jeden pod drugim, na całą szerokość kolumny, bo są wtedy czytelniejsze; siatka 2×2 znika. Bez poziomego przewijania przy 390, 768, 1180 i 1440 px.
 4. README (`packages/web/README.md`, opis ekranu gracza; README serwera, jeśli wymienia trasy) zgodne z nowym stanem.
 
 **Testy:** web: każdy panel z danymi, z pustym oknem, z dniem bez gier w środku i z błędem pobierania; zmiana filtra typu pobiera dane ponownie, zmiana „Okresu” nie; e2e: po rozegraniu gier profil gracza pokazuje cztery wykresy z dzisiejszym punktem, układ przy czterech szerokościach; zrzuty czterech szerokości w opisie PR-a.
