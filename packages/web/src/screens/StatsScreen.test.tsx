@@ -790,7 +790,7 @@ describe('StatsScreen: player profile', () => {
 describe('StatsScreen: form chart', () => {
   it('shows an empty state without completed legs', async () => {
     render(<StatsScreen playerId="p1" />);
-    expect(await screen.findByText('Brak ukończonych legów.')).toBeTruthy();
+    expect(await screen.findByText('Brak ukończonych legów w ostatnich 7 dniach.')).toBeTruthy();
     expect(urls).toContain('/api/players/p1/form?type=all');
     expect(screen.queryByRole('img')).toBeNull();
   });
@@ -802,22 +802,23 @@ describe('StatsScreen: form chart', () => {
     ];
     render(<StatsScreen playerId="p1" />);
     const chart = await screen.findByRole('img', { name: 'Wykres formy: 2 gry, ostatnia średnia 60,25' });
-    expect(chart.querySelectorAll('circle')).toHaveLength(2);
-    expect(chart.querySelector('path')).not.toBeNull();
-    const values = within(chart.parentElement as HTMLElement).getByRole('list');
+    const panel = screen.getByRole('region', { name: 'Forma' });
+    expect(panel.querySelectorAll('[data-marker]')).toHaveLength(2);
+    expect(chart.querySelector('path[data-series]')).not.toBeNull();
+    const values = panel.querySelector('ol') as HTMLElement;
     expect(
       within(values)
         .getAllByRole('listitem')
         .map((item) => item.textContent),
-    ).toEqual(['Gra 1: 45,50', 'Gra 2: 60,25']);
-    expect(chart.parentElement?.textContent).toContain('60,25');
+    ).toEqual(['Gra 1, 15.10: 45,50', 'Gra 2, 16.10: 60,25']);
+    expect(panel.querySelector('[data-plot]')?.textContent).toContain('60,25');
   });
 
-  it('draws one dot for a single game and follows the filter', async () => {
+  it('draws one marker for a single game and follows the filter', async () => {
     form = [{ matchId: 'm1', type: 'match', createdAt: '2026-10-15T18:30:00.000Z', average: 45.5, legs: 1 }];
     render(<StatsScreen playerId="p1" />);
     const chart = await screen.findByRole('img', { name: 'Wykres formy: 1 gra, ostatnia średnia 45,50' });
-    expect(chart.querySelectorAll('circle')).toHaveLength(1);
+    expect(screen.getByRole('region', { name: 'Forma' }).querySelectorAll('[data-marker]')).toHaveLength(1);
     expect(chart.querySelector('path')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Mecze 1v1' }));
     await vi.waitFor(() => expect(urls).toContain('/api/players/p1/form?type=match'));
@@ -1084,7 +1085,7 @@ describe('StatsScreen: period', () => {
     fireEvent.click(periodButton('30 dni'));
     expect(await screen.findByText('Brak rzutów')).toBeTruthy();
     expect(screen.queryByText('Nie udało się pobrać statystyk')).toBeNull();
-    expect(screen.getByText('Brak ukończonych legów.')).toBeTruthy();
+    expect(screen.getByText('Brak ukończonych legów w ostatnich 7 dniach.')).toBeTruthy();
   });
 });
 
