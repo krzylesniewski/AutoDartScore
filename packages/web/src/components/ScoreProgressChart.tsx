@@ -1,6 +1,6 @@
 import type { LegProgress, MatchSnapshotPlayer } from '@autoscore/schema';
 import { avatarStrokeClass } from '../game/avatar-color';
-import type { ChartTick } from '../game/form-chart';
+import type { ChartTick } from '../game/line-chart';
 import { scoreProgressChart } from '../game/score-progress-chart';
 import { pl } from '../i18n/pl';
 import { Avatar } from './Avatar';

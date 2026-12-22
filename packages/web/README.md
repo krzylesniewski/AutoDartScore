@@ -234,7 +234,7 @@ Przycisk „Overall” za „Trening” pokazuje wszystkie gry z wybranego okres
 - Profil z avatarem i przyciskiem „Edytuj profil”: imię, avatar z tej samej siatki emoji i kolor. Niezmieniony avatar nie jest wysyłany, więc starszy avatar z tekstem zostaje.
 - „Archiwizuj” (z potwierdzeniem) albo „Przywróć”. Na liście graczy są też zarchiwizowani, z napisem „Zarchiwizowany”.
 - Pod profilem statystyki z tym samym filtrem typu gier co w rankingu, z „Turniej”, ale bez „Overall”. Obejmują też „Win rate” („—” bez ukończonych gier) i „Trafienia T20”.
-- Wykres formy: średnia z ukończonych legów w każdej grze z ostatnich 7 dni, dla tego samego filtra, z liniami siatki na okrągłych średnich i numerami gier na osi poziomej.
+- Wykres formy: średnia z ukończonych legów w każdej grze z ostatnich 7 dni, dla tego samego filtra, z liniami siatki na okrągłych średnich. Pod pierwszą grą każdego dnia stoi data, a przy dzisiejszych grach „dziś”. Cienkie pionowe linie oddzielają dni. Wartości są przy najwyższej, najniższej i ostatniej grze. Odczyt nad wykresem („data · średnia”) zaczyna się od ostatniej gry i idzie za myszą, dotknięciem i strzałkami po przejściu na wykres klawiszem Tab. Dni liczą się w strefie statystyk, tak jak na serwerze.
 - „Zamknięcia na double” pod wykresem formy: to samo co w rankingu, ale tylko zamknięcia tego gracza, z tym samym filtrem typu gier i okresem.
 - Bilans 1v1 z wybranym rywalem z ukończonych meczów 1v1.
 - Historia gier gracza.
