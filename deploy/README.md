@@ -9,6 +9,9 @@ Ten katalog uruchamia aplikację jako usługę systemd na małym serwerze z Ubun
 - `pull-backup.sh`: kopiuje najnowszą kopię z serwera na Maca, trzyma 30 najnowszych kopii lokalnie i kończy się błędem, gdy najnowsza kopia na serwerze ma więcej niż 48 h.
 - `pl.autoscore.pull-backup.plist`: wzór zadania `launchd`, które codziennie uruchamia `pull-backup.sh` na Macu (patrz [Kopie na Macu](#kopie-na-macu)).
 - `test-pull-backup.sh`: próba `pull-backup.sh` z atrapami `ssh` i `scp`, bez serwera.
+- `mail-backup.sh`: wysyła najnowszą codzienną kopię mailem jako załącznik, raz w tygodniu z crona (patrz [Kopia na maila](#kopia-na-maila)).
+- `mail-backup.env.example`: wzór pliku z ustawieniami wysyłki.
+- `test-mail-backup.sh`: próba `mail-backup.sh` z atrapą `curl`, bez serwera i bez sieci.
 - `migrate-db.sh`: jednorazowe przeniesienie lokalnej bazy na serwer. `test-migrate-db.sh` sprawdza go na bazach tymczasowych.
 - `test-deploy.sh`: próba `deploy.sh` i rollbacku na tymczasowym klonie, bez serwera (patrz [Testy skryptów](#testy-skryptów)).
 
@@ -93,7 +96,7 @@ Kopie trafiają do `/home/autoscore/backups/daily`. Każda przechodzi `PRAGMA in
 deploy/pull-backup.sh --ssh <użytkownik>@<host> --port <port> --local-dir <katalog-na-kopie>
 ```
 
-Codzienne pobieranie na Maca opisuje sekcja [Kopie na Macu](#kopie-na-macu).
+Codzienne pobieranie na Maca opisuje sekcja [Kopie na Macu](#kopie-na-macu). Cotygodniową wysyłkę mailem opisuje sekcja [Kopia na maila](#kopia-na-maila).
 
 ## Kopie na Macu
 
@@ -145,6 +148,51 @@ Usunięcie:
 ```sh
 launchctl bootout gui/$(id -u)/pl.autoscore.pull-backup
 ```
+
+## Kopia na maila
+
+`mail-backup.sh` bierze najnowszą kopię z `/home/autoscore/backups/daily`, sprawdza ją przez `PRAGMA integrity_check`, pakuje gzipem i wysyła jako załącznik przez SMTP poleceniem `curl`. Czyta gotową kopię z 3:15, a nie działającą bazę, więc nie zablokuje zapisu rzutki w trakcie gry. W treści maila są data kopii, rozmiar pliku oraz liczba graczy, gier i rzutek.
+
+Połączenie z serwerem SMTP jest zawsze szyfrowane (`smtps://` albo `smtp://` ze STARTTLS). Login i hasło `curl` dostaje na standardowym wejściu, więc nie widać ich na liście procesów.
+
+Instalacja:
+
+1. Utwórz plik z ustawieniami z wzoru i wpisz wartości. Hasło zostaje tylko na serwerze.
+
+   ```sh
+   sudo cp /home/autoscore/app/deploy/mail-backup.env.example /etc/autoscore/mail-backup.env
+   sudo chown root:autoscore /etc/autoscore/mail-backup.env
+   sudo chmod 640 /etc/autoscore/mail-backup.env
+   sudo nano /etc/autoscore/mail-backup.env
+   ```
+
+   W Gmailu `MAIL_BACKUP_SMTP_URL` to `smtps://smtp.gmail.com:465`, login to pełny adres, a hasło to hasło aplikacji (konto musi mieć weryfikację dwuetapową).
+
+2. Wyślij pierwszy mail ręcznie i sprawdź skrzynkę:
+
+   ```sh
+   sudo -u autoscore /home/autoscore/app/deploy/mail-backup.sh
+   ```
+
+3. Dopisz linię do crona użytkownika `autoscore` (`sudo crontab -u autoscore -e`). Piątek, 18:00 czasu serwera:
+
+   ```
+   0 18 * * 5 /home/autoscore/app/deploy/mail-backup.sh >> /home/autoscore/logs/mail-backup.log 2>&1
+   ```
+
+| Kod | Znaczenie |
+|---|---|
+| 0 | Mail z kopią wysłany. |
+| 1 | Brak albo błąd w ustawieniach, brak kopii w katalogu albo `curl` nie wysłał maila. Nic nie wyszło. |
+| 2 | Najnowsza kopia nie przeszła `PRAGMA integrity_check` albo nie jest bazą. Wychodzi mail z ostrzeżeniem, bez pliku. |
+| 3 | Najnowsza kopia ma więcej niż 48 h, więc codzienny cron najpewniej nie działa. Kopia wychodzi z ostrzeżeniem w temacie. |
+| 4 | Kopia po spakowaniu jest większa niż `MAIL_BACKUP_MAX_MB` (domyślnie 17 MB). Wychodzi mail z ostrzeżeniem, bez pliku. |
+
+Gdy serwer nie może połączyć się z SMTP albo logowanie się nie uda (kod 1), mail nie przychodzi wcale. Brak maila w piątek wieczorem oznacza więc, że trzeba zajrzeć do `/home/autoscore/logs/mail-backup.log`.
+
+Kopia zawiera imiona graczy i wszystkie wyniki, a po wysłaniu leży w skrzynce odbiorcy. Wysyłaj ją tylko na własny adres.
+
+Przywracanie z załącznika: rozpakuj plik przez `gunzip`, wgraj go na serwer i wykonaj kroki z sekcji [Przywracanie z kopii](#przywracanie-z-kopii) z tym plikiem jako źródłem.
 
 ## Klucz wdrożeniowy
 
@@ -285,7 +333,7 @@ Przy kodach 2 i 3 skrypt wypisuje ostatnie 50 linii `journalctl -u autoscore`.
 
 ## Testy skryptów
 
-Job `deploy-scripts` w CI uruchamia `shellcheck -x deploy/*.sh`, `bash deploy/test-migrate-db.sh`, `bash deploy/test-deploy.sh` i `bash deploy/test-pull-backup.sh`. Lokalnie, z katalogu głównego repo:
+Job `deploy-scripts` w CI uruchamia `shellcheck -x deploy/*.sh`, `bash deploy/test-migrate-db.sh`, `bash deploy/test-deploy.sh`, `bash deploy/test-pull-backup.sh` i `bash deploy/test-mail-backup.sh`. Lokalnie, z katalogu głównego repo:
 
 ```sh
 bash deploy/test-deploy.sh
@@ -294,3 +342,5 @@ bash deploy/test-deploy.sh
 Test potrzebuje tylko `git` i `sqlite3`. Uruchamia `deploy.sh` na tymczasowym klonie z atrapami `systemctl`, `sudo`, `curl` i `pnpm`, więc nie dotyka usługi ani sieci. Sprawdza udane wdrożenie, nieudany build, nieudany start, uszkodzoną bazę i nieudany rollback.
 
 `bash deploy/test-pull-backup.sh` potrzebuje tylko `sqlite3` i `python3`. Udaje serwer lokalnym katalogiem z atrapami `ssh` i `scp`. Sprawdza kody wyjścia i pliki lokalne przy świeżej, starej, uszkodzonej i niebędącej bazą kopii, przycinanie przez `--keep`, błąd `ssh` oraz wzór `launchd`.
+
+`bash deploy/test-mail-backup.sh` potrzebuje tylko `sqlite3` i `gzip`. Podstawia atrapę `curl`, więc nic nie wychodzi z maszyny. Sprawdza argumenty wysyłki, login podany na standardowym wejściu, zawartość załącznika, kody wyjścia przy starej, uszkodzonej i za dużej kopii, błąd `curl` oraz odrzucanie złych ustawień.
