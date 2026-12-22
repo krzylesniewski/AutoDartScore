@@ -1,0 +1,106 @@
+# AutoScore Dart: wykresy na ekranie gracza (ostatnie 7 dni: gry, średnia dnia, T20/T19/T18, % doubli) jako seria PR-ów W1-W3.
+# Źródło: CLAUDE.md, design/plan-wykresy-gracza.md (decyzje autora 2026-12-21).
+# Opis pól: ~/.claude/skills/rollout/docs/manifest.html
+# Ten plik jest w repo; ~/.rollouts/autoscore-wykresy/manifest.yaml to dowiązanie do niego.
+# Stan rolloutu (ledger, logi, inbox, briefy) zostaje w ~/.rollouts/autoscore-wykresy/.
+rollout: autoscore-wykresy
+model: opus
+claudeBin: ~/.nvm/versions/node/v24.22.2/bin/claude
+
+repo:
+  path: ~/Documents/00_Nauka/AutoScoreDart
+  github: krzylesniewski/AutoDartScore
+  # Gałąź integracyjna wykresów: do main wchodzi PR-em po decyzji autora.
+  base: feat/player-charts
+  public: true
+  pathPrepend: [~/.nvm/versions/node/v24.22.2/bin]
+  install: pnpm install --frozen-lockfile
+  requiredChecks: ['test', 'typecheck', 'lint', 'build', 'smoke', 'e2e'] # joby z .github/workflows/ci.yml
+  maintainers: [KrzysztofLesniewski]
+  merge: { method: squash, admin: false }
+  # Plan, decyzje, zestaw testowy, źródła wyglądu i nagrania lektorów trzyma człowiek; agenci ich nie zmieniają.
+  forbid:
+    - auto-score-dart-pomysly.md
+    - CLAUDE.md
+    - feedback-graczy.md
+    - 'rollout/**'
+    - 'fixtures/**'
+    - design/plan-wykresy-gracza.md
+    - 'design/scena/**'
+    - 'design/mockups/**'
+    - 'packages/web/public/audio/**'
+  alwaysInScope:
+    - pnpm-lock.yaml
+  denylist: [/Users/]
+  verify:
+    common:
+      - pnpm install --frozen-lockfile
+      - pnpm test
+      - pnpm typecheck
+      - pnpm lint
+
+briefing:
+  sources:
+    - title: CLAUDE.md (zasady, stack, typy gier, front, konwencje; wiążące)
+      path: ~/Documents/00_Nauka/AutoScoreDart-wykresy/CLAUDE.md
+      kind: markdown
+    - title: W1-W3, wykresy na ekranie gracza, decyzje, wygląd i plan PR-ów (wiążący)
+      path: ~/Documents/00_Nauka/AutoScoreDart-wykresy/design/plan-wykresy-gracza.md
+      kind: markdown
+    # Tylko dla PR-ów z briefTags: [web].
+    - title: RWD ekranów, wspólne zasady układu (wiążące dla zmian we froncie)
+      path: ~/Documents/00_Nauka/AutoScoreDart-wykresy/design/rwd.md
+      kind: markdown
+      tag: web
+    - title: Design system „Scena”, zasady użycia tokenów i komponentów (wiążące dla wyglądu)
+      path: ~/Documents/00_Nauka/AutoScoreDart-wykresy/design/scena/README.md
+      kind: markdown
+      tag: web
+
+policy:
+  concurrency: 3
+  # Jak przy Finisherze i paczkach P58-P65: auto do gałęzi integracyjnej, do main tylko PR-em autora.
+  merge: auto
+  # Agent odpowiada na pytania z briefu tylko tym, co rozstrzyga plan; reszta trafia do autora.
+  delegate: {}
+
+# Małe kroki: plik spoza zakresu PR-a wraca do implementera przed weryfikacją.
+gates:
+  preVerify:
+    scope: true
+
+prs:
+  # Dane: forma z ostatnich 7 dni bez limitu gier i statystyki dzienne gracza (sekcja W1).
+  - id: W1
+    branch: feat/player-daily-stats
+    title: 'feat: player form over the last 7 days and per-day player stats in the API'
+    brief: briefs/W1.md
+    priority: 90
+    effort: { brief: high, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/schema/**', 'packages/server/**', 'packages/web/**', 'e2e/**', 'README.md', 'packages/*/README.md']
+    briefTags: [web]
+
+  # Wspólny wykres liniowy i odświeżony wykres gier (sekcje „Wygląd” i W2).
+  - id: W2
+    branch: feat/line-chart
+    title: 'feat(web): shared line chart with a readout and the restyled form chart by day'
+    brief: briefs/W2.md
+    deps: [W1]
+    priority: 80
+    effort: { brief: high, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/web/**', 'e2e/**', 'README.md', 'packages/*/README.md']
+    briefTags: [web]
+
+  # Trzy wykresy dzienne i układ sekcji na ekranie gracza (sekcja W3).
+  - id: W3
+    branch: feat/player-day-charts
+    title: 'feat(web): daily average, T20/T19/T18 and doubles charts on the player screen'
+    brief: briefs/W3.md
+    deps: [W2]
+    priority: 70
+    effort: { brief: high, implement: high, verify: high }
+    changeset: none
+    scope: ['packages/web/**', 'e2e/**', 'README.md', 'packages/*/README.md']
+    briefTags: [web]
